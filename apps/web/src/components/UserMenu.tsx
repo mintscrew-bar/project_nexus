@@ -71,7 +71,8 @@ export function UserMenu() {
       <button
         onClick={() => setIsOpen(!isOpen)}
         data-tour="user-menu"
-        className="flex items-center gap-2 p-1.5 rounded-lg hover:bg-bg-tertiary transition-colors"
+        // 헤더의 다른 아이콘 버튼과 같은 높이(폰 40px·그 위 44px)
+        className="flex min-h-10 min-w-10 sm:min-h-11 sm:min-w-11 items-center justify-center gap-2 p-1 sm:p-1.5 rounded-lg hover:bg-bg-tertiary transition-colors duration-150"
       >
         <Avatar
           src={avatarUrl}

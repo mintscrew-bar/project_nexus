@@ -37,6 +37,7 @@ import { myProfilePath } from "@/lib/profile-routes";
 import { scopedSectionPath } from "@/lib/scoped-section-routes";
 import { useIsClient } from "@/hooks/useIsClient";
 import { useResetOn } from "@/hooks/useResetOn";
+import { BgmControls } from "@/components/bgm/BgmToggle";
 
 interface MobileMenuProps {
   className?: string;
@@ -290,6 +291,21 @@ export function MobileMenu({ className }: MobileMenuProps) {
               </Link>
             </div>
           ) : null}
+
+          {/*
+            배경음악 — 폰(640px 미만)에서는 헤더의 배경음 버튼을 빼고 여기서 다룬다.
+            그보다 넓으면 헤더 버튼이 있으니 메뉴에는 두지 않는다.
+          */}
+          {mounted && (
+            <div className="sm:hidden">
+              <h3 className="mb-2 px-3 text-xs font-semibold uppercase tracking-wider text-text-tertiary">
+                배경음악
+              </h3>
+              <div className="rounded-xl bg-bg-tertiary/40 p-3 [&>*:first-child]:mt-0">
+                <BgmControls />
+              </div>
+            </div>
+          )}
 
           <div>
             <h3 className="text-xs font-semibold text-text-tertiary uppercase tracking-wider mb-2 px-3">

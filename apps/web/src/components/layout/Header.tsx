@@ -141,7 +141,8 @@ export function Header() {
       </nav>
 
       {/* 오른쪽: 배경음악 · 메달(출석) · 친구 · 알림 · 프로필 */}
-      <div className="flex shrink-0 items-center gap-1 sm:gap-1.5 md:gap-3">
+      {/* 버튼은 모두 같은 크기·같은 모양(바탕 없는 아이콘, 누르거나 올리면 옅은 바탕)이고 간격도 하나로 맞춘다 */}
+      <div className="flex shrink-0 items-center gap-0.5 sm:gap-1 md:gap-1.5">
         {/*
           Discord 는 로그인 전에만 헤더에 둔다. 로그인하면 프로필 메뉴 안으로 들어간다
           (헤더 정리 — 바깥엔 배경음악·메달·친구·알림·프로필만).
@@ -158,8 +159,11 @@ export function Header() {
             <DiscordIcon className="h-5 w-5" />
           </a>
         )}
-        {/* 배경음악 토글: 경매·드래프트 중에도 바로 끌 수 있게 모든 너비에서 노출 */}
-        <BgmToggle />
+        {/*
+          배경음악 토글: 경매·드래프트 중에도 바로 끌 수 있게 헤더에 둔다.
+          폰(640px 미만)에서는 헤더 자리를 아끼려고 햄버거 메뉴 안으로 옮긴다.
+        */}
+        <BgmToggle className="hidden sm:block" />
         {/* 가진 메달 — 늘 보이게. 새로 받으면 「+N」이 떠오르고, 오늘 출석 전이면 점이 뜬다 */}
         {clientIsAuthenticated && <MedalChip />}
         {/* 친구 목록 버튼: 마운트 후에만 표시하여 뱃지 카운트 hydration 불일치 방지 */}

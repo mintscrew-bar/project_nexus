@@ -25,7 +25,12 @@ export function CreatorPromoStrip() {
   const isVisible = isClient ? !dismissedNow && !wasDismissed() : null;
 
   if (isVisible === null) {
-    return <div className="min-h-12 flex-shrink-0 border-b border-white/[0.06] bg-bg-secondary" aria-hidden="true" />;
+    return (
+      <div
+        className="min-h-12 flex-shrink-0 border-b border-white/[0.06] bg-bg-secondary"
+        aria-hidden="true"
+      />
+    );
   }
   if (!isVisible) return null;
 
@@ -44,8 +49,8 @@ export function CreatorPromoStrip() {
       <div className="pointer-events-none absolute -right-16 top-1/2 h-32 w-32 -translate-y-1/2 rounded-full border border-violet-300/[0.06] pubg:border-accent-primary/[0.06]" />
 
       <div className="relative mx-auto flex min-h-12 max-w-7xl items-center justify-between gap-4 px-4 py-2 md:px-6">
+        {/* 왼쪽 세로 강조 막대는 뺐다(왼쪽 강조 보더 금지 규칙) — 띠의 보라 바탕 빛만으로 구분한다 */}
         <div className="flex min-w-0 items-center gap-3">
-          <span className="h-7 w-0.5 flex-shrink-0 bg-gradient-to-b from-violet-400 to-indigo-600 pubg:from-accent-primary pubg:to-accent-active" />
           <div className="min-w-0 leading-none">
             <p className="mb-1 text-[9px] font-bold uppercase tracking-[0.18em] text-violet-300/80 pubg:text-accent-gold/80 sm:text-[10px]">
               Partner Program
