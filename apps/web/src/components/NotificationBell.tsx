@@ -55,7 +55,7 @@ export function NotificationBell() {
         ref={buttonRef}
         onClick={() => setIsOpen(!isOpen)}
         // 헤더의 다른 아이콘 버튼(친구·관리자)과 크기·색을 맞춘다.
-        className={`relative inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary ${
+        className={`relative inline-flex min-h-10 min-w-10 sm:min-h-11 sm:min-w-11 items-center justify-center rounded-lg transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary ${
           isOpen
             ? "bg-accent-primary/10 text-accent-primary"
             : "text-text-secondary hover:text-text-primary hover:bg-bg-tertiary"

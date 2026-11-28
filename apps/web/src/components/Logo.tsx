@@ -5,6 +5,8 @@ interface LogoProps {
   className?: string;
   size?: "sm" | "md" | "lg" | "xl";
   variant?: "default" | "icon-only" | "text-only";
+  /** 「NEXUS」 글자에 덧붙일 클래스 — 헤더는 좁은 폰에서 글자를 숨겨 아이콘만 남긴다 */
+  textClassName?: string;
 }
 
 const sizeMap = {
@@ -31,7 +33,12 @@ const textClassMap = {
   xl: "text-2xl md:text-4xl",
 };
 
-export function Logo({ className, size = "md", variant = "default" }: LogoProps) {
+export function Logo({
+  className,
+  size = "md",
+  variant = "default",
+  textClassName,
+}: LogoProps) {
   const dimensions = sizeMap[size];
   const imgClass = sizeClassMap[size];
   const textClass = textClassMap[size];
@@ -73,7 +80,9 @@ export function Logo({ className, size = "md", variant = "default" }: LogoProps)
           priority
         />
       </div>
-      <span className={cn("font-bold text-text-primary", textClass)}>
+      <span
+        className={cn("font-bold text-text-primary", textClass, textClassName)}
+      >
         NEXUS
       </span>
     </div>

@@ -46,7 +46,10 @@ export function UserMenu() {
 
   // 인증 초기화 중: 로그인 버튼 대신 스켈레톤을 보여줘서 깜빡임 방지
   if (isLoading) {
-    return <div className="w-28 h-9 bg-bg-tertiary rounded-lg animate-pulse" />;
+    // 좁은 폰에서는 아바타 자리만큼만 — 이름은 sm 부터 보인다
+    return (
+      <div className="w-9 sm:w-28 h-9 bg-bg-tertiary rounded-lg animate-pulse" />
+    );
   }
 
   if (!isAuthenticated || !user) {

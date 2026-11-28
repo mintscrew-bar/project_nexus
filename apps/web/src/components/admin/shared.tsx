@@ -129,7 +129,10 @@ export function StatCard({
       {hasPopover && (
         <div
           role="tooltip"
-          className="pointer-events-none invisible absolute left-0 top-full z-30 mt-1.5 w-full min-w-[220px] rounded-lg border border-bg-elevated bg-bg-primary p-3 text-xs opacity-0 shadow-xl transition-opacity duration-150 group-hover:visible group-hover:opacity-100 group-focus-within:visible group-focus-within:opacity-100"
+          // 모바일에서는 그리지 않는다 — 누르면 바로 그 화면으로 가서 뜰 일이 없는데,
+          // 안 보이는(invisible) 상태로도 min-w 220px 가 오른쪽 열 카드 밖으로 삐져나가
+          // 관리자 본문에 가로 스크롤을 만들었다.
+          className="pointer-events-none invisible absolute left-0 top-full hidden md:block z-30 mt-1.5 w-full min-w-[220px] rounded-lg border border-bg-elevated bg-bg-primary p-3 text-xs opacity-0 shadow-xl transition-opacity duration-150 group-hover:visible group-hover:opacity-100 group-focus-within:visible group-focus-within:opacity-100"
         >
           {delta && (
             <p className="mb-1.5 flex items-center justify-between gap-3">

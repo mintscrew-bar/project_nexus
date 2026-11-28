@@ -205,7 +205,7 @@ export function MedalChip() {
         title={needsCheckIn ? "오늘 출석하고 메달 받기" : `가진 ${MEDAL_LABEL}`}
         aria-label={`가진 ${MEDAL_LABEL} ${balance.toLocaleString()}개${needsCheckIn ? ", 오늘 출석 전" : ""}`}
         className={cn(
-          "relative inline-flex h-9 items-center gap-1.5 rounded-lg px-2.5 text-sm font-black tabular-nums transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary",
+          "relative inline-flex h-9 items-center gap-1 rounded-lg px-2 text-sm sm:gap-1.5 sm:px-2.5 font-black tabular-nums transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary",
           open || gain
             ? "bg-amber-400/15 text-amber-200"
             : "bg-bg-tertiary/60 text-text-primary hover:bg-bg-tertiary",

@@ -172,7 +172,8 @@ export function MobileMenu({ className }: MobileMenuProps) {
       <button
         ref={menuButtonRef}
         onClick={() => setIsOpen(true)}
-        className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg text-text-secondary transition-colors hover:bg-bg-tertiary hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary"
+        // 좁은 폰에서는 40px — 헤더 버튼 일곱 개가 360px 안에 들어가게(넘치면 화면 전체가 옆으로 밀린다)
+        className="inline-flex min-h-10 min-w-10 sm:min-h-11 sm:min-w-11 items-center justify-center rounded-lg text-text-secondary transition-colors hover:bg-bg-tertiary hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary"
         aria-label="메뉴 열기"
         aria-expanded={isOpen}
       >
