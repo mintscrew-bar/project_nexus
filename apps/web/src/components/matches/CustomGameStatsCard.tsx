@@ -84,7 +84,7 @@ export function CustomGameStatsCard({
         : null;
 
   return (
-    <div className="bg-bg-secondary border border-bg-tertiary rounded-xl p-6">
+    <div className="bg-bg-secondary border border-bg-tertiary rounded-xl p-4 sm:p-6">
       <div className="mb-4 flex items-center justify-between gap-3">
         <h2 className="text-xl font-bold text-text-primary flex items-center gap-2">
           <BarChart3 className="h-5 w-5 text-accent-primary" />

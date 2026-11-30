@@ -454,7 +454,7 @@ export default function SummonerStatsPage() {
         </div>
         <div className="container mx-auto px-4 py-8">
           {/* 소환사 프로필 스켈레톤 */}
-          <div className="bg-bg-secondary border border-bg-tertiary rounded-xl p-6 mb-6">
+          <div className="bg-bg-secondary border border-bg-tertiary rounded-xl p-4 sm:p-6 mb-6">
             <div className="flex items-start gap-6">
               <Skeleton className="w-24 h-24 rounded-xl flex-shrink-0" />
               <div className="flex-grow space-y-3">
@@ -475,7 +475,7 @@ export default function SummonerStatsPage() {
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-6">
             <div className="lg:col-span-2 space-y-6">
               <Skeleton className="h-48 w-full rounded-xl" />
-              <div className="bg-bg-secondary border border-bg-tertiary rounded-xl p-6">
+              <div className="bg-bg-secondary border border-bg-tertiary rounded-xl p-4 sm:p-6">
                 <Skeleton className="h-7 w-32 mb-4" />
                 <div className="space-y-3">
                   {[1, 2, 3, 4, 5].map((i) => (
@@ -485,7 +485,7 @@ export default function SummonerStatsPage() {
               </div>
             </div>
             <div className="space-y-6">
-              <div className="bg-bg-secondary border border-bg-tertiary rounded-xl p-6">
+              <div className="bg-bg-secondary border border-bg-tertiary rounded-xl p-4 sm:p-6">
                 <Skeleton className="h-7 w-28 mb-4" />
                 <div className="space-y-3">
                   {[1, 2, 3].map((i) => (
