@@ -62,6 +62,7 @@ export function makeDelta(
  * 숫자 카드.
  *
  * - `details`·`delta` 가 있으면 마우스를 올렸을 때(키보드는 포커스했을 때) 아래에 세부 내역이 뜬다.
+ *   폰(md 미만)에서는 `onClick` 없는 카드에 한해 카드 안에 바로 펼친다.
  * - `onClick` 이 있으면 카드 전체가 버튼이 되어 관련 화면으로 간다(`actionLabel` 로 어디로 가는지 적는다).
  */
 export function StatCard({
@@ -121,8 +122,40 @@ export function StatCard({
         </button>
       ) : (
         <Card className="p-0">
-          <CardContent className="p-4 flex items-center gap-3">
-            {body}
+          <CardContent className="p-4">
+            <div className="flex items-center gap-3">{body}</div>
+            {/*
+              폰에는 마우스 올리기가 없어서 세부 내역을 카드 안에 바로 펼친다(통계 탭 카드처럼
+              눌러서 갈 곳이 없는 카드만). 누르면 이동하는 대시보드 카드는 그대로 둔다.
+            */}
+            {(delta || !!details?.length) && (
+              <div className="mt-3 space-y-0.5 border-t border-bg-tertiary pt-2 text-xs md:hidden">
+                {delta && (
+                  <p className="flex items-center justify-between gap-3">
+                    <span className="text-text-muted">{delta.basis}</span>
+                    <span
+                      className={cn(
+                        "font-semibold tabular-nums",
+                        DELTA_TONE[delta.tone],
+                      )}
+                    >
+                      {delta.text}
+                    </span>
+                  </p>
+                )}
+                {details?.map((d) => (
+                  <p
+                    key={d.label}
+                    className="flex items-center justify-between gap-3"
+                  >
+                    <span className="text-text-muted">{d.label}</span>
+                    <span className="font-medium tabular-nums text-text-primary">
+                      {d.value}
+                    </span>
+                  </p>
+                ))}
+              </div>
+            )}
           </CardContent>
         </Card>
       )}
