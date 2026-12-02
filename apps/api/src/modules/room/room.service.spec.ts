@@ -1183,6 +1183,9 @@ describe("RoomService", () => {
             userId: "user-a",
             teamId: "team-1",
             assignedRole: "TOP",
+            soldPrice: null,
+            pickOrder: null,
+            joinedAt: new Date("2026-12-01T00:00:00Z"),
             team: { id: "team-1", captainId: "user-a" },
           },
           {
@@ -1190,10 +1193,14 @@ describe("RoomService", () => {
             userId: "user-b",
             teamId: "team-2",
             assignedRole: "MID",
+            soldPrice: null,
+            pickOrder: null,
+            joinedAt: new Date("2026-12-01T00:00:01Z"),
             team: { id: "team-2", captainId: "other" },
           },
         ]),
-        update: jest.fn(),
+        deleteMany: jest.fn(),
+        createMany: jest.fn(),
       };
       prisma.roomParticipant.updateMany = jest.fn();
       prisma.team.update = jest.fn();
@@ -1205,7 +1212,8 @@ describe("RoomService", () => {
         .mockResolvedValue({ id: "room-1" });
     };
 
-    it("두 인원의 팀과 배정 라인을 맞바꾼다", async () => {
+    it("칸(행)은 그대로 두고 앉은 사람만 맞바꾼다", async () => {
+      // 칸의 id·팀·라인·joinedAt 이 유지돼야 화면 순서가 다른 인원까지 흔들리지 않는다.
       setupRoom();
 
       await service.swapAutoBalanceMembers(
@@ -1215,21 +1223,27 @@ describe("RoomService", () => {
         "user-b",
       );
 
-      const updates = prisma.teamMember.update.mock.calls.map(
-        (call: any[]) => call[0],
-      );
-      expect(updates).toEqual(
-        expect.arrayContaining([
+      expect(prisma.teamMember.deleteMany).toHaveBeenCalledWith({
+        where: { id: { in: ["tm-a", "tm-b"] } },
+      });
+      expect(prisma.teamMember.createMany).toHaveBeenCalledWith({
+        data: [
           expect.objectContaining({
-            where: { id: "tm-a" },
-            data: { teamId: "team-2", assignedRole: "MID" },
+            id: "tm-a",
+            teamId: "team-1",
+            assignedRole: "TOP",
+            joinedAt: new Date("2026-12-01T00:00:00Z"),
+            userId: "user-b",
           }),
           expect.objectContaining({
-            where: { id: "tm-b" },
-            data: { teamId: "team-1", assignedRole: "TOP" },
+            id: "tm-b",
+            teamId: "team-2",
+            assignedRole: "MID",
+            joinedAt: new Date("2026-12-01T00:00:01Z"),
+            userId: "user-a",
           }),
-        ]),
-      );
+        ],
+      });
     });
 
     it("팀장이 팀을 옮기면 상대가 팀장을 이어받는다", async () => {

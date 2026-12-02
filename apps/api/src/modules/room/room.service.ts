@@ -1557,7 +1557,10 @@ export class RoomService {
           },
           orderBy: { joinedAt: "asc" },
         },
+        // 팀·팀원 순서를 고정한다. 정렬이 없으면 PostgreSQL 이 갱신된 행을 뒤로 돌려줄 수 있어
+        // 자동 밸런스 교환(팀장·팀명 갱신) 뒤 팀 좌우가 뒤집히고 팀원 순서가 섞였다.
         teams: {
+          orderBy: [{ createdAt: "asc" }, { id: "asc" }],
           include: {
             captain: {
               select: {
@@ -1567,6 +1570,7 @@ export class RoomService {
               },
             },
             members: {
+              orderBy: [{ joinedAt: "asc" }, { id: "asc" }],
               select: {
                 id: true,
                 userId: true,
@@ -3545,6 +3549,9 @@ export class RoomService {
           userId: true,
           teamId: true,
           assignedRole: true,
+          soldPrice: true,
+          pickOrder: true,
+          joinedAt: true,
           team: { select: { id: true, captainId: true } },
         },
       });
@@ -3555,14 +3562,32 @@ export class RoomService {
         throw new BadRequestException("두 명 모두 편성된 인원이어야 합니다.");
       }
 
-      // 자리 교환: 팀과 배정 라인을 서로 바꾼다.
-      await tx.teamMember.update({
-        where: { id: memberA.id },
-        data: { teamId: memberB.teamId, assignedRole: memberB.assignedRole },
+      // 자리 교환: 팀원 행(=칸)은 그대로 두고 그 칸에 앉은 사람(userId)만 맞바꾼다.
+      // 사람을 다른 팀으로 "옮기는" 방식이면 옮겨 간 사람이 상대 칸의 위치를 잇지 못해
+      // (라인이 없는 배그 화면 등) 같은 팀의 다른 인원 순서까지 밀려 보였다.
+      // 칸의 id·joinedAt 을 그대로 다시 만들어 정렬 순서가 바뀌지 않게 한다.
+      // (teamId, userId) 유니크 제약 때문에 제자리 update 로는 같은 팀 교환이 막혀서
+      // 두 행을 지우고 사람만 바꿔 다시 만든다. TeamMember 를 참조하는 테이블은 없다.
+      const seatOf = (
+        seat: typeof memberA,
+        occupantUserId: string,
+      ): Prisma.TeamMemberCreateManyInput => ({
+        id: seat.id,
+        teamId: seat.teamId,
+        assignedRole: seat.assignedRole,
+        soldPrice: seat.soldPrice,
+        pickOrder: seat.pickOrder,
+        joinedAt: seat.joinedAt,
+        userId: occupantUserId,
       });
-      await tx.teamMember.update({
-        where: { id: memberB.id },
-        data: { teamId: memberA.teamId, assignedRole: memberA.assignedRole },
+      await tx.teamMember.deleteMany({
+        where: { id: { in: [memberA.id, memberB.id] } },
+      });
+      await tx.teamMember.createMany({
+        data: [
+          seatOf(memberA, memberB.userId),
+          seatOf(memberB, memberA.userId),
+        ],
       });
 
       if (memberA.teamId !== memberB.teamId) {
