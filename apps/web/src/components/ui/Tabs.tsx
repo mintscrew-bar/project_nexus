@@ -116,7 +116,9 @@ export function TabsTrigger({
       tabIndex={isActive ? 0 : -1}
       disabled={disabled}
       className={cn(
-        'relative isolate shrink-0 overflow-hidden rounded-xl px-4 py-2.5 text-sm font-semibold transition-all duration-200',
+        // transition-all 은 쓰지 않는다 — 클릭(포커스) 순간 outline 색이 currentColor(흰 글자색)에서
+        // transparent 로 200ms 동안 애니메이션돼 흰 테두리가 번쩍였다. 필요한 속성만 전환한다.
+        'relative isolate shrink-0 overflow-hidden rounded-xl px-4 py-2.5 text-sm font-semibold transition-[color,background-color,border-color,box-shadow,transform] duration-200',
         'focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/70 focus-visible:ring-offset-2 focus-visible:ring-offset-bg-primary',
         isActive
           ? 'border border-accent-primary/30 bg-bg-secondary text-accent-primary shadow-sm'

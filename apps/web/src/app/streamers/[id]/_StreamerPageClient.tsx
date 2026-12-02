@@ -362,14 +362,16 @@ export function StreamerPageClient({ streamerId }: { streamerId: string }) {
           </Card>
 
           {/* 폴더 탭 — 고른 탭은 내용 상자와 같은 색·테두리로 이어지고(아래 선이 끊김),
-              나머지 탭은 한 톤 어둡게 뒤로 물러나 있다. 탭 줄을 1px 내려 상자 윗선에 겹친다 */}
+              나머지 탭은 한 톤 어둡게 뒤로 물러나 있다. 탭 줄을 1px 내려 상자 윗선에 겹친다.
+              호버 시 transform 이 붙으면(translate-y-0 도 transform 을 만든다) 글자가 별도 레이어로
+              다시 그려지며 움찔거리므로 transform-none 으로 아예 막는다 */}
           <div>
             <TabsList className="relative z-10 -mb-px items-end gap-1 rounded-none border-0 bg-transparent p-0">
               {STREAMER_TABS.map(({ value, label, Icon }) => (
                 <TabsTrigger
                   key={value}
                   value={value}
-                  className="flex items-center gap-1.5 rounded-b-none rounded-t-xl border border-bg-tertiary bg-bg-primary px-4 py-2.5 text-text-tertiary shadow-none hover:translate-y-0 hover:border-bg-tertiary hover:bg-bg-tertiary/60 hover:text-text-primary aria-selected:border-bg-tertiary aria-selected:border-b-bg-secondary aria-selected:bg-bg-secondary aria-selected:text-accent-primary"
+                  className="flex items-center gap-1.5 rounded-b-none rounded-t-xl border border-bg-tertiary bg-bg-primary px-4 py-2.5 text-text-tertiary shadow-none hover:transform-none hover:border-bg-tertiary hover:bg-bg-tertiary/60 hover:text-text-primary aria-selected:border-bg-tertiary aria-selected:border-b-bg-secondary aria-selected:bg-bg-secondary aria-selected:text-accent-primary"
                 >
                   <Icon className="h-4 w-4" />
                   {label}
