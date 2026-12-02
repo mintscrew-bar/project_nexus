@@ -26,6 +26,7 @@ def main():
     ap.add_argument("--steps", type=int, default=8)
     ap.add_argument("--seed", type=int, default=None)
     ap.add_argument("--fps", type=float, default=24)
+    ap.add_argument("--neg-extra", default="", help="네거티브 프롬프트에 덧붙일 말(예: 녹아내림·물처럼 흐름)")
     # 반복 영상 — 마지막 장면도 첫 그림으로 고정해 원래 모습으로 돌아오며 끝나게 한다.
     # 양 끝이 원본에 묶여 중간에 형태가 무너지는 것도 줄어든다(4초 단일 고정판은 머리카락이 처졌다)
     ap.add_argument("--loop", action="store_true")
@@ -40,7 +41,7 @@ def main():
         "2": {"class_type": "CLIPLoader",
               "inputs": {"clip_name": "t5xxl_fp8_e4m3fn_scaled.safetensors", "type": "ltxv"}},
         "3": {"class_type": "CLIPTextEncode", "inputs": {"clip": ["2", 0], "text": a.prompt}},
-        "4": {"class_type": "CLIPTextEncode", "inputs": {"clip": ["2", 0], "text": NEG}},
+        "4": {"class_type": "CLIPTextEncode", "inputs": {"clip": ["2", 0], "text": NEG + (", " + a.neg_extra if a.neg_extra else "")}},
         "5": {"class_type": "LoadImage", "inputs": {"image": name}},
         # 첫 장면을 살짝 압축해 넣으면 움직임이 덜 굳는다(LTX 권장)
         "6": {"class_type": "LTXVPreprocess", "inputs": {"image": ["5", 0], "img_compression": 30}},

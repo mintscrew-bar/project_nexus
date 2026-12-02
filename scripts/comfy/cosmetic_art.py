@@ -37,10 +37,22 @@ CKPT = "animagine-xl-4.0-opt.safetensors"
 QUALITY = "masterpiece, high score, great score, absurdres"
 NEG = (
     "lowres, bad anatomy, bad hands, text, signature, watermark, username, logo, "
-    "jpeg artifacts, blurry, worst quality, low quality, cropped, multiple views, frame, border"
+    "jpeg artifacts, blurry, worst quality, low quality, cropped, multiple views, frame, border, "
+    "1girl, 1boy, person, character"
 )
 
 THEMES = {
+    # 벚꽃의 여운 카드 배경 (2026-11-24) — 픽셀 아트, 가운데 만개한 벚나무. 사람 없음
+    "sakura": {
+        "avatar": "",
+        "card": (
+            f"{QUALITY}, pixel art, scenery, no humans, outdoors, cherry blossoms, "
+            "single large cherry tree in the center, full bloom, wide umbrella-shaped canopy "
+            "spreading across the top and both sides, pink petals, falling petals, petals in the wind, "
+            "curved trunk, branches, gentle grassy hill, distant mountains, evening, sunset, "
+            "gradient sky, purple sky, orange sky, soft light, calm, symmetrical composition"
+        ),
+    },
     "ink_dragon": {
         "avatar": (
             f"{QUALITY}, ink wash painting, sumi-e, traditional media, monochrome, greyscale, "
@@ -316,7 +328,9 @@ def main():
             outs, t = api.run(txt2img(prompt, seed, 1024, 960, prefix), progress=False)
             raw = os.path.join(a.out_dir, f"{a.theme}_card_{seed}_raw.png")
             api.fetch(outs["10"]["images"][0], raw)
-            Image.open(raw).convert("RGB").resize((880, 840), Image.LANCZOS).save(
+            # 픽셀 아트는 가장 가까운 칸으로 줄여야 뭉개지지 않는다
+            resample = Image.NEAREST if "pixel art" in prompt else Image.LANCZOS
+            Image.open(raw).convert("RGB").resize((880, 840), resample).save(
                 os.path.join(a.out_dir, f"{a.theme}_card_{seed}.png")
             )
         print(f"  {t:.0f}초", flush=True)
