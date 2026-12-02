@@ -1176,9 +1176,18 @@ export const matchApi = {
     userId: string,
     limit: number = 20,
     offset: number = 0,
+    /**
+     * true 면 Riot 전적이 수집되지 않은(결과만 있는) 판도 받는다 — participant 가 null 일 수 있다.
+     * participant 를 바로 읽는 화면은 켜지 않는다(프로필 내전 기록 목록만 쓴다).
+     */
+    includeUncollected = false,
   ) => {
     const response = await apiClient.get(`/matches/user/${userId}/history`, {
-      params: { limit, offset },
+      params: {
+        limit,
+        offset,
+        ...(includeUncollected ? { includeUncollected: "true" } : {}),
+      },
     });
     return response.data;
   },

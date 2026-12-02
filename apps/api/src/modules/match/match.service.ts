@@ -1542,9 +1542,13 @@ export class MatchService {
     userId: string,
     limit: number = 20,
     offset: number = 0,
+    opts: { includeUncollected?: boolean } = {},
   ) {
-    const matches = await this.prisma.matchParticipant.findMany({
-      where: {
+    if (opts.includeUncollected) {
+      return this.getUserMatchHistoryWithResults(userId, limit, offset);
+    }
+    return this.buildParticipantHistory(
+      {
         userId,
         // 봇을 채워 시험한 판은 전적에서 뺀다(test-bot.util 참고)
         match: {
@@ -1552,6 +1556,158 @@ export class MatchService {
           ...NO_TEST_BOT_MATCH_WHERE,
         },
       },
+      { take: limit, skip: offset },
+    );
+  }
+
+  /**
+   * 결과만 있고 Riot 전적이 수집되지 않은 판까지 포함한 내전 기록 (프로필 목록용).
+   *
+   * 승패 집계·랭킹은 결과 입력 시점의 로스터(MatchRosterSnapshot)로 세는데, 목록은 Riot
+   * 참가 기록으로만 만들어서 수동 사설방·수집 실패 판은 "3전 2승 1패"인데 목록이 비었다.
+   * 로스터에 있거나 Riot 참가 기록이 있는 완료된 내전을 완료 시각 순으로 페이지를 나누고,
+   * Riot 기록이 있으면 기존과 같은 줄을, 없으면 participant 를 비운 줄을 돌려준다.
+   * (participant 를 바로 읽는 다른 화면이 깨지지 않게 기본 응답은 그대로 둔다)
+   */
+  private async getUserMatchHistoryWithResults(
+    userId: string,
+    limit: number,
+    offset: number,
+  ) {
+    const pageMatches = await this.prisma.match.findMany({
+      where: {
+        isInternal: true,
+        status: MatchStatus.COMPLETED,
+        ...NO_TEST_BOT_MATCH_WHERE,
+        OR: [
+          { rosterSnapshots: { some: { userId } } },
+          { participants: { some: { userId } } },
+        ],
+      },
+      orderBy: [{ completedAt: "desc" }, { createdAt: "desc" }],
+      skip: offset,
+      take: limit,
+      select: {
+        id: true,
+        riotMatchId: true,
+        completedAt: true,
+        gameDuration: true,
+        teamAId: true,
+        teamBId: true,
+        teamAIdSnapshot: true,
+        teamBIdSnapshot: true,
+        teamAName: true,
+        teamBName: true,
+        winnerId: true,
+        winnerIdSnapshot: true,
+        winnerName: true,
+        teamA: { select: { id: true, name: true, color: true } },
+        teamB: { select: { id: true, name: true, color: true } },
+        winner: { select: { id: true, name: true } },
+        rosterSnapshots: {
+          where: { userId },
+          select: {
+            teamSlot: true,
+            assignedRole: true,
+            teamIdSnapshot: true,
+            teamName: true,
+          },
+          take: 1,
+        },
+      },
+    });
+    if (pageMatches.length === 0) return [];
+
+    // Riot 기록이 있는 판은 기존 줄 그대로 (챔피언·KDA·아이템 등)
+    const collected = await this.buildParticipantHistory({
+      userId,
+      matchId: { in: pageMatches.map((match) => match.id) },
+    });
+    const collectedByMatch = new Map(
+      collected.map((row) => [row.matchId, row]),
+    );
+
+    return pageMatches.map((match) => {
+      const roster = match.rosterSnapshots[0] ?? null;
+      const row = collectedByMatch.get(match.id);
+      // 승패 — 로스터 칸과 승자 칸으로 정한다(랭킹과 같은 근거). 로스터가 없으면 Riot 기록으로.
+      // resolveWinnerSlot 은 팀 id·스냅샷만 본다(팀 관계 객체는 모양이 달라 넘기지 않는다)
+      const winnerSlot = resolveWinnerSlot({
+        teamAId: match.teamAId,
+        teamBId: match.teamBId,
+        teamAIdSnapshot: match.teamAIdSnapshot,
+        teamBIdSnapshot: match.teamBIdSnapshot,
+        winnerId: match.winnerId,
+        winnerIdSnapshot: match.winnerIdSnapshot,
+      });
+      const result: "WIN" | "LOSS" | null =
+        roster && winnerSlot
+          ? roster.teamSlot === winnerSlot
+            ? "WIN"
+            : "LOSS"
+          : row
+            ? row.participant.win
+              ? "WIN"
+              : "LOSS"
+            : null;
+      const assignedRole = roster?.assignedRole ?? null;
+
+      if (row) return { ...row, result, assignedRole };
+
+      const teamA =
+        match.teamA ??
+        (match.teamAIdSnapshot && match.teamAName
+          ? { id: match.teamAIdSnapshot, name: match.teamAName, color: null }
+          : null);
+      const teamB =
+        match.teamB ??
+        (match.teamBIdSnapshot && match.teamBName
+          ? { id: match.teamBIdSnapshot, name: match.teamBName, color: null }
+          : null);
+      const myTeam =
+        roster?.teamSlot === "A"
+          ? teamA
+          : roster?.teamSlot === "B"
+            ? teamB
+            : null;
+      return {
+        matchId: match.id,
+        match: {
+          id: match.id,
+          riotMatchId: match.riotMatchId,
+          completedAt: match.completedAt,
+          gameDuration: match.gameDuration,
+          teamA,
+          teamB,
+          winner:
+            match.winner ??
+            (match.winnerIdSnapshot && match.winnerName
+              ? { id: match.winnerIdSnapshot, name: match.winnerName }
+              : null),
+        },
+        // Riot 전적이 수집되지 않은 판 — 챔피언·KDA 가 없다
+        participant: null,
+        team:
+          myTeam ??
+          (roster?.teamIdSnapshot
+            ? { id: roster.teamIdSnapshot, name: roster.teamName, color: null }
+            : null),
+        result,
+        assignedRole,
+      };
+    });
+  }
+
+  /**
+   * Riot 참가 기록(MatchParticipant)으로 내전 기록 줄을 만든다.
+   * 조건·페이지는 부르는 쪽이 정한다 — 기본 목록과 "결과만 있는 판 포함" 목록이 함께 쓴다.
+   */
+  private async buildParticipantHistory(
+    where: Prisma.MatchParticipantWhereInput,
+    page?: { take: number; skip: number },
+  ) {
+    const matches = await this.prisma.matchParticipant.findMany({
+      where,
       include: {
         match: {
           include: {
@@ -1588,8 +1744,7 @@ export class MatchService {
       orderBy: {
         createdAt: "desc",
       },
-      take: limit,
-      skip: offset,
+      ...(page ?? {}),
     });
 
     // 킬관여 분모 — 경기별·승패(=팀)별 킬 합. 팀이 삭제돼 teamId 가 비어도

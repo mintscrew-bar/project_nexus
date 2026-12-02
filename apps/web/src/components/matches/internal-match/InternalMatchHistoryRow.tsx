@@ -29,7 +29,7 @@ import { InternalMatchExpand } from "./InternalMatchExpand";
  * (예전에는 카드 모양이 달랐고 누르면 상세 페이지로 넘어갔다)
  */
 /** Riot 라인 표기 → 한글 */
-const POSITION_KO: Record<string, string> = {
+export const POSITION_KO: Record<string, string> = {
   TOP: "탑",
   JUNGLE: "정글",
   MIDDLE: "미드",

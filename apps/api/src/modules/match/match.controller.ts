@@ -221,6 +221,7 @@ export class MatchController {
       userId,
       query.limit ?? 20,
       query.offset ?? 0,
+      { includeUncollected: query.includeUncollected === "true" },
     );
   }
 

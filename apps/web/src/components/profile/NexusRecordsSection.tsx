@@ -19,7 +19,11 @@ import {
   type ChampionStat,
 } from "@/components/matches/ChampionStatsCard";
 import { InternalMatchHistoryRow } from "@/components/matches/internal-match/InternalMatchHistoryRow";
-import type { NexusMatchHistory } from "@/components/matches/match-utils";
+import { UncollectedMatchRow } from "@/components/matches/internal-match/UncollectedMatchRow";
+import type {
+  NexusMatchHistory,
+  NexusMatchHistoryEntry,
+} from "@/components/matches/match-utils";
 
 /** 한 번에 보여줄 내전 수. 하나 더 받아 다음 쪽이 있는지 판단한다 */
 const PAGE = 20;
@@ -51,13 +55,14 @@ export function NexusRecordsSection({
     staleTime: 5 * 60 * 1000,
   });
 
-  // 내전 기록 — 21개씩 받아 20개만 보여 주고, 21번째가 있으면 다음 쪽이 있다
+  // 내전 기록 — 21개씩 받아 20개만 보여 주고, 21번째가 있으면 다음 쪽이 있다.
+  // Riot 전적이 수집되지 않은 판(결과만 있음)도 받는다 — 위 승패 집계와 판수가 맞게.
   const history = useInfiniteQuery({
-    queryKey: ["nexusMatchHistory", userId],
-    queryFn: ({ pageParam }) =>
-      matchApi.getUserMatchHistory(userId, PAGE + 1, pageParam),
+    queryKey: ["nexusMatchHistory", userId, "withResults"],
+    queryFn: ({ pageParam }): Promise<NexusMatchHistoryEntry[]> =>
+      matchApi.getUserMatchHistory(userId, PAGE + 1, pageParam, true),
     initialPageParam: 0,
-    getNextPageParam: (last: NexusMatchHistory[], pages) =>
+    getNextPageParam: (last: NexusMatchHistoryEntry[], pages) =>
       last.length > PAGE ? pages.length * PAGE : undefined,
     staleTime: 60 * 1000,
   });
@@ -120,9 +125,17 @@ export function NexusRecordsSection({
             <div className="space-y-3">
               {/* 일반 전적과 같은 행 — 누르면 그 자리에서 내전 상세가 펼쳐진다 */}
               <div className="space-y-1.5">
-                {matches.map((match) => (
-                  <InternalMatchHistoryRow key={match.matchId} match={match} />
-                ))}
+                {matches.map((match) =>
+                  match.participant ? (
+                    <InternalMatchHistoryRow
+                      key={match.matchId}
+                      match={match as NexusMatchHistory}
+                    />
+                  ) : (
+                    // Riot 전적이 없는 판 — 결과만 있는 줄
+                    <UncollectedMatchRow key={match.matchId} entry={match} />
+                  ),
+                )}
               </div>
               {history.hasNextPage && (
                 <div className="pt-2 text-center">
