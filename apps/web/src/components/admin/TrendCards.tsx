@@ -48,6 +48,15 @@ export function LineChart({
   }, []);
   // 마우스가 가리키는 날(행 번호). 없으면 null
   const [hover, setHover] = useState<number | null>(null);
+  // 폰에서는 눌러 본 날의 값이 손가락을 떼도 남는다 — 그래프 밖을 누르면 닫는다
+  useEffect(() => {
+    if (hover === null) return;
+    const onPointerDown = (event: PointerEvent) => {
+      if (!wrapRef.current?.contains(event.target as Node)) setHover(null);
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    return () => document.removeEventListener("pointerdown", onPointerDown);
+  }, [hover]);
   const H = 180;
   const pad = { l: 36, r: 8, t: 8, b: 20 };
   const innerW = W - pad.l - pad.r;
@@ -98,10 +107,15 @@ export function LineChart({
         viewBox={`0 0 ${W} ${H}`}
         role="img"
         aria-label="일별 추이 그래프"
-        className="touch-none"
+        // 세로로 쓸면 본문이 스크롤되고, 누르거나 가로로 끌면 그날 값을 본다.
+        // 예전 touch-none 은 그래프 위에 손가락을 대면 페이지가 안 내려갔다.
+        className="touch-pan-y"
         onPointerMove={handleMove}
         onPointerDown={handleMove}
-        onPointerLeave={() => setHover(null)}
+        // 마우스만 벗어나면 닫는다 — 터치는 손가락을 떼는 순간 leave 가 와서 값이 바로 사라졌다
+        onPointerLeave={(e) => {
+          if (e.pointerType === "mouse") setHover(null);
+        }}
       >
         {[0, 0.5, 1].map((t) => (
           <g key={t}>
@@ -315,13 +329,14 @@ export function TrendCards({
     <div className="space-y-4">
       <Card>
         <CardHeader className="pb-3">
-          <div className="flex items-center justify-between gap-3">
-            <CardTitle className="flex items-center gap-2 text-base">
+          {/* 폰처럼 좁으면 설명이 제목 아래 줄로 내려간다(제목이 두 줄로 쪼개지지 않게) */}
+          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+            <CardTitle className="flex items-center gap-2 whitespace-nowrap text-base">
               <TrendingUp className="h-4 w-4 text-accent-primary" />
               {game ? "일별 추이" : "활성 유저 추이"}
             </CardTitle>
             <span className="text-xs text-text-muted">
-              최근 {days}일 · 그래프에 마우스를 올리면 그날 수치
+              최근 {days}일 · 그래프를 누르거나 마우스를 올리면 그날 수치
             </span>
           </div>
         </CardHeader>

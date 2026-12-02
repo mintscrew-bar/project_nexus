@@ -224,6 +224,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           ref={contentFrameRef}
           className={cn(
             "flex min-w-0 flex-grow flex-col",
+            // 폰 보더리스(globals.css) — 경매·드래프트 같은 진행 화면은 칸 배치가 촘촘해 뺀다
+            !isDashboardRoute && "m-borderless",
             // 넘치는 부분을 잘라내는 건 뷰포트에 고정된 대시보드에서만 맞다.
             // 일반 페이지에서 자르면 문서가 길어져도 아래를 볼 수 없다.
             isDashboardRoute && "min-h-0 overflow-hidden",

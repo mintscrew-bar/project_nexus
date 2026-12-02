@@ -92,7 +92,8 @@ export function PostRow({
         {post._count?.likes || 0}
       </div>
       {/* 작성일 */}
-      <div className="col-span-3 md:col-span-1 flex items-center justify-end text-xs text-text-tertiary">
+      {/* 폰에서 「2026. 11. / 20.」 처럼 꺾이지 않게 한 줄로 */}
+      <div className="col-span-3 md:col-span-1 flex items-center justify-end whitespace-nowrap text-xs text-text-tertiary">
         {formatDate(post.createdAt)}
       </div>
     </div>

@@ -1219,7 +1219,7 @@ export function MatchSkeleton() {
           </div>
         </div>
         {/* Comparison bars skeleton */}
-        <div className="bg-bg-secondary border border-bg-tertiary rounded-xl p-6 space-y-4">
+        <div className="bg-bg-secondary border border-bg-tertiary rounded-xl p-3 sm:p-6 space-y-4">
           {[1, 2, 3, 4].map((i) => (
             <div key={i} className="space-y-1">
               <div className="flex justify-between">
@@ -1370,7 +1370,7 @@ function DraftOnlyView({ match }: { match: MatchDetails }) {
 
   return (
     <>
-      <div className="bg-bg-secondary border border-bg-tertiary rounded-xl p-5">
+      <div className="bg-bg-secondary border border-bg-tertiary rounded-xl p-3 sm:p-5">
         <div className="flex items-start gap-3">
           <Info className="h-5 w-5 text-accent-primary shrink-0 mt-0.5" />
           <div className="space-y-1">
@@ -1564,28 +1564,29 @@ export function InternalMatchView({ match }: { match: MatchDetails }) {
           />
         </div>
 
-        <div className="p-6">
+        {/* 폰에서는 여백을 줄인다 — 이 카드는 스트리머 페이지·전적 목록 안에 펼쳐져 상자가 여러 겹 쌓인다 */}
+        <div className="px-3 py-4 sm:p-6">
           <div className="flex items-center justify-between">
             {/* Team A */}
             <div className="flex-1 text-center">
               {/* 승패는 둥근 배지 대신 굵고 큰 글자로, 팀 이름 위에 */}
               <div
-                className={`text-lg font-black tracking-wide mb-1 ${
+                className={`text-sm sm:text-lg font-black tracking-wide mb-1 ${
                   isTeamAWinner ? "text-accent-success" : "text-accent-danger"
                 }`}
               >
                 {isTeamAWinner ? "승리" : "패배"}
               </div>
               <h2
-                className={`text-xl font-bold ${isTeamAWinner ? "text-text-primary" : "text-text-tertiary"}`}
+                className={`break-keep text-base sm:text-xl font-bold ${isTeamAWinner ? "text-text-primary" : "text-text-tertiary"}`}
               >
                 {match.teamA.name}
               </h2>
             </div>
 
             {/* Score */}
-            <div className="flex-shrink-0 px-4 md:px-8 text-center">
-              <div className="flex items-center gap-3">
+            <div className="flex-shrink-0 px-2 sm:px-4 md:px-8 text-center">
+              <div className="flex items-center gap-2 sm:gap-3">
                 {/* 트로피 대신 진 쪽 점수·팀 이름을 흐리게 해 이긴 쪽이 앞으로 나와 보이게 */}
                 <span
                   className={`text-3xl md:text-4xl font-black ${isTeamAWinner ? "" : "opacity-40"}`}
@@ -1608,22 +1609,22 @@ export function InternalMatchView({ match }: { match: MatchDetails }) {
             {/* Team B */}
             <div className="flex-1 text-center">
               <div
-                className={`text-lg font-black tracking-wide mb-1 ${
+                className={`text-sm sm:text-lg font-black tracking-wide mb-1 ${
                   !isTeamAWinner ? "text-accent-success" : "text-accent-danger"
                 }`}
               >
                 {!isTeamAWinner ? "승리" : "패배"}
               </div>
               <h2
-                className={`text-xl font-bold ${!isTeamAWinner ? "text-text-primary" : "text-text-tertiary"}`}
+                className={`break-keep text-base sm:text-xl font-bold ${!isTeamAWinner ? "text-text-primary" : "text-text-tertiary"}`}
               >
                 {match.teamB.name}
               </h2>
             </div>
           </div>
 
-          {/* Meta info */}
-          <div className="flex items-center justify-center gap-4 mt-4 text-xs text-text-tertiary">
+          {/* Meta info — 좁으면 줄을 넘기되 항목 하나(날짜 등)는 한 줄로 */}
+          <div className="mt-4 flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-xs text-text-tertiary sm:gap-x-4 [&>span]:whitespace-nowrap">
             <span className="flex items-center gap-1">
               <Clock className="h-3 w-3" />
               {formatDuration(gameDuration)}
@@ -1652,7 +1653,7 @@ export function InternalMatchView({ match }: { match: MatchDetails }) {
       <div
         role="tablist"
         aria-label="경기 정보"
-        className="flex gap-6 border-t border-bg-tertiary px-5"
+        className="flex gap-4 border-t border-bg-tertiary px-3 sm:gap-6 sm:px-5"
       >
         {MATCH_TABS.map((item) => {
           const active = tab === item.value;
@@ -1681,7 +1682,7 @@ export function InternalMatchView({ match }: { match: MatchDetails }) {
 
       <div
         role="tabpanel"
-        className="space-y-4 border-t border-bg-tertiary bg-bg-primary/40 p-4"
+        className="space-y-2 border-t border-bg-tertiary bg-bg-primary/40 p-2 sm:space-y-4 sm:p-4"
       >
         {tab === "team" && (
           <>
@@ -1711,7 +1712,7 @@ export function InternalMatchView({ match }: { match: MatchDetails }) {
             )}
 
             {/* ──────────── Section 2: Team Comparison Bars ──────────── */}
-            <div className="bg-bg-secondary border border-bg-tertiary rounded-xl p-5 space-y-3">
+            <div className="bg-bg-secondary border border-bg-tertiary rounded-xl p-3 sm:p-5 space-y-3">
               <ComparisonBar
                 label="총 킬"
                 icon={<Crosshair className="h-3 w-3" />}
@@ -1764,15 +1765,15 @@ export function InternalMatchView({ match }: { match: MatchDetails }) {
                 ).map((team) => (
                   <div
                     key={team.side}
-                    className="flex flex-wrap items-center gap-x-6 gap-y-2 px-5 py-3"
+                    className="flex flex-wrap items-center gap-x-6 gap-y-2 px-3 py-3 sm:px-5"
                   >
                     <div
-                      className="w-36 truncate text-sm font-bold"
+                      className="w-full truncate text-sm font-bold sm:w-36"
                       style={{ color: team.color }}
                     >
                       {team.name}
                     </div>
-                    <div className="flex items-center gap-5">
+                    <div className="flex items-center gap-3 sm:gap-5">
                       <ObjectiveIcon
                         type="tower"
                         count={team.stats?.towerKills ?? 0}
@@ -1824,7 +1825,7 @@ export function InternalMatchView({ match }: { match: MatchDetails }) {
 
             {/* ──────────── Section 4: Bans ──────────── */}
             {(teamABans.length > 0 || teamBBans.length > 0) && (
-              <div className="bg-bg-secondary border border-bg-tertiary rounded-xl p-5">
+              <div className="bg-bg-secondary border border-bg-tertiary rounded-xl p-3 sm:p-5">
                 <h3 className="text-sm font-semibold text-text-secondary mb-3">
                   밴
                 </h3>

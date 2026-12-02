@@ -110,7 +110,7 @@ const STREAMER_TABS = [
 /** 탭 안이 비었을 때 — 빈 화면 대신 한 줄 안내 */
 function TabEmpty({ text }: { text: string }) {
   return (
-    <div className="px-6 py-12 text-center text-sm text-text-tertiary">
+    <div className="px-4 py-12 text-center sm:px-6 text-sm text-text-tertiary">
       {text}
     </div>
   );
@@ -205,7 +205,8 @@ export function StreamerPageClient({ streamerId }: { streamerId: string }) {
   };
 
   return (
-    <div className="flex-grow p-4 md:p-8">
+    // 폰에서는 바깥 여백을 줄인다 — 머리 카드·탭 상자·기록 줄·펼친 경기 카드가 겹겹이라 겹마다 여백이 쌓인다
+    <div className="flex-grow px-2 py-3 sm:p-4 md:p-8">
       <div className="container mx-auto max-w-[1480px]">
         {/* ── 머리 카드 + 아래 내용은 전부 탭. 탭 줄을 머리 카드 바닥에 붙여 한 덩어리로 보이게 한다 ── */}
         <Tabs defaultValue="records">
@@ -596,7 +597,7 @@ function StatsCard({ data }: { data: StreamerPageData }) {
     { label: "평균 참가", value: `${s.avgPlayers}`, unit: "명" },
   ];
   return (
-    <div className="p-6">
+    <div className="p-4 sm:p-6">
       <h2 className="mb-4 flex items-center gap-2 text-xl font-bold text-text-primary">
         <Radio className="h-5 w-5 text-accent-primary" />
         방송 내전 통계
@@ -627,7 +628,7 @@ function CommendationCard({
 }) {
   const max = tags[0]?.count ?? 0;
   return (
-    <div className="p-6">
+    <div className="p-4 sm:p-6">
       <h2 className="mb-4 flex items-center gap-2 text-xl font-bold text-text-primary">
         <ThumbsUp className="h-5 w-5 text-accent-primary" />
         칭찬 모음
@@ -671,7 +672,7 @@ function RecordsCard({
 }) {
   const [view, setView] = useState<"list" | "calendar">("list");
   return (
-    <div className="min-w-0 self-start p-6">
+    <div className="min-w-0 self-start p-3 sm:p-6">
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <h2 className="flex items-center gap-2 text-xl font-bold text-text-primary">
           <Trophy className="h-5 w-5 text-accent-primary" />
@@ -778,7 +779,7 @@ function MatchRow({ match }: { match: StreamerPageMatch }) {
           setMounted(true);
           setExpanded((v) => !v);
         }}
-        className="w-full px-3 py-2.5 text-left transition-colors hover:bg-bg-tertiary/30 sm:px-4"
+        className="w-full px-2.5 py-2.5 text-left transition-colors hover:bg-bg-tertiary/30 sm:px-4"
       >
         <div className="flex items-center gap-3">
           {line?.championName ? (
@@ -790,15 +791,17 @@ function MatchRow({ match }: { match: StreamerPageMatch }) {
               className="h-10 w-10 flex-shrink-0 rounded-lg sm:h-11 sm:w-11"
             />
           ) : (
-            <span className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-lg bg-bg-elevated text-[10px] font-bold text-text-tertiary sm:h-11 sm:w-11">
+            // 챔피언이 없는 판(관전 등)의 빈 칸 — 바로 옆 결과 글자와 같은 말이라 폰에서는 빼서 폭을 아낀다
+            <span className="hidden h-10 w-10 flex-shrink-0 items-center justify-center rounded-lg bg-bg-elevated text-[10px] font-bold text-text-tertiary sm:flex sm:h-11 sm:w-11">
               {result === "spectate" ? "관전" : "내전"}
             </span>
           )}
           <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-1.5 text-xs text-text-tertiary">
+            {/* 결과·방식·시간은 각각 한 줄로(낱자로 꺾이지 않게), 넘치는 방 이름만 말줄임 */}
+            <div className="flex min-w-0 items-center gap-1.5 text-xs text-text-tertiary [&>span]:whitespace-nowrap">
               <span
                 className={cn(
-                  "text-sm font-bold",
+                  "flex-shrink-0 text-sm font-bold",
                   result === "win"
                     ? "text-accent-success"
                     : result === "loss"
@@ -819,7 +822,7 @@ function MatchRow({ match }: { match: StreamerPageMatch }) {
                 <span>· {durationLabel(match.durationSec)}</span>
               )}
               {match.roomName && (
-                <span className="truncate">· {match.roomName}</span>
+                <span className="min-w-0 truncate">· {match.roomName}</span>
               )}
             </div>
             <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
@@ -827,6 +830,12 @@ function MatchRow({ match }: { match: StreamerPageMatch }) {
               <span className="text-xs text-text-tertiary">vs</span>
               <TeamSide team={match.teamB} />
             </div>
+            {/* 폰에서는 MVP·하이라이트 배지를 오른쪽 칸 대신 팀 아래에 둔다 — 오른쪽 칸이 가운데 폭을 먹었다 */}
+            {(match.mvp || match.highlight) && (
+              <div className="mt-1.5 flex flex-wrap gap-1 sm:hidden">
+                <MatchBadges match={match} />
+              </div>
+            )}
           </div>
           <div className="hidden flex-shrink-0 text-right sm:block">
             {line && (
@@ -844,17 +853,8 @@ function MatchRow({ match }: { match: StreamerPageMatch }) {
               </p>
             )}
           </div>
-          <div className="flex flex-shrink-0 flex-col items-end gap-1">
-            {match.mvp && (
-              <span className="rounded-md bg-accent-gold/15 px-1.5 py-0.5 text-[10px] font-black text-accent-gold">
-                MVP {match.mvp.username}
-              </span>
-            )}
-            {match.highlight && (
-              <span className="rounded-md bg-accent-primary/15 px-1.5 py-0.5 text-[10px] font-black text-accent-primary">
-                {match.highlight}
-              </span>
-            )}
+          <div className="hidden flex-shrink-0 flex-col items-end gap-1 sm:flex">
+            <MatchBadges match={match} />
           </div>
         </div>
       </button>
@@ -864,6 +864,24 @@ function MatchRow({ match }: { match: StreamerPageMatch }) {
         </div>
       )}
     </div>
+  );
+}
+
+/** MVP·하이라이트 배지 — 넓은 화면은 줄 오른쪽 칸, 폰은 팀 아래에 같은 걸 그린다 */
+function MatchBadges({ match }: { match: StreamerPageMatch }) {
+  return (
+    <>
+      {match.mvp && (
+        <span className="whitespace-nowrap rounded-md bg-accent-gold/15 px-1.5 py-0.5 text-[10px] font-black text-accent-gold">
+          MVP {match.mvp.username}
+        </span>
+      )}
+      {match.highlight && (
+        <span className="whitespace-nowrap rounded-md bg-accent-primary/15 px-1.5 py-0.5 text-[10px] font-black text-accent-primary">
+          {match.highlight}
+        </span>
+      )}
+    </>
   );
 }
 
@@ -1059,7 +1077,7 @@ function NoticesCard({
   if (!isOwner && notices.length === 0) return null;
 
   return (
-    <div className="p-5">
+    <div className="p-4 sm:p-5">
       <h2 className="mb-3 flex items-center gap-2 text-base font-bold text-text-primary">
         <Megaphone className="h-4 w-4 text-accent-primary" />
         공지사항
@@ -1158,7 +1176,7 @@ function ScheduleCard({ data }: { data: StreamerPageData }) {
     return null;
   }
   return (
-    <div className="p-5">
+    <div className="p-4 sm:p-5">
       <h2 className="mb-3 flex items-center gap-2 text-base font-bold text-text-primary">
         <CalendarDays className="h-4 w-4 text-accent-primary" />
         방송 일정
@@ -1226,7 +1244,7 @@ function ScheduleCard({ data }: { data: StreamerPageData }) {
 function LeagueCard({ league }: { league: StreamerPageData["league"] }) {
   if (league.length === 0) return null;
   return (
-    <div className="p-5">
+    <div className="p-4 sm:p-5">
       <h2 className="mb-1 flex items-center gap-2 text-base font-bold text-text-primary">
         <Crown className="h-4 w-4 text-accent-gold" />
         시청자 리그

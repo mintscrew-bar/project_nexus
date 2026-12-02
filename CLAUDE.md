@@ -118,4 +118,5 @@ The project targets Korean users. UI text, commit messages, and communication ar
   - [x] Task 10: 클랜 브라우저 카드 리디자인
   ```
 - **왼쪽 강조 보더 금지**: 카드·행·목록 항목의 왼쪽에 색 막대(`border-l-2`·`border-l-4`·`borderLeftColor` 등)를 넣어 구분·강조하지 않는다. 사용자가 여러 번 "의미 없는 장식"이라고 지적했다. 구분은 옅은 바탕색(승패·팀 색 tint), 둥근 칸 사이 간격, 배지·글자색, 아이콘으로 한다.
+- **폰은 보더리스**: 폰(640px 미만)에서는 카드 테두리를 쓰지 않는다(사용자 결정 2026-11-30). 앱 셸의 `m-borderless` 규칙(`globals.css`)이 `border`+`bg-bg-secondary` 상자의 테두리를 빼고, 다른 카드 안에 있지 않은 바깥 카드는 화면 양끝까지 펼친다. 구분은 바탕색과 간격으로만. 테두리를 지켜야 하는 상자는 `m-keep-border`, 펼치면 안 되는 상자는 `m-no-bleed`. 상자 안 상자는 폰에서 여백을 한 단계 줄이고(`p-3 sm:p-5`), 결과·날짜·라벨 같은 짧은 글자는 `whitespace-nowrap`(한글 이름은 `break-keep`), 오른쪽 배지 칸은 폰에서 아래 줄로 내린다 — 겹마다 여백이 쌓여 글자가 「관/전」처럼 낱자로 꺾였다. 새 화면은 360px 폭으로 확인한다.
 - **TODO 완료 표시**: Task 작업 완료 후 반드시 해당 docs TODO 파일의 항목을 `[x]`로 업데이트하고 커밋한다.

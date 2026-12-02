@@ -142,8 +142,8 @@ export function StatsTab() {
           <h2 className="text-lg font-semibold text-text-primary">통계</h2>
           <p className="mt-1 text-xs text-text-tertiary">
             {game ? `${GAMES[game].shortLabel} 방·기록` : "전체 유저"} 기준 ·
-            숫자 카드에 마우스를 올리면 지난 기간과 비교합니다. 매일
-            00:10(KST)에 전날 값이 기록됩니다.
+            숫자 카드에 지난 기간과의 비교가 나옵니다(PC 는 마우스를 올리면).
+            매일 00:10(KST)에 전날 값이 기록됩니다.
           </p>
         </div>
         <div className="flex items-center gap-1">

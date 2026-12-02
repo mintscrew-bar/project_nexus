@@ -46,7 +46,10 @@ export function UserMenu() {
 
   // 인증 초기화 중: 로그인 버튼 대신 스켈레톤을 보여줘서 깜빡임 방지
   if (isLoading) {
-    return <div className="w-28 h-9 bg-bg-tertiary rounded-lg animate-pulse" />;
+    // 좁은 폰에서는 아바타 자리만큼만 — 이름은 sm 부터 보인다
+    return (
+      <div className="w-9 sm:w-28 h-9 bg-bg-tertiary rounded-lg animate-pulse" />
+    );
   }
 
   if (!isAuthenticated || !user) {
@@ -68,7 +71,8 @@ export function UserMenu() {
       <button
         onClick={() => setIsOpen(!isOpen)}
         data-tour="user-menu"
-        className="flex items-center gap-2 p-1.5 rounded-lg hover:bg-bg-tertiary transition-colors"
+        // 헤더의 다른 아이콘 버튼과 같은 높이(폰 40px·그 위 44px)
+        className="flex min-h-10 min-w-10 sm:min-h-11 sm:min-w-11 items-center justify-center gap-2 p-1 sm:p-1.5 rounded-lg hover:bg-bg-tertiary transition-colors duration-150"
       >
         <Avatar
           src={avatarUrl}

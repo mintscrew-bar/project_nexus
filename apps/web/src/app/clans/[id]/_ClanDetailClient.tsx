@@ -732,7 +732,7 @@ export default function ClanDetailClient({
               <div className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-bg-secondary to-transparent" />
             </div>
 
-            <CardContent className="relative z-10 p-6 pt-0">
+            <CardContent className="relative z-10 p-4 pt-0 sm:p-6 sm:pt-0">
               <div className="-mt-12 flex flex-col gap-6 md:flex-row md:items-end">
                 {/* 엠블럼 */}
                 <ClanEmblem

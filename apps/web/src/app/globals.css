@@ -1923,3 +1923,56 @@ html.cfx-off .nfx-root {
     opacity: 1;
   }
 }
+
+/*
+ * ── 폰 보더리스 (640px 미만, 앱 셸 안) ──────────────────────────────
+ *
+ * 폰에서 카드 안에 카드가 겹겹이 쌓이면(페이지 → 탭 상자 → 기록 줄 → 칸) 겹마다 테두리와
+ * 여백이 붙어 본문이 좁아지고 글자가 낱자로 꺾였다. 사용자 결정(2026-11-30): 폰에서는
+ * 테두리를 쓰지 않고, 바깥 카드는 화면 양끝까지 펼친다. 구분은 바탕색과 칸 사이 간격으로만.
+ *
+ * 카드마다 클래스를 고치면 150곳이 넘어 규칙 하나로 건다. 「카드」는
+ * `border` + `bg-bg-secondary` 를 함께 가진 상자로 본다(입력칸·버튼은 바탕이 달라 빠진다).
+ * 떠 있는 것(드롭다운·패널·모달 = fixed/absolute 와 그 안)은 테두리가 있어야 바탕과 갈라지니 둔다.
+ * 테두리를 지켜야 하는 상자는 `m-keep-border` 를 붙인다.
+ */
+@media (max-width: 639.98px) {
+  /* 1) 모든 카드: 테두리를 뺀다 */
+  .m-borderless
+    :is(div, section, article, aside, li, ul, form, a)[class~="border"][class*="bg-bg-secondary"]:not(
+      .m-keep-border,
+      .fixed,
+      .absolute,
+      .fixed *,
+      .absolute *,
+      [role="dialog"] *
+    ) {
+    border-width: 0;
+  }
+
+  /*
+   * 2) 바깥 카드(다른 카드 안에 있지 않은 것): 화면 양끝까지 펼치고 모서리를 없앤다.
+   *    부모가 가운데 놓인 한 줄 칸이라는 가정이라, 폰에서도 옆으로 나란한 줄(grid-cols-2 이상·
+   *    가로 flex) 안의 카드는 펼치지 않는다 — 테두리만 빠지고 둥근 칸으로 남는다.
+   *    `grid-cols-1 md:grid-cols-2` 처럼 폰에서 한 칸인 격자는 펼친다.
+   */
+  .m-borderless
+    :is(div, section, article, aside, li, ul, form)[class~="border"][class*="bg-bg-secondary"]:not(
+      .m-keep-border,
+      .m-no-bleed,
+      .fixed,
+      .absolute,
+      .fixed *,
+      .absolute *,
+      [role="dialog"] *,
+      .grid:is(.grid-cols-2, .grid-cols-3, .grid-cols-4, .grid-cols-5, .grid-cols-6) > *,
+      .flex:not(.flex-col) > *,
+      [class~="border"][class*="bg-bg-secondary"] *
+    ) {
+    width: 100vw;
+    max-width: none;
+    margin-left: calc(50% - 50vw);
+    margin-right: calc(50% - 50vw);
+    border-radius: 0;
+  }
+}

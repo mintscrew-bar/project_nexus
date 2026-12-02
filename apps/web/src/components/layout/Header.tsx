@@ -106,12 +106,15 @@ export function Header() {
   };
 
   return (
-    <header className="bg-bg-secondary border-b border-bg-tertiary px-3 py-2 md:px-4 md:py-3 flex justify-between items-center gap-3 z-50 sticky top-0">
+    // 좁은 폰(640px 미만)에서는 로고 글자를 숨기고 여백·버튼을 한 단계 줄인다.
+    // 로그인하면 오른쪽에 배경음·메달·친구·알림·프로필이 붙어 360px 폭에서 약 100px 넘쳤고,
+    // 넘친 만큼 화면 전체가 옆으로 밀려 프로필 사진이 헤더 밖 빈 줄에 떠 보였다.
+    <header className="bg-bg-secondary border-b border-bg-tertiary px-2 py-2 sm:px-3 md:px-4 md:py-3 flex justify-between items-center gap-2 sm:gap-3 z-50 sticky top-0">
       {/* Left: Logo + Mobile Menu */}
-      <div className="flex shrink-0 items-center gap-2">
+      <div className="flex shrink-0 items-center gap-1 sm:gap-2">
         <MobileMenu />
-        <Link href="/" className="flex items-center">
-          <Logo className="h-8 w-auto" />
+        <Link href="/" className="flex items-center" aria-label="NEXUS 홈">
+          <Logo className="h-8 w-auto" textClassName="hidden sm:inline" />
         </Link>
         <GameSwitcher className="hidden sm:flex" />
       </div>
@@ -138,7 +141,8 @@ export function Header() {
       </nav>
 
       {/* 오른쪽: 배경음악 · 메달(출석) · 친구 · 알림 · 프로필 */}
-      <div className="flex shrink-0 items-center gap-1.5 md:gap-3">
+      {/* 버튼은 모두 같은 크기·같은 모양(바탕 없는 아이콘, 누르거나 올리면 옅은 바탕)이고 간격도 하나로 맞춘다 */}
+      <div className="flex shrink-0 items-center gap-0.5 sm:gap-1 md:gap-1.5">
         {/*
           Discord 는 로그인 전에만 헤더에 둔다. 로그인하면 프로필 메뉴 안으로 들어간다
           (헤더 정리 — 바깥엔 배경음악·메달·친구·알림·프로필만).
@@ -155,8 +159,11 @@ export function Header() {
             <DiscordIcon className="h-5 w-5" />
           </a>
         )}
-        {/* 배경음악 토글: 경매·드래프트 중에도 바로 끌 수 있게 모든 너비에서 노출 */}
-        <BgmToggle />
+        {/*
+          배경음악 토글: 경매·드래프트 중에도 바로 끌 수 있게 헤더에 둔다.
+          폰(640px 미만)에서는 헤더 자리를 아끼려고 햄버거 메뉴 안으로 옮긴다.
+        */}
+        <BgmToggle className="hidden sm:block" />
         {/* 가진 메달 — 늘 보이게. 새로 받으면 「+N」이 떠오르고, 오늘 출석 전이면 점이 뜬다 */}
         {clientIsAuthenticated && <MedalChip />}
         {/* 친구 목록 버튼: 마운트 후에만 표시하여 뱃지 카운트 hydration 불일치 방지 */}
@@ -164,7 +171,7 @@ export function Header() {
           <button
             onClick={togglePanel}
             className={cn(
-              "relative inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary",
+              "relative inline-flex min-h-10 min-w-10 sm:min-h-11 sm:min-w-11 items-center justify-center rounded-lg transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary",
               clientIsOpen
                 ? "bg-accent-primary/10 text-accent-primary"
                 : "text-text-secondary hover:text-text-primary hover:bg-bg-tertiary",
