@@ -268,7 +268,8 @@ function BgmEngine() {
   useEffect(() => {
     const onStorage = (event: StorageEvent) => {
       if (event.key === BGM_MUTED_STORAGE_KEY) {
-        syncMuted(event.newValue === "1");
+        // 기본값이 음소거라 "0"(직접 켬)일 때만 소리를 켠다. 값이 지워져도(null) 음소거
+        syncMuted(event.newValue !== "0");
       } else if (event.key === BGM_VOLUME_STORAGE_KEY && event.newValue) {
         const next = Number(event.newValue);
         if (Number.isFinite(next)) syncVolume(next);

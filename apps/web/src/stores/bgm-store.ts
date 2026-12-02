@@ -9,7 +9,8 @@ import {
  * 배경음악 설정과 재생목록 조작.
  *
  * 음소거·볼륨은 브라우저에만 남긴다(`last-game` 과 같은 이유 — 기기마다 사정이
- * 다르다). 음소거 기본값은 "켜짐"이다. 저장된 값이 `"1"` 일 때만 음소거로 본다.
+ * 다르다). 음소거 기본값은 "음소거(꺼짐)"다 — 노래를 싫어하는 사람이 있어서, 직접
+ * 켠 사람만 듣게 한다. 저장된 값이 `"0"` 일 때만 소리를 켠 것으로 본다.
  *
  * 실제 재생은 `BgmPlayer` 가 한다. 화면(재생목록 패널)은 여기에 "이 곡을 틀어
  * 달라"는 요청만 남기고, 플레이어가 그 요청을 보고 곡을 바꾼다. 지금 무슨 곡이
@@ -24,10 +25,11 @@ function clampVolume(value: number): number {
 
 function readMuted(): boolean {
   try {
-    return window.localStorage.getItem(MUTED_KEY) === "1";
+    // 한 번도 켜고 끈 적 없으면(null) 음소거. 직접 켠 사람("0")만 소리를 낸다.
+    return window.localStorage.getItem(MUTED_KEY) !== "0";
   } catch {
-    // 시크릿 모드 등에서 저장소가 막히면 기본값(켜짐)으로 둔다.
-    return false;
+    // 시크릿 모드 등에서 저장소가 막히면 기본값(음소거)으로 둔다.
+    return true;
   }
 }
 
@@ -93,7 +95,8 @@ export const BGM_MUTED_STORAGE_KEY = MUTED_KEY;
 export const BGM_VOLUME_STORAGE_KEY = VOLUME_KEY;
 
 export const useBgmStore = create<BgmState>((set, get) => ({
-  muted: false,
+  // 저장소를 읽기 전에도 기본은 음소거 — 첫 렌더에서 잠깐이라도 소리가 나지 않게
+  muted: true,
   volume: BGM_DEFAULT_USER_VOLUME,
   hydrated: false,
   currentTrackId: null,
