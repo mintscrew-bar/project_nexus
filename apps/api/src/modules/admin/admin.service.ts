@@ -2054,7 +2054,7 @@ export class AdminService {
           winner: { select: { id: true, name: true } },
           mvpUser: { select: { id: true, username: true } },
           aceUser: { select: { id: true, username: true } },
-          _count: { select: { participants: true } },
+          // 참가자 수(_count)는 여기서 세지 않는다 — 아래에서 이 페이지 매치만 따로 센다.
         },
         // 실제로 진행된 순서를 보려면 완료 시각이 가장 자연스럽다.
         // 미완료 매치는 completedAt이 NULL이므로 생성 시각으로 이어서 정렬한다.
@@ -2065,9 +2065,26 @@ export class AdminService {
       this.prisma.match.count({ where }),
     ]);
 
+    // 참가자 수 — select 안의 `_count` 는 match_participants 전체를 매치별로 묶어 센 뒤
+    // 붙이는 SQL 이 될 수 있다. 이 테이블엔 외부 랭크 게임 참가자까지 쌓여 수백만 줄이라
+    // 탭을 처음 열 때마다 4초가량 걸렸다. 이 페이지 매치 id 로만 좁혀 센다(인덱스 matchId).
+    const participantCounts = new Map<string, number>();
+    if (matches.length > 0) {
+      const grouped = await this.prisma.matchParticipant.groupBy({
+        by: ["matchId"],
+        where: { matchId: { in: matches.map((match) => match.id) } },
+        _count: { _all: true },
+      });
+      for (const row of grouped) {
+        participantCounts.set(row.matchId, row._count._all);
+      }
+    }
+
     return {
       matches: matches.map((match) => ({
         ...match,
+        // 응답 모양은 예전(_count.participants)과 같게 유지한다 — 화면이 이 값을 읽는다.
+        _count: { participants: participantCounts.get(match.id) ?? 0 },
         room:
           match.room ??
           (match.roomIdSnapshot && match.roomName
