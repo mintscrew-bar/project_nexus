@@ -144,3 +144,22 @@ export class AddBotsDto {
   @Max(100)
   count?: number;
 }
+
+/** 내전 기록 삭제(무효 매치). 사유는 감사 로그·메달 회수 기록에 남는다. */
+export class DeleteInternalMatchDto {
+  @IsString()
+  @MinLength(1, { message: "삭제 사유를 입력해 주세요." })
+  @MaxLength(500, { message: "사유는 500자 이하여야 합니다." })
+  memo!: string;
+}
+
+/** 내전 승패 수정 — 실제로 이긴 팀 칸(A/B). */
+export class ChangeMatchWinnerDto {
+  @IsIn(["A", "B"], { message: "이긴 팀은 A 또는 B 여야 합니다." })
+  winnerSlot!: "A" | "B";
+
+  @IsString()
+  @MinLength(1, { message: "수정 사유를 입력해 주세요." })
+  @MaxLength(500, { message: "사유는 500자 이하여야 합니다." })
+  memo!: string;
+}

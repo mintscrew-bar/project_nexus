@@ -18,6 +18,7 @@ import {
 import { Throttle } from "@nestjs/throttler";
 import { AdminStatsSnapshotService } from "./admin-stats-snapshot.service";
 import { AdminService } from "./admin.service";
+import { AdminMatchEditService } from "./admin-match-edit.service";
 import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard";
 import { RolesGuard } from "../auth/guards/roles.guard";
 import { Roles } from "../auth/decorators/roles.decorator";
@@ -43,6 +44,8 @@ import {
 import {
   AddBotsDto,
   BanUserDto,
+  ChangeMatchWinnerDto,
+  DeleteInternalMatchDto,
   BotCleanupDto,
   PinPostDto,
   RestrictUserDto,
@@ -63,6 +66,7 @@ export class AdminController {
     @Inject(forwardRef(() => RoomService))
     private readonly roomService: RoomService,
     private readonly statsSnapshot: AdminStatsSnapshotService,
+    private readonly matchEdit: AdminMatchEditService,
   ) {}
 
   // ── Stats ──────────────────────────────────────────────────────────────────
@@ -200,6 +204,32 @@ export class AdminController {
       void this.tasksService.recollectByCrossref(matchId);
     }
     return result;
+  }
+
+  // 잘못된 내전 정정 — 메달·전적까지 바뀌는 조치라 관리자(ADMIN)만 쓴다.
+  @Delete("matches/:id")
+  @Roles(UserRole.ADMIN)
+  deleteInternalMatch(
+    @Param("id") matchId: string,
+    @Body() body: DeleteInternalMatchDto,
+    @Request() req: any,
+  ) {
+    return this.matchEdit.deleteMatch(matchId, req.user.sub, body.memo.trim());
+  }
+
+  @Patch("matches/:id/winner")
+  @Roles(UserRole.ADMIN)
+  changeInternalMatchWinner(
+    @Param("id") matchId: string,
+    @Body() body: ChangeMatchWinnerDto,
+    @Request() req: any,
+  ) {
+    return this.matchEdit.changeWinner(
+      matchId,
+      body.winnerSlot,
+      req.user.sub,
+      body.memo.trim(),
+    );
   }
 
   // ── 스크림 기록 (배그) ─────────────────────────────────────────────────────

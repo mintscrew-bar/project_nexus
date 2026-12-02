@@ -3664,6 +3664,34 @@ export const adminApi = {
     // queue: 15분 수집 주기에 다시 들어감 / crossref: 지금 바로 Riot 에서 찾기 시작
     return response.data as { ok: boolean; mode: "queue" | "crossref" };
   },
+  /** 무효 매치 삭제 — 그 판 메달 회수·참가자 전적 재계산까지 서버가 한다 */
+  deleteInternalMatch: async (matchId: string, memo: string) => {
+    const response = await apiClient.delete(`/admin/matches/${matchId}`, {
+      data: { memo },
+    });
+    return response.data as {
+      ok: boolean;
+      medalClawed: number;
+      affectedUsers: number;
+    };
+  },
+  /** 승패 수정 — 실제로 이긴 팀 칸(A/B). 승리 메달을 옮기고 전적을 다시 계산한다 */
+  changeInternalMatchWinner: async (
+    matchId: string,
+    winnerSlot: "A" | "B",
+    memo: string,
+  ) => {
+    const response = await apiClient.patch(`/admin/matches/${matchId}/winner`, {
+      winnerSlot,
+      memo,
+    });
+    return response.data as {
+      ok: boolean;
+      winnerName: string | null;
+      medalClawed: number;
+      medalGranted: number;
+    };
+  },
   closeRoom: async (roomId: string) => {
     const response = await apiClient.post(`/admin/rooms/${roomId}/close`);
     return response.data;

@@ -23,12 +23,13 @@ import {
   Database,
   Search,
   Swords,
+  Trash2,
   Trophy,
 } from "lucide-react";
 
 import type { AddToast } from "../shared";
 import { useQueryDataSetter } from "@/hooks/useQuerySetter";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 
 const PAGE_SIZE = 20;
 
@@ -557,9 +558,179 @@ function MatchDetailModal({
               }}
             />
           )}
+
+          {/* 잘못된 기록 정정 — 메달·전적이 바뀌는 조치라 관리자만 */}
+          {isAdmin && (
+            <MatchCorrectionPanel
+              detail={detail}
+              addToast={addToast}
+              onDeleted={onClose}
+            />
+          )}
         </div>
       )}
     </Modal>
+  );
+}
+
+/**
+ * 내전 기록 정정 칸 — 승패 바꾸기·무효 매치 삭제.
+ *
+ * 두 조치 모두 사유를 받아 감사 로그·메달 회수 기록에 남긴다. 서버가
+ * 메달 회수/지급과 참가자 전적·랭킹 재계산까지 한 번에 처리한다.
+ * 대진표 다음 라운드에 이미 반영된 경기·다전제 세트는 서버가 막고 이유를 돌려준다.
+ */
+function MatchCorrectionPanel({
+  detail,
+  addToast,
+  onDeleted,
+}: {
+  detail: AdminInternalMatchDetail;
+  addToast: AddToast;
+  onDeleted: () => void;
+}) {
+  const queryClient = useQueryClient();
+  const [mode, setMode] = useState<"winner" | "delete" | null>(null);
+  const [memo, setMemo] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  // 지금 이긴 쪽의 반대 칸이 바꿀 대상이다. 승자가 비어 있으면(무승부·미기록) 고를 수 없다.
+  const winnerKey = detail.winner?.id ?? detail.winnerId;
+  const currentSlot =
+    winnerKey && winnerKey === detail.teamA?.id
+      ? "A"
+      : winnerKey && winnerKey === detail.teamB?.id
+        ? "B"
+        : null;
+  const targetSlot =
+    currentSlot === "A" ? "B" : currentSlot === "B" ? "A" : null;
+  const targetTeam = targetSlot === "A" ? detail.teamA : detail.teamB;
+  const canChangeWinner =
+    detail.status === "COMPLETED" && !!targetSlot && !!targetTeam;
+
+  const open = (next: "winner" | "delete") => {
+    setMode((prev) => (prev === next ? null : next));
+    setMemo("");
+  };
+
+  // 목록·상세 캐시를 비워 바뀐 승패·삭제가 바로 보이게 한다
+  const refresh = () =>
+    Promise.all([
+      queryClient.invalidateQueries({ queryKey: ["admin-internal-matches"] }),
+      queryClient.invalidateQueries({
+        queryKey: ["admin-internal-match", detail.id],
+      }),
+    ]);
+
+  const submit = async () => {
+    const reason = memo.trim();
+    if (!reason || !mode) return;
+    setBusy(true);
+    try {
+      if (mode === "winner" && targetSlot) {
+        const result = await adminApi.changeInternalMatchWinner(
+          detail.id,
+          targetSlot,
+          reason,
+        );
+        addToast(
+          `${result.winnerName ?? "상대 팀"} 승리로 고쳤습니다. 메달 회수 ${result.medalClawed} · 지급 ${result.medalGranted}`,
+          "success",
+        );
+        setMode(null);
+        setMemo("");
+        await refresh();
+      } else if (mode === "delete") {
+        const result = await adminApi.deleteInternalMatch(detail.id, reason);
+        addToast(
+          `매치를 삭제했습니다. 메달 ${result.medalClawed}개 회수 · 참가자 ${result.affectedUsers}명 전적 재계산`,
+          "success",
+        );
+        await refresh();
+        onDeleted();
+      }
+    } catch (error: any) {
+      addToast(error?.response?.data?.message ?? "처리 실패", "error");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="rounded-xl bg-bg-tertiary/30 p-4">
+      <p className="text-sm font-semibold text-text-primary">기록 정정</p>
+      <p className="mt-1 text-xs text-text-muted">
+        승패를 바꾸거나 무효 매치를 지웁니다. 그 판 메달과 참가자 전적·랭킹이
+        함께 바뀝니다.
+      </p>
+
+      <div className="mt-3 flex flex-wrap gap-2">
+        {canChangeWinner && (
+          <Button
+            size="sm"
+            variant={mode === "winner" ? "primary" : "outline"}
+            onClick={() => open("winner")}
+            disabled={busy}
+          >
+            <Trophy className="mr-1.5 h-3.5 w-3.5" />
+            {targetTeam!.name} 승리로 바꾸기
+          </Button>
+        )}
+        <Button
+          size="sm"
+          variant={mode === "delete" ? "danger" : "outline"}
+          onClick={() => open("delete")}
+          disabled={busy}
+        >
+          <Trash2 className="mr-1.5 h-3.5 w-3.5" />
+          매치 삭제
+        </Button>
+      </div>
+
+      {mode && (
+        <div className="mt-3 space-y-2">
+          <p className="text-xs text-text-secondary">
+            {mode === "winner" ? (
+              <>
+                <b className="text-text-primary">{targetTeam?.name}</b> 승리로
+                고칩니다. 잘못 받은 승리 메달은 회수하고, 실제 승자에게 승리
+                메달을 줍니다.
+              </>
+            ) : (
+              <>
+                이 매치를 <b className="text-accent-danger">완전히 지웁니다</b>.
+                이 판으로 지급된 메달은 모두 회수(무효 처리)되고, 되돌릴 수
+                없습니다.
+              </>
+            )}
+          </p>
+          <Input
+            value={memo}
+            onChange={(e) => setMemo(e.target.value)}
+            placeholder="사유 (예: 테스트 방, 결과 잘못 입력)"
+            maxLength={500}
+          />
+          <div className="flex justify-end gap-2">
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => setMode(null)}
+              disabled={busy}
+            >
+              취소
+            </Button>
+            <Button
+              size="sm"
+              variant={mode === "delete" ? "danger" : "primary"}
+              onClick={submit}
+              disabled={busy || !memo.trim()}
+            >
+              {busy ? "처리 중…" : mode === "delete" ? "삭제" : "승패 바꾸기"}
+            </Button>
+          </div>
+        </div>
+      )}
+    </div>
   );
 }
 

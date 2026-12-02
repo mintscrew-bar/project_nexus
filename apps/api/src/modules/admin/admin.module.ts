@@ -10,6 +10,9 @@ import { NotificationModule } from "../notification/notification.module";
 import { AdminStatsSnapshotService } from "./admin-stats-snapshot.service";
 import { AdminOpsAlertService } from "./admin-ops-alert.service";
 import { ClientErrorLogController } from "./client-error-log.controller";
+import { AdminMatchEditService } from "./admin-match-edit.service";
+import { RankingModule } from "../ranking/ranking.module";
+import { MedalModule } from "../medal/medal.module";
 
 @Module({
   imports: [
@@ -19,9 +22,17 @@ import { ClientErrorLogController } from "./client-error-log.controller";
     DiscordModule,
     DmModule,
     NotificationModule,
+    // 내전 기록 정정(삭제·승패 수정) 뒤 전적 재계산·메달 회수에 쓴다
+    RankingModule,
+    MedalModule,
   ],
   controllers: [AdminController, ClientErrorLogController],
-  providers: [AdminService, AdminStatsSnapshotService, AdminOpsAlertService],
+  providers: [
+    AdminService,
+    AdminStatsSnapshotService,
+    AdminOpsAlertService,
+    AdminMatchEditService,
+  ],
   exports: [AdminService],
 })
 export class AdminModule {}

@@ -1995,6 +1995,8 @@ enum AdminAction {
   SHOP_ITEM_CREATE // 상점 새 상품 추가(관리자 2단계)
   SHOP_ITEM_DELETE // 상점 새 상품 지우기(가진 사람 없을 때만)
   SHOP_BUNDLE // 상점 묶음 상품 만들기·바꾸기
+  MATCH_DELETE // 내전 기록 삭제(무효 매치) — 메달 회수·전적 재계산 포함
+  MATCH_RESULT_EDIT // 내전 승패 수정
 }
 
 enum VoteType {
