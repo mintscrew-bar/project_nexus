@@ -3,19 +3,14 @@
 import { useNotificationStore } from "@/stores/notification-store";
 import { NotificationItem } from "./NotificationItem";
 import { CheckCheck, Trash2 } from "lucide-react";
-import Link from "next/link";
 
 interface NotificationDropdownProps {
   onClose: () => void;
 }
 
 export function NotificationDropdown({ onClose }: NotificationDropdownProps) {
-  const {
-    notifications,
-    isLoading,
-    markAllAsRead,
-    deleteAllRead,
-  } = useNotificationStore();
+  const { notifications, isLoading, markAllAsRead, deleteAllRead } =
+    useNotificationStore();
 
   const handleMarkAllAsRead = async () => {
     await markAllAsRead();
@@ -74,18 +69,8 @@ export function NotificationDropdown({ onClose }: NotificationDropdownProps) {
         )}
       </div>
 
-      {/* Footer */}
-      {notifications.length > 0 && (
-        <div className="px-4 py-3 border-t border-bg-tertiary bg-bg-primary text-center">
-          <Link
-            href="/notifications"
-            className="text-sm text-accent-primary hover:text-accent-gold transition-colors"
-            onClick={onClose}
-          >
-            모든 알림 보기
-          </Link>
-        </div>
-      )}
+      {/* 아래 "모든 알림 보기" 링크는 뺐다 — /notifications 페이지가 없어 404 였다.
+          최근 알림은 위 목록이 이미 보여 준다(2026-12-03). */}
     </div>
   );
 }
