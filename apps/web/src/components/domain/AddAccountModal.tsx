@@ -113,9 +113,19 @@ function AddAccountModalInner({
   // 추가 라이엇 API 호출을 step 1 에서 미리 하지 않음으로써 단계를 단순화.
   const handleSummonerSubmit = () => {
     handleClearError();
-    // 사용자가 "이름#태그"를 통째로 한 칸에 붙여 넣은 경우를 살짝 구제
-    const cleanedGameName = gameName.replace(/^#/, "").trim();
-    const cleanedTagLine = tagLine.replace(/^#/, "").trim();
+    // 롤 클라이언트에서 복사한 Riot ID 에 붙는 보이지 않는 방향 표시 문자를 걷고,
+    // 이름 칸에 "이름#태그"를 통째로 붙여 넣은 경우는 # 기준으로 나눈다.
+    // (서버도 같은 규칙으로 한 번 더 정리한다 — riot-id.util.ts)
+    const invisible = /[\u200B-\u200F\u2028-\u202E\u2060-\u2069\uFEFF]/g;
+    let cleanedGameName = gameName.replace(invisible, "").trim();
+    let cleanedTagLine = tagLine.replace(invisible, "").trim();
+    const hashAt = cleanedGameName.indexOf("#");
+    if (hashAt > 0) {
+      const pastedTag = cleanedGameName.slice(hashAt + 1).trim();
+      cleanedGameName = cleanedGameName.slice(0, hashAt).trim();
+      if (!cleanedTagLine.replace(/^#/, "")) cleanedTagLine = pastedTag;
+    }
+    cleanedTagLine = cleanedTagLine.replace(/^#+/, "").trim();
     if (!cleanedGameName || !cleanedTagLine) {
       setLocalError("소환사 이름과 태그라인을 입력해주세요.");
       return;

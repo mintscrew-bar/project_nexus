@@ -25,6 +25,7 @@ import {
 import { RiotRateLimiterService } from "./riot-rate-limiter.service";
 import { applyAutoMvpAce } from "../match/auto-mvp.util";
 import { SingleFlight } from "@/common/utils/single-flight";
+import { normalizeRiotId } from "./riot-id.util";
 
 // 티어별 포인트 (팀 밸런싱, 경매 선수 가치 산정에 사용)
 export const TIER_POINTS: Record<string, number> = {
@@ -340,7 +341,10 @@ export class RiotService {
   // Account Lookup
   // ========================================
 
-  async getSummonerByRiotId(gameName: string, tagLine: string) {
+  async getSummonerByRiotId(rawGameName: string, rawTagLine: string) {
+    // 롤 클라이언트·디스코드에서 복사한 Riot ID 에 붙는 보이지 않는 문자·공백·# 를 걷어 낸다.
+    // (안 걷으면 라이엇이 다른 이름으로 보고 "소환사를 찾을 수 없음"이 난다)
+    const { gameName, tagLine } = normalizeRiotId(rawGameName, rawTagLine);
     // Redis 캐시 확인 (2분 TTL — 동일 소환사 중복 API 호출 방지)
     const cacheKey = `riot:summoner:${gameName.toLowerCase()}:${tagLine.toLowerCase()}`;
     const cached = await this.redis.get(cacheKey);
@@ -371,21 +375,37 @@ export class RiotService {
       }>(url);
     } catch (error: any) {
       // account-v1은 존재하지 않는 계정에 404 대신 400을 반환하는 케이스가 있음
-      if (error instanceof BadRequestException) {
-        throw new NotFoundException("Summoner not found");
+      if (
+        error instanceof BadRequestException ||
+        error instanceof NotFoundException
+      ) {
+        throw new NotFoundException(
+          `라이엇 ID "${gameName}#${tagLine}"을(를) 찾을 수 없습니다. 이름과 # 뒤 태그를 다시 확인해주세요.`,
+        );
       }
       this.logger.warn("getSummonerByRiotId failed", { gameName, tagLine });
       throw error;
     }
 
-    const summoner = await this.request<{
-      id: string; // Encrypted summoner ID
-      accountId: string;
-      puuid: string;
-      profileIconId: number;
-      revisionDate: number;
-      summonerLevel: number;
-    }>(`${this.baseUrl}/lol/summoner/v4/summoners/by-puuid/${account.puuid}`);
+    let summoner;
+    try {
+      summoner = await this.request<{
+        id: string; // Encrypted summoner ID
+        accountId: string;
+        puuid: string;
+        profileIconId: number;
+        revisionDate: number;
+        summonerLevel: number;
+      }>(`${this.baseUrl}/lol/summoner/v4/summoners/by-puuid/${account.puuid}`);
+    } catch (error: any) {
+      // 라이엇 계정은 있는데 한국 서버 롤 소환사가 없는 경우(다른 서버·롤 미플레이 계정)
+      if (error instanceof NotFoundException) {
+        throw new NotFoundException(
+          `라이엇 계정 "${account.gameName}#${account.tagLine}"은(는) 있지만 한국 서버 리그 오브 레전드 기록이 없습니다.`,
+        );
+      }
+      throw error;
+    }
 
     // Fetch ranked info using PUUID (new Riot API)
     const rankedInfo = await this.getRankedInfoByPuuid(account.puuid);
@@ -609,7 +629,13 @@ export class RiotService {
   // Account Verification (Icon Method)
   // ========================================
 
-  async startVerification(userId: string, gameName: string, tagLine: string) {
+  async startVerification(
+    userId: string,
+    rawGameName: string,
+    rawTagLine: string,
+  ) {
+    // 캐시 키가 조회와 같아지도록 같은 규칙으로 정리한다
+    const { gameName, tagLine } = normalizeRiotId(rawGameName, rawTagLine);
     // 인증 시작 시 소환사 캐시를 삭제해 항상 최신 profileIconId를 가져옴
     // (이전 인증 실패 후 재시도 시 캐시된 구 아이콘 ID가 반환되는 문제 방지)
     const cacheKey = `riot:summoner:${gameName.toLowerCase()}:${tagLine.toLowerCase()}`;
