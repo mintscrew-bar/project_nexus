@@ -11,6 +11,8 @@ import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import Image from "next/image";
 import { useAuthStore } from "@/stores/auth-store";
+import { useFriendStore } from "@/stores/friend-store";
+import { useDmStore } from "@/stores/dm-store";
 import { useDdragonStore } from "@/stores/ddragon-store";
 import {
   userApi,
@@ -209,6 +211,25 @@ export default function UserProfilePage() {
     queryFn: () => userApi.getProfile(userId),
   });
   const profile = profileQuery.data ?? null;
+
+  // DM — 별도 주소(/dm/:id)가 없다. 친구창과 같은 플로팅 DM 창을 이 사람으로 연다.
+  // (예전엔 없는 /dm/:id 로 보내 404 였다)
+  const openFloatingDm = useFriendStore((s) => s.openFloatingDm);
+  const floatingDmTargetId = useFriendStore((s) => s.floatingDmTarget?.id);
+  const openDmChat = useDmStore((s) => s.openChat);
+  const openDm = useCallback(() => {
+    if (!profile) return;
+    // openFloatingDm 은 같은 사람이면 닫는 토글이라, 이미 열려 있으면 그대로 둔다
+    if (floatingDmTargetId !== userId) {
+      openFloatingDm({
+        id: userId,
+        username: profile.username,
+        avatar: profile.avatar,
+      });
+    }
+    // 읽음 처리 등 기존 대화 로직을 위해 dm-store 에도 알린다
+    openDmChat(userId);
+  }, [profile, floatingDmTargetId, userId, openFloatingDm, openDmChat]);
   const isLoading = profileQuery.isLoading;
   useEffect(() => {
     // 로그아웃 상태면 화면이 로그인 안내를 띄우므로 오류 알림은 생략
@@ -361,7 +382,7 @@ export default function UserProfilePage() {
           }
           break;
         case "friends":
-          router.push(`/dm/${userId}`);
+          openDm();
           return;
       }
     } catch {
@@ -827,11 +848,7 @@ export default function UserProfilePage() {
                     {friendBtn.label}
                   </Button>
                   {friendshipStatus === "friends" && (
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => router.push(`/dm/${userId}`)}
-                    >
+                    <Button variant="ghost" size="sm" onClick={openDm}>
                       <MessageSquare className="h-4 w-4 mr-1" />
                       DM
                     </Button>
