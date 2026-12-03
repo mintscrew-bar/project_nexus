@@ -65,7 +65,6 @@ describe("MatchService", () => {
       collectMatchData: jest.fn().mockResolvedValue(undefined),
     };
     const mockNotificationService = {
-      notifyMatchStarting: jest.fn().mockResolvedValue(undefined),
       notifyMatchResult: jest.fn().mockResolvedValue(undefined),
     };
     const mockMatchBracketService = {

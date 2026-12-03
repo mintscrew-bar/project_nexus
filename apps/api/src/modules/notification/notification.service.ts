@@ -205,17 +205,6 @@ export class NotificationService {
   // Helper methods for creating specific notification types
   // ========================================
 
-  async notifyMatchStarting(userId: string, matchId: string, roomName: string) {
-    return this.create({
-      userId,
-      type: "MATCH_STARTING",
-      title: "경기 시작",
-      message: `${roomName} 방의 경기가 곧 시작됩니다!`,
-      link: `/tournaments/${matchId}/bracket`,
-      data: { matchId },
-    });
-  }
-
   async notifyMatchResult(
     userId: string,
     matchId: string,
