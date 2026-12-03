@@ -1538,15 +1538,15 @@ export class MatchService {
   /**
    * Get user match history with details
    */
+  // 기본 내전 기록 — 모든 줄에 Riot 참가 기록(participant)이 있다.
+  // 결과만 있는 판까지 보려면 getUserMatchHistoryWithResults 를 쓴다.
+  // (한 메서드에서 둘 다 돌려주면 반환 타입이 participant | null 로 넓어져
+  //  participant 를 바로 읽는 호출부·스펙이 타입 오류가 난다)
   async getUserMatchHistory(
     userId: string,
     limit: number = 20,
     offset: number = 0,
-    opts: { includeUncollected?: boolean } = {},
   ) {
-    if (opts.includeUncollected) {
-      return this.getUserMatchHistoryWithResults(userId, limit, offset);
-    }
     return this.buildParticipantHistory(
       {
         userId,
@@ -1569,7 +1569,7 @@ export class MatchService {
    * Riot 기록이 있으면 기존과 같은 줄을, 없으면 participant 를 비운 줄을 돌려준다.
    * (participant 를 바로 읽는 다른 화면이 깨지지 않게 기본 응답은 그대로 둔다)
    */
-  private async getUserMatchHistoryWithResults(
+  async getUserMatchHistoryWithResults(
     userId: string,
     limit: number,
     offset: number,

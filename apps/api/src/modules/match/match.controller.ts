@@ -217,12 +217,17 @@ export class MatchController {
     @Param("userId") userId: string,
     @Query() query: MatchHistoryQueryDto,
   ) {
-    return this.matchService.getUserMatchHistory(
-      userId,
-      query.limit ?? 20,
-      query.offset ?? 0,
-      { includeUncollected: query.includeUncollected === "true" },
-    );
+    const limit = query.limit ?? 20;
+    const offset = query.offset ?? 0;
+    // 프로필 목록은 Riot 전적이 수집되지 않은(결과만 있는) 판까지 함께 받는다
+    if (query.includeUncollected === "true") {
+      return this.matchService.getUserMatchHistoryWithResults(
+        userId,
+        limit,
+        offset,
+      );
+    }
+    return this.matchService.getUserMatchHistory(userId, limit, offset);
   }
 
   /** Riot 전적 목록에서 Nexus 내전을 식별하기 위한 riotMatchId 전체 목록 */
