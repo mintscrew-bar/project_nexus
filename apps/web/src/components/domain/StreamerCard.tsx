@@ -163,9 +163,10 @@ export function LiveStreamerCard({
       )}
 
       <div className="flex items-center gap-2 border-t border-bg-tertiary px-4 py-3">
+        {/* 방 대기실로 보낸다 — /tournaments/{id} 자체엔 페이지가 없어 404 였다(lobby·bracket·scrim 만 있음) */}
         {streamer.activeRoom && (
           <Link
-            href={roomPath(streamer.activeRoom, "")}
+            href={roomPath(streamer.activeRoom)}
             className="flex min-w-0 flex-1 items-center gap-2 text-sm font-medium text-accent-primary"
           >
             <Swords className="h-4 w-4 flex-shrink-0" />
