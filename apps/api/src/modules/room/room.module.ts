@@ -53,6 +53,7 @@ import { NotificationModule } from "../notification/notification.module";
 export class RoomModule implements OnModuleInit {
   constructor(
     private readonly roomService: RoomService,
+    private readonly roomGateway: RoomGateway,
     private readonly discordBotService: DiscordBotService,
   ) {}
 
@@ -60,6 +61,21 @@ export class RoomModule implements OnModuleInit {
     // 디스코드 모집 공지의 "참가하기" 버튼이 방 참가를 실행할 수 있게 연결한다.
     // RoomModule이 DiscordModule을 임포트하므로 반대 방향 임포트는 순환이 된다.
     // 봇이 이미 쓰는 세터 주입 방식(setVoiceService)과 같은 형태로 배선한다.
-    this.discordBotService.setRoomJoiner(this.roomService);
+    //
+    // 참가는 RoomService 로 하되, 끝난 뒤 로비 소켓에도 알린다 — 예전엔 DB 참가만 되고
+    // 로비에 있던 사람들 목록에는 새로고침 전까지 안 보였다(REST 참가와 같은 처리).
+    this.discordBotService.setRoomJoiner({
+      joinRoom: async (userId, dto) => {
+        const room: any = await this.roomService.joinRoom(userId, dto);
+        await this.roomGateway.finalizeAtomicRoomSwitch(
+          userId,
+          undefined,
+          room?.switchedFromRoomIds ?? [],
+        );
+        this.roomGateway.announceExternalJoin(userId, room);
+        return room;
+      },
+      createRoom: (hostId, dto) => this.roomService.createRoom(hostId, dto),
+    });
   }
 }

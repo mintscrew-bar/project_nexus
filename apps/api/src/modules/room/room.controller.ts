@@ -210,6 +210,8 @@ export class RoomController {
       username,
       (result as any).switchedFromRoomIds ?? [],
     );
+    // 로비에 있는 사람들 목록에 바로 보이게 알린다(소켓 join-room 은 이미 참가자면 알리지 않음)
+    this.roomGateway.announceExternalJoin(userId, result);
     return result;
   }
 

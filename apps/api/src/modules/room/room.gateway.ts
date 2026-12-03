@@ -189,6 +189,31 @@ export class RoomGateway
     this.stopTyping(roomId, userId);
   }
 
+  /**
+   * 소켓 밖(REST·디스코드 참가 버튼)에서 참가 처리된 사람을 로비에 알린다.
+   *
+   * 소켓 join-room 은 "처음 들어온 사람"일 때만 user-joined 를 보낸다. 디스코드 버튼으로
+   * 먼저 DB 참가가 된 사람은 나중에 로비를 열어도 이미 참가자라 재접속으로 처리돼,
+   * 다른 사람 화면엔 새로고침 전까지 보이지 않았다. 참가 직후 여기서 알린다.
+   * (클라는 이미 있는 userId 면 무시하므로 중복으로 와도 안전하다)
+   */
+  announceExternalJoin(userId: string, room: any) {
+    const roomId: string | undefined = room?.id;
+    if (!roomId) return;
+    const participant = room.participants?.find(
+      (p: any) => p.userId === userId,
+    );
+    if (!participant) return;
+    this.server.to(roomId).emit("user-joined", {
+      userId,
+      username: participant.username,
+      isReady: participant.isReady ?? false,
+      participant,
+    });
+    // 방 목록의 인원 수도 갱신한다
+    this.broadcastRoomDelta("update", roomId);
+  }
+
   async finalizeAtomicRoomSwitch(
     userId: string,
     username: string | undefined,
