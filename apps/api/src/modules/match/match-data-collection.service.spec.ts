@@ -52,17 +52,13 @@ describe("MatchDataCollectionService", () => {
   });
 
   describe("collectPendingMatches", () => {
-    it("토너먼트 코드도 riotMatchId도 없는 수동 사설방은 재시도하지 않는다", async () => {
-      // Riot match-v5는 토너먼트 코드로 만든 커스텀만 제공한다. 수동 사설방을
-      // 큐에 남겨두면 15분마다 멤버별 목록·상세 조회를 헛되이 태운다.
+    it("수동 사설방은 경기 당일(24시간) 판만 다시 찾는다", async () => {
+      // 수동 사설방도 Riot 에 늦게 올라올 뿐 크로스레퍼런스로 찾을 수 있다.
+      // 다만 오래된 판까지 계속 보면 Riot 예산만 쓰므로 최근 판으로 묶는다.
       const findMany = jest.fn().mockResolvedValue([]);
       const service = createService({ findMany });
-      const tournamentSpy = jest
-        .spyOn(service, "collectMatchData")
-        .mockResolvedValue();
-      const crossrefSpy = jest
-        .spyOn(service, "collectMatchDataByPuuidCrossref")
-        .mockResolvedValue();
+      const now = Date.now();
+      jest.spyOn(Date, "now").mockReturnValue(now);
 
       await service.collectPendingMatches();
 
@@ -70,9 +66,8 @@ describe("MatchDataCollectionService", () => {
       expect(where.OR).toEqual([
         { tournamentCode: { not: null } },
         { riotMatchId: { not: null } },
+        { completedAt: { gte: new Date(now - 24 * 60 * 60 * 1000) } },
       ]);
-      expect(tournamentSpy).not.toHaveBeenCalled();
-      expect(crossrefSpy).not.toHaveBeenCalled();
     });
 
     /** 시도 이력이 없는(=백오프 대상 아님) 매치 */
@@ -123,18 +118,22 @@ describe("MatchDataCollectionService", () => {
             dataCollected: false,
             isInternal: true,
             collectAttempts: { lt: 10 },
-            // 토너먼트 코드도 riotMatchId도 없는 수동 사설방은 match-v5로
-            // 조회 자체가 불가능하므로 재시도 대상에서 제외한다.
-            OR: [
+            // 수동 사설방은 최근 판만 (위 테스트 참고)
+            OR: expect.arrayContaining([
               { tournamentCode: { not: null } },
               { riotMatchId: { not: null } },
-            ],
+            ]),
           },
         }),
       );
       expect(tournamentSpy).toHaveBeenCalledWith("tournament");
-      expect(crossrefSpy).toHaveBeenCalledWith("known");
-      expect(crossrefSpy).toHaveBeenCalledWith("crossref");
+      // 주기 수집기는 메모리 재시도를 걸지 않는다 — 다음 주기에 백오프로 다시 본다
+      expect(crossrefSpy).toHaveBeenCalledWith("known", 1, {
+        scheduleRetries: false,
+      });
+      expect(crossrefSpy).toHaveBeenCalledWith("crossref", 1, {
+        scheduleRetries: false,
+      });
     });
 
     it("시도 횟수를 기록해 다음 백오프 간격을 늘린다", async () => {
@@ -190,8 +189,14 @@ describe("MatchDataCollectionService", () => {
       await service.collectPendingMatches();
 
       // 계속 실패하던 매치가 슬롯을 독점하지 않는다.
-      expect(crossrefSpy).not.toHaveBeenCalledWith("backing-off");
-      expect(crossrefSpy).toHaveBeenCalledWith("ready");
+      expect(crossrefSpy).not.toHaveBeenCalledWith(
+        "backing-off",
+        expect.anything(),
+        expect.anything(),
+      );
+      expect(crossrefSpy).toHaveBeenCalledWith("ready", 1, {
+        scheduleRetries: false,
+      });
     });
   });
 
@@ -513,6 +518,59 @@ describe("MatchDataCollectionService", () => {
         validData,
         "KR_888",
       );
+    });
+
+    describe("못 찾았을 때 재시도 예약", () => {
+      const member = (userId: string, puuid: string) => ({
+        userId,
+        user: { riotAccounts: [{ puuid }] },
+      });
+      const storedMatch = {
+        id: "match-not-yet",
+        riotMatchId: null,
+        teamAId: "a",
+        teamBId: "b",
+        startedAt: new Date("2026-07-13T09:30:00.000Z"),
+        completedAt: new Date("2026-07-13T10:00:00.000Z"),
+        teamA: { id: "a", members: [member("user-a", "puuid-a")] },
+        teamB: { id: "b", members: [member("user-b", "puuid-b")] },
+      };
+      // Riot 에 아직 올라오지 않아 두 멤버 모두 목록이 비었다
+      const setup = () =>
+        createService(
+          { findUnique: jest.fn().mockResolvedValue(storedMatch) },
+          {
+            getMatchIdsByPuuid: jest.fn().mockResolvedValue([]),
+            getMatchById: jest.fn(),
+          },
+        );
+
+      it("경기 직후 호출은 2분 뒤 재시도를 예약한다", async () => {
+        const service = setup();
+        const timerSpy = jest
+          .spyOn(global, "setTimeout")
+          .mockReturnValue(0 as never);
+
+        await service.collectMatchDataByPuuidCrossref("match-not-yet");
+
+        expect(timerSpy).toHaveBeenCalledWith(
+          expect.any(Function),
+          2 * 60 * 1000,
+        );
+      });
+
+      it("주기 수집기 호출은 재시도를 예약하지 않는다 (다음 주기에 백오프로 다시 본다)", async () => {
+        const service = setup();
+        const timerSpy = jest
+          .spyOn(global, "setTimeout")
+          .mockReturnValue(0 as never);
+
+        await service.collectMatchDataByPuuidCrossref("match-not-yet", 1, {
+          scheduleRetries: false,
+        });
+
+        expect(timerSpy).not.toHaveBeenCalled();
+      });
     });
 
     it("reuses a persisted Riot match ID after participant storage failed", async () => {

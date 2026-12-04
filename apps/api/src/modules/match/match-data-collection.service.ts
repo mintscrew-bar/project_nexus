@@ -43,6 +43,10 @@ const COLLECT_CANDIDATE_POOL = 60;
 const COLLECT_BASE_BACKOFF_MS = 15 * 60 * 1000; // 15분
 /** 백오프 상한 */
 const COLLECT_MAX_BACKOFF_MS = 24 * 60 * 60 * 1000; // 24시간
+// 수동 사설방(토너먼트 코드 없음)을 주기 수집기가 다시 찾아보는 기간 — 경기 당일(24시간).
+// Riot 에 늦게 올라오는 판은 대개 몇 시간 안에 잡히고, 하루 넘게 안 보이면 관리자 재수집으로 넘긴다.
+// 이 안에서 백오프(15분→30분→1시간→…)로 6~7회 정도 다시 본다.
+const CROSSREF_SWEEP_WINDOW_MS = 24 * 60 * 60 * 1000;
 
 /**
  * Riot 게임에 로스터의 "과반수"가 있으면 같은 경기로 본다.
@@ -702,7 +706,15 @@ export class MatchDataCollectionService {
   async collectMatchDataByPuuidCrossref(
     matchId: string,
     attemptNumber = 1,
+    opts: { scheduleRetries?: boolean } = {},
   ): Promise<void> {
+    // 주기 수집기(collectPendingMatches)가 부를 때는 2분 간격 메모리 재시도를 걸지 않는다.
+    // 주기 수집기가 이미 DB 백오프로 다시 부르므로, 여기서 또 걸면 실패할 때마다
+    // Riot 호출이 몇 배로 불어난다.
+    const retryLater = () =>
+      opts.scheduleRetries === false
+        ? Promise.resolve()
+        : this.schedulePuuidCrossrefRetry(matchId, attemptNumber);
     try {
       this.logger.log(
         `[PuuidCrossref] 커스텀 전적 수집 시작 matchId=${matchId} (시도 ${attemptNumber})`,
@@ -771,7 +783,7 @@ export class MatchDataCollectionService {
           this.logger.warn(
             `[PuuidCrossref] 저장된 Riot 매치 재조회 실패: ${match.riotMatchId}`,
           );
-          await this.schedulePuuidCrossrefRetry(matchId, attemptNumber);
+          await retryLater();
           return;
         }
 
@@ -951,7 +963,7 @@ export class MatchDataCollectionService {
         this.logger.warn(
           `[PuuidCrossref] 검증 통과 후보 없음 matchId=${matchId}: ${summary}`,
         );
-        await this.schedulePuuidCrossrefRetry(matchId, attemptNumber);
+        await retryLater();
         return;
       }
       const riotMatchId = bestCandidate.matchId;
@@ -981,7 +993,7 @@ export class MatchDataCollectionService {
         this.logger.warn(
           `[PuuidCrossref] Riot 매치 ${riotMatchId}는 이미 매치 ${alreadyClaimed.id}에 할당됨 — matchId=${matchId} 재시도`,
         );
-        await this.schedulePuuidCrossrefRetry(matchId, attemptNumber);
+        await retryLater();
         return;
       }
 
@@ -996,7 +1008,7 @@ export class MatchDataCollectionService {
         `[PuuidCrossref] 전적 수집 오류 matchId=${matchId}:`,
         error,
       );
-      await this.schedulePuuidCrossrefRetry(matchId, attemptNumber);
+      await retryLater();
     }
   }
 
@@ -1100,16 +1112,18 @@ export class MatchDataCollectionService {
           // 방이 삭제된 뒤에도 보존되는 내부 내전 매치만 대상
           isInternal: true,
           collectAttempts: { lt: MAX_COLLECT_ATTEMPTS },
-          // 수집이 원천적으로 불가능한 매치는 제외한다.
+          // 토너먼트 코드·riotMatchId 가 있으면 언제든, 없는 수동 사설방은 최근 판만 본다.
           //
-          // Riot match-v5는 토너먼트 코드로 생성된 커스텀만 제공한다. 수동
-          // 사설방은 매치 목록(by-puuid/ids)에도, ID 직접 조회에도 나타나지 않아
-          // 크로스레퍼런스가 영원히 실패한다. 그런데도 재시도 큐에 남으면
-          // 15분마다 멤버당 목록+상세 조회를 태워 Riot 예산(앱 전체 100req/2분)만
-          // 갉아먹는다. 실제로 8건이 6~9회씩 헛돌고 있었다.
+          // 예전에는 "수동 사설방은 match-v5 에 안 나온다"고 보고 수동 사설방을 통째로
+          // 뺐다. 그런데 관리자 재수집(같은 크로스레퍼런스)은 성공한다 — 즉 Riot 에 늦게
+          // 올라올 뿐 찾을 수 있다. 빼 두면 경기 직후 2분×5회(메모리 타이머, 재시작 시 소실)
+          // 안에 못 찾은 판은 영영 미수집으로 남아 관리자가 하나씩 재수집해야 했다.
+          // Riot 예산은 아래 지수 백오프(15분→…→24시간)와 시도 상한(MAX_COLLECT_ATTEMPTS),
+          // 그리고 경기 당일(CROSSREF_SWEEP_WINDOW_MS) 판으로 묶는다.
           OR: [
             { tournamentCode: { not: null } },
             { riotMatchId: { not: null } },
+            { completedAt: { gte: new Date(now - CROSSREF_SWEEP_WINDOW_MS) } },
           ],
         },
         select: {
@@ -1130,6 +1144,7 @@ export class MatchDataCollectionService {
         .slice(0, COLLECT_BATCH_SIZE);
 
       // 제외된 건수를 로그에 남긴다 — "왜 안 걷히지?"를 로그만 보고 판단할 수 있어야 한다.
+      // (수동 사설방 중 자동 재시도 기간이 지난 판 — 관리자 재수집으로만 걷힌다)
       const uncollectableCount = await this.prisma.match.count({
         where: {
           status: "COMPLETED",
@@ -1137,13 +1152,14 @@ export class MatchDataCollectionService {
           isInternal: true,
           tournamentCode: null,
           riotMatchId: null,
+          completedAt: { lt: new Date(now - CROSSREF_SWEEP_WINDOW_MS) },
         },
       });
 
       this.logger.log(
         `Found ${matches.length} matches pending data collection ` +
           `(백오프 대기 중 ${candidates.length - matches.length}건, ` +
-          `수집 불가로 제외 ${uncollectableCount}건)`,
+          `자동 재시도 기간 지나 제외 ${uncollectableCount}건)`,
       );
 
       for (const match of matches) {
@@ -1160,7 +1176,10 @@ export class MatchDataCollectionService {
         if (match.tournamentCode && !match.riotMatchId) {
           await this.collectMatchData(match.id);
         } else {
-          await this.collectMatchDataByPuuidCrossref(match.id);
+          // 실패하면 다음 주기에 백오프 간격만큼 뒤에 다시 본다 — 메모리 재시도는 걸지 않는다
+          await this.collectMatchDataByPuuidCrossref(match.id, 1, {
+            scheduleRetries: false,
+          });
         }
         // 연속 요청으로 rate limit 초과 방지
         await new Promise((resolve) => setTimeout(resolve, 3000));
