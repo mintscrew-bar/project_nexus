@@ -31,9 +31,19 @@ describe("isRiotCustomGame", () => {
 });
 
 describe("MatchDataCollectionService", () => {
-  const createService = (match: Record<string, jest.Mock>, riot = {}) =>
+  const createService = (
+    match: Record<string, jest.Mock>,
+    riot = {},
+    riotMatchCache: Record<string, jest.Mock> = {},
+  ) =>
     new MatchDataCollectionService(
       {
+        // 이미 받아 둔 Riot 매치 캐시 — 기본은 비어 있어 Riot API 로 찾는다
+        riotMatchCache: {
+          findMany: jest.fn().mockResolvedValue([]),
+          findUnique: jest.fn().mockResolvedValue(null),
+          ...riotMatchCache,
+        },
         match: {
           findMany: jest.fn().mockResolvedValue([]),
           // 크로스레퍼런스가 저장 직전 "이미 다른 매치가 가져간 Riot 게임인지"를
@@ -518,6 +528,196 @@ describe("MatchDataCollectionService", () => {
         validData,
         "KR_888",
       );
+    });
+
+    describe("이미 받아 둔 캐시 활용", () => {
+      const member = (userId: string, puuid: string) => ({
+        userId,
+        user: { riotAccounts: [{ puuid }] },
+      });
+      const completedAt = new Date("2026-07-13T10:00:00.000Z");
+      const storedMatch = {
+        id: "match-cached",
+        riotMatchId: null,
+        teamAId: "a",
+        teamBId: "b",
+        startedAt: new Date("2026-07-13T09:30:00.000Z"),
+        completedAt,
+        teamA: { id: "a", members: [member("user-a", "puuid-a")] },
+        teamB: { id: "b", members: [member("user-b", "puuid-b")] },
+      };
+      // 결과 입력 시각과 종료 시각 차이(분)만 바꿔 가며 쓰는 커스텀 게임
+      const customGame = (endDeltaMin: number) => ({
+        info: {
+          queueId: 0,
+          gameType: "CUSTOM_GAME",
+          gameEndTimestamp: completedAt.getTime() - endDeltaMin * 60 * 1000,
+          participants: [
+            { puuid: "puuid-a", teamId: 100 },
+            { puuid: "puuid-b", teamId: 200 },
+          ],
+        },
+      });
+
+      it("캐시에 이 판이 있으면 Riot API 를 부르지 않고 저장한다", async () => {
+        const getMatchIdsByPuuid = jest.fn();
+        const service = createService(
+          { findUnique: jest.fn().mockResolvedValue(storedMatch) },
+          { getMatchIdsByPuuid, getMatchById: jest.fn() },
+          {
+            findMany: jest
+              .fn()
+              .mockResolvedValue([{ matchId: "KR_C1", data: customGame(3) }]),
+          },
+        );
+        const saveSpy = jest
+          .spyOn(service as never, "saveMatchData" as never)
+          .mockResolvedValue(undefined as never);
+
+        await service.collectMatchDataByPuuidCrossref("match-cached");
+
+        expect(getMatchIdsByPuuid).not.toHaveBeenCalled();
+        expect(saveSpy).toHaveBeenCalledWith(
+          "match-cached",
+          storedMatch,
+          customGame(3),
+          "KR_C1",
+        );
+      });
+
+      it("캐시 후보가 결과 입력과 멀면(앞 판일 수 있음) Riot 목록으로 한 번 더 확인한다", async () => {
+        const getMatchIdsByPuuid = jest.fn().mockResolvedValue(["KR_NOW"]);
+        const getMatchById = jest.fn().mockResolvedValue(customGame(2));
+        const service = createService(
+          { findUnique: jest.fn().mockResolvedValue(storedMatch) },
+          { getMatchIdsByPuuid, getMatchById },
+          {
+            // 50분 전에 끝난 앞 판만 캐시에 있다
+            findMany: jest
+              .fn()
+              .mockResolvedValue([
+                { matchId: "KR_PREV", data: customGame(50) },
+              ]),
+          },
+        );
+        const saveSpy = jest
+          .spyOn(service as never, "saveMatchData" as never)
+          .mockResolvedValue(undefined as never);
+
+        await service.collectMatchDataByPuuidCrossref("match-cached");
+
+        expect(getMatchIdsByPuuid).toHaveBeenCalled();
+        // 종료 시각이 더 가까운 이번 판을 고른다
+        expect(saveSpy).toHaveBeenCalledWith(
+          "match-cached",
+          storedMatch,
+          customGame(2),
+          "KR_NOW",
+        );
+      });
+
+      it("캐시만 보는 호출은 캐시에 없으면 Riot API 를 부르지 않는다", async () => {
+        const getMatchIdsByPuuid = jest.fn();
+        const service = createService(
+          { findUnique: jest.fn().mockResolvedValue(storedMatch) },
+          { getMatchIdsByPuuid, getMatchById: jest.fn() },
+        );
+        const timerSpy = jest
+          .spyOn(global, "setTimeout")
+          .mockReturnValue(0 as never);
+
+        await service.collectMatchDataByPuuidCrossref("match-cached", 1, {
+          scheduleRetries: false,
+          cacheOnly: true,
+        });
+
+        expect(getMatchIdsByPuuid).not.toHaveBeenCalled();
+        expect(timerSpy).not.toHaveBeenCalled();
+      });
+    });
+
+    describe("전적 조회로 새 판이 캐시되면", () => {
+      const cachedRow = (gameType: string, queueId: number) => ({
+        gameEnd: new Date("2026-07-13T09:58:00.000Z"),
+        data: { info: { queueId, gameType, participants: [] } },
+      });
+
+      it("커스텀 게임이면 그 시각 근처 미수집 내전을 캐시만 보고 채운다", async () => {
+        const findMany = jest
+          .fn()
+          .mockResolvedValue([{ id: "pending-1" }, { id: "pending-2" }]);
+        const service = createService(
+          { findMany },
+          {},
+          {
+            findUnique: jest
+              .fn()
+              .mockResolvedValue(cachedRow("CUSTOM_GAME", 0)),
+          },
+        );
+        const crossrefSpy = jest
+          .spyOn(service, "collectMatchDataByPuuidCrossref")
+          .mockResolvedValue();
+
+        await service.onRiotMatchCached({ matchId: "KR_NEW" });
+
+        const where = findMany.mock.calls[0][0].where;
+        expect(where).toEqual(
+          expect.objectContaining({
+            isInternal: true,
+            status: "COMPLETED",
+            dataCollected: false,
+            riotMatchId: null,
+          }),
+        );
+        for (const id of ["pending-1", "pending-2"]) {
+          expect(crossrefSpy).toHaveBeenCalledWith(id, 1, {
+            scheduleRetries: false,
+            cacheOnly: true,
+          });
+        }
+      });
+
+      it("랭크 게임이면 아무것도 하지 않는다", async () => {
+        const findMany = jest.fn();
+        const service = createService(
+          { findMany },
+          {},
+          {
+            findUnique: jest
+              .fn()
+              .mockResolvedValue(cachedRow("MATCHED_GAME", 420)),
+          },
+        );
+        const crossrefSpy = jest
+          .spyOn(service, "collectMatchDataByPuuidCrossref")
+          .mockResolvedValue();
+
+        await service.onRiotMatchCached({ matchId: "KR_RANKED" });
+
+        expect(findMany).not.toHaveBeenCalled();
+        expect(crossrefSpy).not.toHaveBeenCalled();
+      });
+
+      it("이미 다른 내전이 가져간 판이면 건너뛴다", async () => {
+        const findMany = jest.fn();
+        const service = createService(
+          {
+            findMany,
+            findFirst: jest.fn().mockResolvedValue({ id: "owner" }),
+          },
+          {},
+          {
+            findUnique: jest
+              .fn()
+              .mockResolvedValue(cachedRow("CUSTOM_GAME", 0)),
+          },
+        );
+
+        await service.onRiotMatchCached({ matchId: "KR_TAKEN" });
+
+        expect(findMany).not.toHaveBeenCalled();
+      });
     });
 
     describe("못 찾았을 때 재시도 예약", () => {
