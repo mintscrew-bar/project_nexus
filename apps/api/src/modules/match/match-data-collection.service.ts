@@ -1,5 +1,6 @@
 import { MatchMedalService } from "../medal/match-medal.service";
 import { Injectable, Logger, Optional } from "@nestjs/common";
+import { OnEvent } from "@nestjs/event-emitter";
 import { PrismaService } from "../prisma/prisma.service";
 import { RiotMatchService, MatchDto } from "../riot/riot-match.service";
 import { RankingService } from "../ranking/ranking.service";
@@ -47,6 +48,13 @@ const COLLECT_MAX_BACKOFF_MS = 24 * 60 * 60 * 1000; // 24시간
 // Riot 에 늦게 올라오는 판은 대개 몇 시간 안에 잡히고, 하루 넘게 안 보이면 관리자 재수집으로 넘긴다.
 // 이 안에서 백오프(15분→30분→1시간→…)로 6~7회 정도 다시 본다.
 const CROSSREF_SWEEP_WINDOW_MS = 24 * 60 * 60 * 1000;
+/**
+ * 캐시(riot_match_cache)에서 찾은 후보를 Riot API 확인 없이 바로 확정하는 종료 시각 차이 상한.
+ * 같은 사람들이 연달아 여러 판을 하면 앞 판도 "유효"하게 보인다. 캐시에 앞 판만 있고
+ * 이번 판은 아직 없을 때 앞 판을 잘못 잇지 않도록, 결과 입력 시각과 가까운 판만 바로 쓴다.
+ * 이보다 멀면 Riot 목록으로 한 번 더 확인한다(캐시만 보는 호출이면 다음 기회로 넘긴다).
+ */
+const CACHE_ACCEPT_MAX_DELTA_MS = 20 * 60 * 1000;
 
 /**
  * Riot 게임에 로스터의 "과반수"가 있으면 같은 경기로 본다.
@@ -74,6 +82,8 @@ export function isRiotCustomGame(matchData: MatchDto): boolean {
 export class MatchDataCollectionService {
   private readonly logger = new Logger(MatchDataCollectionService.name);
   private readonly retryTimers = new Map<string, NodeJS.Timeout>();
+  /** 지금 크로스레퍼런스가 돌고 있는 매치 — 중복 실행 방지 */
+  private readonly crossrefInFlight = new Set<string>();
 
   constructor(
     private readonly prisma: PrismaService,
@@ -706,7 +716,26 @@ export class MatchDataCollectionService {
   async collectMatchDataByPuuidCrossref(
     matchId: string,
     attemptNumber = 1,
-    opts: { scheduleRetries?: boolean } = {},
+    opts: {
+      scheduleRetries?: boolean;
+      /** true 면 이미 받아 둔 캐시만 보고 Riot API 는 부르지 않는다 (전적 조회 이벤트용) */
+      cacheOnly?: boolean;
+    } = {},
+  ): Promise<void> {
+    // 같은 판을 동시에 두 번 돌리지 않는다 — 전적 조회 이벤트·주기 수집기·관리자 재수집이 겹칠 수 있다
+    if (this.crossrefInFlight.has(matchId)) return;
+    this.crossrefInFlight.add(matchId);
+    try {
+      await this.runCrossref(matchId, attemptNumber, opts);
+    } finally {
+      this.crossrefInFlight.delete(matchId);
+    }
+  }
+
+  private async runCrossref(
+    matchId: string,
+    attemptNumber: number,
+    opts: { scheduleRetries?: boolean; cacheOnly?: boolean },
   ): Promise<void> {
     // 주기 수집기(collectPendingMatches)가 부를 때는 2분 간격 메모리 재시도를 걸지 않는다.
     // 주기 수집기가 이미 DB 백오프로 다시 부르므로, 여기서 또 걸면 실패할 때마다
@@ -876,9 +905,45 @@ export class MatchDataCollectionService {
       // 한 멤버의 목록에서 상세 조회할 후보 수 상한 (API 호출 폭주 방지)
       const MAX_DETAIL_LOOKUPS_PER_MEMBER = 5;
 
-      for (let i = 0; i < sampleMembers.length; i++) {
+      // 1) 이미 받아 둔 캐시부터 본다 — 누가 전적을 조회하면서 이 판(커스텀 게임)을
+      //    이미 받아 왔을 수 있다. 찾으면 Riot API 를 한 번도 부르지 않고 끝난다.
+      const cachedCandidates = await this.findCachedCustomGames(
+        startAnchor.getTime() - 5 * 60 * 1000,
+        completedAt.getTime() + 2 * 60 * 60 * 1000,
+      );
+      for (const cached of cachedCandidates) {
+        if (assignedRiotMatchIds.has(cached.matchId)) continue;
+        if (claimedRiotMatchIds.has(cached.matchId)) continue;
+        inspectedMatchIds.add(cached.matchId);
+        evaluatedCandidates.push(
+          this.scoreCrossrefCandidate(
+            cached.matchId,
+            1,
+            1,
+            match,
+            expectedMembers,
+            cached.data,
+            completedAt,
+          ),
+        );
+      }
+      const cacheHit = evaluatedCandidates.some(
+        (candidate) =>
+          candidate.valid &&
+          candidate.timeDeltaMs !== null &&
+          candidate.timeDeltaMs <= CACHE_ACCEPT_MAX_DELTA_MS,
+      );
+      if (cacheHit) {
+        this.logger.log(
+          `[PuuidCrossref] 캐시에서 후보 발견 — Riot API 조회 생략 matchId=${matchId}`,
+        );
+      }
+
+      // 2) 캐시에 없으면 멤버별 최근 목록을 Riot 에서 받아 찾는다 (캐시만 보는 호출이면 건너뜀)
+      const membersToScan = cacheHit || opts.cacheOnly ? [] : sampleMembers;
+      for (let i = 0; i < membersToScan.length; i++) {
         const ids = await this.riotMatchService.getMatchIdsByPuuid(
-          sampleMembers[i].puuid,
+          membersToScan[i].puuid,
           0,
           20, // 최근 20개로 늘려 누락 방지 (기존 10개에서 증가)
           undefined, // 수동 사설방은 queueId가 0이 아닐 수 있어 상세 데이터로 검증
@@ -960,6 +1025,13 @@ export class MatchDataCollectionService {
                 .map((candidate) => this.formatCrossrefCandidate(candidate))
                 .join(" | ")
             : "no detailed candidates";
+        if (opts.cacheOnly) {
+          // 전적 조회 이벤트에서 캐시만 본 경우 — 못 찾는 게 정상이라 조용히 넘긴다
+          this.logger.debug(
+            `[PuuidCrossref] 캐시에 맞는 판 없음 matchId=${matchId}: ${summary}`,
+          );
+          return;
+        }
         this.logger.warn(
           `[PuuidCrossref] 검증 통과 후보 없음 matchId=${matchId}: ${summary}`,
         );
@@ -1009,6 +1081,101 @@ export class MatchDataCollectionService {
         error,
       );
       await retryLater();
+    }
+  }
+
+  /**
+   * 캐시(riot_match_cache)에 이미 받아 둔 커스텀 게임 중 종료 시각이 [fromMs, toMs] 인 판.
+   * 검증(참가자·팀 배치·시간)은 호출부가 scoreCrossrefCandidate 로 한다.
+   * 캐시 조회가 실패해도 수집은 Riot API 로 이어가야 하므로 빈 목록을 돌려준다.
+   */
+  private async findCachedCustomGames(
+    fromMs: number,
+    toMs: number,
+  ): Promise<Array<{ matchId: string; data: MatchDto }>> {
+    try {
+      const rows = await this.prisma.riotMatchCache.findMany({
+        where: {
+          gameEnd: { gte: new Date(fromMs), lte: new Date(toMs) },
+          // 표준 커스텀(queueId 0) + 수동 로비(queueId 가 다를 수 있어 gameType 으로)
+          OR: [
+            { queueId: 0 },
+            { data: { path: ["info", "gameType"], equals: "CUSTOM_GAME" } },
+          ],
+        },
+        select: { matchId: true, data: true },
+        orderBy: { gameEnd: "desc" },
+        take: 30,
+      });
+      return rows
+        .map((row) => ({
+          matchId: row.matchId,
+          data: row.data as unknown as MatchDto,
+        }))
+        .filter((row) => row.data?.info && isRiotCustomGame(row.data));
+    } catch (error) {
+      this.logger.warn(
+        `[PuuidCrossref] 캐시 조회 실패 — Riot API 로 진행`,
+        error,
+      );
+      return [];
+    }
+  }
+
+  /**
+   * 누군가 전적을 조회해 새 Riot 매치가 캐시에 저장되면, 그 판이 커스텀 게임일 때
+   * 그 시각 근처의 미수집 내전에 바로 맞춰 본다.
+   *
+   * 유저 전적 화면·동기화는 최근 판을 통째로 받아 오므로 내전 판도 함께 딸려 온다.
+   * 수집기가 따로 Riot 을 다시 부를 필요 없이 그 결과를 그대로 쓴다(추가 API 호출 0).
+   */
+  @OnEvent("riot.match.cached")
+  async onRiotMatchCached(payload: { matchId: string }): Promise<void> {
+    if (!payload?.matchId) return;
+    try {
+      const cached = await this.prisma.riotMatchCache.findUnique({
+        where: { matchId: payload.matchId },
+        select: { data: true, gameEnd: true },
+      });
+      const data = cached?.data as unknown as MatchDto | undefined;
+      if (!cached || !data?.info || !isRiotCustomGame(data)) return;
+
+      // 이미 다른 내전이 가져간 판이면 볼 필요 없다
+      const claimed = await this.prisma.match.findFirst({
+        where: { isInternal: true, riotMatchId: payload.matchId },
+        select: { id: true },
+      });
+      if (claimed) return;
+
+      // 결과 입력(completedAt)은 게임 종료 뒤에 하므로 종료 시각 이후 ~2시간 안의 미수집 판
+      const gameEndMs = cached.gameEnd.getTime();
+      const pending = await this.prisma.match.findMany({
+        where: {
+          isInternal: true,
+          status: "COMPLETED",
+          dataCollected: false,
+          riotMatchId: null,
+          completedAt: {
+            gte: new Date(gameEndMs - CACHE_ACCEPT_MAX_DELTA_MS),
+            lte: new Date(gameEndMs + 2 * 60 * 60 * 1000),
+          },
+        },
+        select: { id: true },
+        orderBy: { completedAt: "asc" },
+        take: 5,
+      });
+
+      for (const { id } of pending) {
+        await this.collectMatchDataByPuuidCrossref(id, 1, {
+          scheduleRetries: false,
+          cacheOnly: true,
+        });
+      }
+    } catch (error) {
+      this.logger.warn(
+        `[PuuidCrossref] 전적 조회 이벤트로 내전 채우기 실패 riotMatchId=${payload.matchId}`,
+        error,
+      );
     }
   }
 
