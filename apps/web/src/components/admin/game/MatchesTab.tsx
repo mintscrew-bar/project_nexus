@@ -613,14 +613,25 @@ function MatchCorrectionPanel({
     setMemo("");
   };
 
-  // 목록·상세 캐시를 비워 바뀐 승패·삭제가 바로 보이게 한다
-  const refresh = () =>
-    Promise.all([
-      queryClient.invalidateQueries({ queryKey: ["admin-internal-matches"] }),
-      queryClient.invalidateQueries({
+  /**
+   * 정정 뒤 화면 캐시를 전부 낡은 것으로 표시해 바뀐 승패·삭제가 어디서든 바로 보이게 한다.
+   *
+   * 관리자 목록·상세만 비우면, 정정 직전에 받아 둔 참가자 프로필의 내전 승률
+   * (hoverProfile, 10분 재사용)·랭킹·내전 기록이 그대로 남는다. 서버는 이미 다시
+   * 계산했는데 같은 탭에서 프로필을 열면 예전 승률이 보였다(2026-12-05).
+   * 어떤 참가자의 어떤 화면이 캐시에 있는지 일일이 고르기보다 전체를 무효화한다 —
+   * 지금 화면에 떠 있는 것만 다시 받고 나머지는 다음에 열 때 새로 받는다.
+   *
+   * 삭제한 매치의 상세는 다시 받으면 404 라서 무효화 대신 캐시에서 지운다.
+   */
+  const refresh = async (deleted: boolean) => {
+    if (deleted) {
+      queryClient.removeQueries({
         queryKey: ["admin-internal-match", detail.id],
-      }),
-    ]);
+      });
+    }
+    await queryClient.invalidateQueries();
+  };
 
   const submit = async () => {
     const reason = memo.trim();
@@ -639,15 +650,16 @@ function MatchCorrectionPanel({
         );
         setMode(null);
         setMemo("");
-        await refresh();
+        await refresh(false);
       } else if (mode === "delete") {
         const result = await adminApi.deleteInternalMatch(detail.id, reason);
         addToast(
           `매치를 삭제했습니다. 메달 ${result.medalClawed}개 회수 · 참가자 ${result.affectedUsers}명 전적 재계산`,
           "success",
         );
-        await refresh();
+        // 상세 창을 먼저 닫아 지워진 매치를 다시 부르지 않게 한다
         onDeleted();
+        await refresh(true);
       }
     } catch (error: any) {
       addToast(error?.response?.data?.message ?? "처리 실패", "error");
