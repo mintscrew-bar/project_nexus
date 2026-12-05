@@ -6,7 +6,9 @@ import {
   Matches,
   MaxLength,
 } from "class-validator";
+import { Transform } from "class-transformer";
 import { KeepRaw } from "../../../common/keep-raw.decorator";
+import { riotIdField } from "./register-riot-account.dto";
 
 /**
  * 라이엇 컨트롤러의 인라인 `@Body()` 타입을 DTO 로 옮긴 것.
@@ -16,16 +18,20 @@ import { KeepRaw } from "../../../common/keep-raw.decorator";
 
 /** POST verify/start */
 export class StartVerificationDto {
-  @KeepRaw()
+  // 원본을 직접 읽어 정리하므로 KeepRaw 대신 쓴다 (둘을 같이 달면 적용 순서에 따라 덮어써진다)
+  @Transform(riotIdField("gameName"), { toClassOnly: true })
   @IsString()
   @IsNotEmpty({ message: "게임 닉네임을 입력해주세요." })
-  @MaxLength(50)
+  @MaxLength(50, { message: "게임 닉네임이 너무 깁니다." })
   gameName!: string;
 
-  @KeepRaw()
+  // 원본을 직접 읽어 정리하므로 KeepRaw 대신 쓴다 (둘을 같이 달면 적용 순서에 따라 덮어써진다)
+  @Transform(riotIdField("tagLine"), { toClassOnly: true })
   @IsString()
   @IsNotEmpty({ message: "태그라인을 입력해주세요." })
-  @MaxLength(10)
+  @MaxLength(10, {
+    message: "태그라인은 Riot ID에서 # 뒤의 3~5글자입니다. (예: KR1)",
+  })
   tagLine!: string;
 }
 
