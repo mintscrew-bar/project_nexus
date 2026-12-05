@@ -9,6 +9,7 @@ import { ShopCatalogService } from "./shop-catalog.service";
 import { ShopAdminService } from "./shop-admin.service";
 import { ShopAdminController } from "./shop-admin.controller";
 import { MedalCampaignService } from "./medal-campaign.service";
+import { StreamerViewerRewardService } from "./streamer-viewer-reward.service";
 import { ShopBundleService } from "./shop-bundle.service";
 import { UploadModule } from "../upload/upload.module";
 
@@ -28,6 +29,7 @@ import { UploadModule } from "../upload/upload.module";
     ShopCatalogService,
     ShopAdminService,
     MedalCampaignService,
+    StreamerViewerRewardService,
     ShopBundleService,
   ],
   // AttendanceService — 디스코드 `/nexus attendance` 로도 출석한다

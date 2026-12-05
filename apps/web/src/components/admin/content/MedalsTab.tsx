@@ -30,6 +30,7 @@ import { REASON_LABEL } from "@/components/cosmetics/MedalChip";
 import { SLOT_LABEL, findCosmetic } from "@/components/cosmetics/catalog";
 import { useConfirm } from "../ConfirmDialog";
 import { MedalCampaignPanel } from "./MedalCampaignPanel";
+import { StreamerViewerRewardPanel } from "./StreamerViewerRewardPanel";
 import { refreshMedalViews } from "@/components/cosmetics/medal-sync";
 import type { AddToast } from "../shared";
 
@@ -284,6 +285,9 @@ export function MedalsTab({ addToast }: { addToast: AddToast }) {
 
       {/* 가입자 전체 일괄 보상 */}
       <MedalCampaignPanel addToast={addToast} confirm={confirm} />
+
+      {/* 스트리머 방송 내전에 뛴 시청자 보상 */}
+      <StreamerViewerRewardPanel addToast={addToast} confirm={confirm} />
 
       {/* 사용자 고르기 */}
       <Card>

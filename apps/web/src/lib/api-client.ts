@@ -2821,6 +2821,38 @@ export interface MedalCampaignPreview {
   }[];
 }
 
+/** 스트리머 시청자 지급 설정 — 받는 양 = 기본 + 판당 × min(기간 안에 뛴 판 수, 상한) */
+export interface StreamerViewerRewardInput extends MedalCampaignInput {
+  streamerId: string;
+  /** 방송 회차 시작일 (YYYY-MM-DD, KST 06시 기준) */
+  from: string;
+  /** 방송 회차 끝일 (포함) */
+  to: string;
+  /** 미리보기에서 체크를 푼 사람 */
+  excludeUserIds?: string[];
+}
+
+export interface StreamerViewerRewardPreview {
+  streamer: { id: string; username: string };
+  /** 기간 안에 끝난 그 스트리머 방송 내전 수 */
+  matches: number;
+  users: number;
+  payableUsers: number;
+  total: number;
+  alreadyGranted: number;
+  recipients: {
+    userId: string;
+    username: string;
+    /** 기간 안에 뛴 판 수 */
+    matches: number;
+    /** 참가한 방송 날 수 */
+    sessions: number;
+    amount: number;
+    alreadyGranted: boolean;
+    excluded: boolean;
+  }[];
+}
+
 export const adminMedalApi = {
   ledger: async (params: {
     userId?: string;
@@ -2868,6 +2900,25 @@ export const adminMedalApi = {
       await apiClient.post("/medals/admin/campaign", body, {
         // 가입자 수백 명을 한 줄씩 기록한다 — 기본 시간 제한보다 넉넉히
         timeout: 300_000,
+      })
+    ).data,
+  /** 스트리머 시청자 지급 미리보기 — 쓰지 않는다 */
+  streamerRewardPreview: async (
+    body: StreamerViewerRewardInput,
+  ): Promise<StreamerViewerRewardPreview> =>
+    (await apiClient.post("/medals/admin/streamer-reward/preview", body)).data,
+  /** 스트리머 시청자 지급 — 같은 이름표로 다시 눌러도 이미 받은 사람은 건너뛴다 */
+  streamerRewardRun: async (
+    body: StreamerViewerRewardInput,
+  ): Promise<{
+    granted: number;
+    skipped: number;
+    failed: number;
+    total: number;
+  }> =>
+    (
+      await apiClient.post("/medals/admin/streamer-reward", body, {
+        timeout: 120_000,
       })
     ).data,
 };

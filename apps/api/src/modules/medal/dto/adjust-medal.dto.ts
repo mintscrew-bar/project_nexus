@@ -1,6 +1,9 @@
 import {
+  ArrayMaxSize,
+  IsArray,
   IsBoolean,
   IsInt,
+  Matches,
   IsOptional,
   IsNotEmpty,
   IsString,
@@ -138,4 +141,29 @@ export class MedalCampaignDto {
   @KeepRaw()
   @IsBoolean()
   notify!: boolean;
+}
+
+/**
+ * POST medals/admin/streamer-reward(/preview) (ADMIN) — 스트리머 방송 내전에 뛴 시청자 지급.
+ * 받는 양 = base + perMatch × min(기간 안에 뛴 판 수, matchCap). 서비스가 범위를 다시 검사한다.
+ */
+export class StreamerViewerRewardDto extends MedalCampaignDto {
+  @IsString()
+  @IsNotEmpty({ message: "스트리머를 골라주세요." })
+  streamerId!: string;
+
+  /** 방송 회차 시작일 (KST 06시 기준) */
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: "시작 날짜를 골라주세요." })
+  from!: string;
+
+  /** 방송 회차 끝일 (포함) */
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: "끝 날짜를 골라주세요." })
+  to!: string;
+
+  /** 미리보기에서 체크를 푼 사람 */
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(1000)
+  @IsString({ each: true })
+  excludeUserIds?: string[];
 }

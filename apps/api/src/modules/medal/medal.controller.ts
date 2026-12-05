@@ -22,11 +22,13 @@ import {
   MedalCampaignDto,
   RefundCosmeticDto,
   RetroMedalDto,
+  StreamerViewerRewardDto,
   VoidMatchMedalDto,
 } from "./dto/adjust-medal.dto";
 import { ShopService } from "./shop.service";
 import { AttendanceService } from "./attendance.service";
 import { MedalCampaignService } from "./medal-campaign.service";
+import { StreamerViewerRewardService } from "./streamer-viewer-reward.service";
 import { PrismaService } from "../prisma/prisma.service";
 import {
   CAPPED_REASONS,
@@ -44,6 +46,7 @@ export class MedalController {
     private readonly prisma: PrismaService,
     private readonly attendance: AttendanceService,
     private readonly campaigns: MedalCampaignService,
+    private readonly streamerRewards: StreamerViewerRewardService,
   ) {}
 
   /** 내 출석 현황 — 오늘 했는지, 연속 일수, 이번 달 출석한 날 */
@@ -130,6 +133,32 @@ export class MedalController {
     @Body() dto: MedalCampaignDto,
   ) {
     return this.campaigns.run(adminId, dto);
+  }
+
+  /**
+   * 스트리머 시청자 지급 미리보기 — 기간 안에 그 스트리머 방송 내전에 뛴 시청자 명단과
+   * 각자 몫·이미 받은 사람을 돌려준다. 쓰지 않는다.
+   */
+  @Post("admin/streamer-reward/preview")
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMIN)
+  streamerRewardPreview(@Body() dto: StreamerViewerRewardDto) {
+    return this.streamerRewards.preview(dto);
+  }
+
+  /**
+   * 스트리머 시청자 지급 — 같은 이름표로 다시 눌러도 이미 받은 사람은 건너뛴다(원장 키).
+   */
+  @Post("admin/streamer-reward")
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMIN)
+  streamerRewardRun(
+    @CurrentUser("sub") adminId: string,
+    @Body() dto: StreamerViewerRewardDto,
+  ) {
+    return this.streamerRewards.run(adminId, dto);
   }
 
   /**
