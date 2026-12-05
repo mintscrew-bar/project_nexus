@@ -125,11 +125,30 @@ function AddAccountModalInner({
       cleanedGameName = cleanedGameName.slice(0, hashAt).trim();
       if (!cleanedTagLine.replace(/^#/, "")) cleanedTagLine = pastedTag;
     }
-    cleanedTagLine = cleanedTagLine.replace(/^#+/, "").trim();
+    // 태그 칸에 Riot ID 전체("이름#KR1")를 붙여 넣은 경우 — 마지막 # 뒤만 태그로 쓴다
+    const tagHashAt = cleanedTagLine.lastIndexOf("#");
+    if (tagHashAt >= 0) {
+      const beforeHash = cleanedTagLine.slice(0, tagHashAt).trim();
+      cleanedTagLine = cleanedTagLine.slice(tagHashAt + 1).trim();
+      if (!cleanedGameName && beforeHash) {
+        cleanedGameName = beforeHash.replace(/#.*$/, "").trim();
+      }
+    }
     if (!cleanedGameName || !cleanedTagLine) {
       setLocalError("소환사 이름과 태그라인을 입력해주세요.");
       return;
     }
+    // 라이엇 태그는 3~5글자다. 여기서 바로 막지 않으면 역할·챔피언까지 다 고른 뒤
+    // 마지막 등록에서야 서버 오류가 떴다.
+    if (cleanedTagLine.length < 3 || cleanedTagLine.length > 5) {
+      setLocalError(
+        `태그라인은 Riot ID에서 # 뒤의 3~5글자입니다. (예: KR1) 입력한 값: ${cleanedTagLine}`,
+      );
+      return;
+    }
+    // 정리한 값을 칸에도 보여 줘서, 돌아왔을 때 무엇으로 등록했는지 알 수 있게 한다
+    setGameName(cleanedGameName);
+    setTagLine(cleanedTagLine);
     setPendingRiotId({ gameName: cleanedGameName, tagLine: cleanedTagLine });
     setStep(2);
   };
