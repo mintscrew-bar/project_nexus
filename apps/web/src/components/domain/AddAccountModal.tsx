@@ -4,6 +4,7 @@ import { Input } from "@/components/ui/Input";
 import { Button } from "@/components/ui/Button";
 import { Label } from "@/components/ui/Label";
 import { useRiotStore } from "@/stores/riot-store";
+import { riotApi } from "@/lib/api-client";
 import { useDdragonStore, Champion } from "@/stores/ddragon-store";
 import {
   X,
@@ -69,6 +70,14 @@ function AddAccountModalInner({
     tagLine: string;
   } | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  // 1단계에서 Riot ID 를 실제로 조회하는 중인지 (전적 검색과 같은 API)
+  const [isCheckingRiotId, setIsCheckingRiotId] = useState(false);
+  // 조회로 확인된 계정 — 2·3단계 위에 "이 계정으로 등록한다"고 보여 준다
+  const [confirmedSummoner, setConfirmedSummoner] = useState<{
+    gameName: string;
+    tagLine: string;
+    summonerLevel?: number;
+  } | null>(null);
   const [peakTier, setPeakTier] = useState("");
   const [peakRank, setPeakRank] = useState("");
   const [peakLp, setPeakLp] = useState<number | null>(null);
@@ -108,10 +117,8 @@ function AddAccountModalInner({
     clearRiotStoreError();
   };
 
-  // step 1: 입력값 검증만 하고 바로 step 3 로 이동. 백엔드 소환사 존재 여부 검증은
-  // 최종 등록(registerAccount) 단계에서 puuid 조회 실패 시 명확한 에러로 표면화됨.
-  // 추가 라이엇 API 호출을 step 1 에서 미리 하지 않음으로써 단계를 단순화.
-  const handleSummonerSubmit = () => {
+  // step 1: Riot ID 를 정리·검사한 뒤 전적 검색과 같은 API 로 실제 계정이 있는지 확인하고 다음 단계로.
+  const handleSummonerSubmit = async () => {
     handleClearError();
     // 롤 클라이언트에서 복사하면 붙는 보이지 않는 방향 표시 문자를 걷고,
     // 한글 자판의 전각 ＃ 도 # 로 받는다. (서버도 같은 규칙으로 한 번 더 정리 — riot-id.util.ts)
@@ -142,15 +149,58 @@ function AddAccountModalInner({
       );
       return;
     }
-    // 정리한 값을 칸에도 보여 줘서, 돌아왔을 때 무엇으로 등록했는지 알 수 있게 한다
-    setRiotIdInput(`${cleanedGameName}#${cleanedTagLine}`);
-    setPendingRiotId({ gameName: cleanedGameName, tagLine: cleanedTagLine });
-    setStep(2);
+    // 전적 검색과 같은 API 로 바로 조회한다. 예전엔 역할·챔피언까지 다 고른 마지막 등록에서야
+    // 처음 조회해서, 없는 Riot ID 를 넣으면 끝에 가서야 실패했다.
+    // (검색 결과는 서버에 2분 캐시돼 마지막 등록에서 Riot 을 다시 부르지 않는다)
+    setIsCheckingRiotId(true);
+    try {
+      const summoner = await riotApi.getSummoner(
+        cleanedGameName,
+        cleanedTagLine,
+      );
+      // Riot 이 돌려준 정확한 표기(대소문자 등)로 등록한다
+      const confirmed = {
+        gameName: summoner?.gameName || cleanedGameName,
+        tagLine: summoner?.tagLine || cleanedTagLine,
+        summonerLevel: summoner?.summonerLevel,
+      };
+      setRiotIdInput(`${confirmed.gameName}#${confirmed.tagLine}`);
+      setConfirmedSummoner(confirmed);
+      setPendingRiotId({
+        gameName: confirmed.gameName,
+        tagLine: confirmed.tagLine,
+      });
+      setStep(2);
+    } catch (err: any) {
+      const status = err?.response?.status;
+      const serverMsg = err?.response?.data?.message;
+      // 서버가 한국어로 사유를 주면(예: 한국 서버 롤 기록 없음) 그대로, 아니면 상황별 안내
+      const koreanServerMsg =
+        typeof serverMsg === "string" && /[가-힣]/.test(serverMsg)
+          ? serverMsg
+          : null;
+      if (koreanServerMsg) {
+        setLocalError(koreanServerMsg);
+      } else if (status === 404) {
+        setLocalError(
+          `Riot ID "${cleanedGameName}#${cleanedTagLine}"을(를) 찾을 수 없습니다. 롤 클라이언트에 보이는 Riot ID와 같은지 확인해주세요.`,
+        );
+      } else if (status === 429) {
+        setLocalError("요청이 많아 잠시 후 다시 시도해주세요.");
+      } else {
+        setLocalError(
+          "Riot ID를 확인하지 못했습니다. 잠시 후 다시 시도해주세요.",
+        );
+      }
+    } finally {
+      setIsCheckingRiotId(false);
+    }
   };
 
   const handleGoBackToStep1 = () => {
     setStep(1);
     setPendingRiotId(null);
+    setConfirmedSummoner(null);
     handleClearError();
   };
 
@@ -265,7 +315,7 @@ function AddAccountModalInner({
     setChampionsByRole((prev) => ({ ...prev, [role]: selectedKeys }));
   };
 
-  const isLoading = isSubmitting || storeLoading;
+  const isLoading = isSubmitting || storeLoading || isCheckingRiotId;
 
   const modalTitle = () => {
     switch (step) {
@@ -324,6 +374,23 @@ function AddAccountModalInner({
         <p className="text-sm leading-5 text-text-secondary">{stepHint()}</p>
       </div>
 
+      {/* 1단계에서 조회로 확인된 계정 — 어떤 계정으로 등록되는지 끝까지 보이게 */}
+      {step !== 1 && confirmedSummoner && (
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg bg-accent-success/[0.08] px-3 py-2 text-sm">
+          <span className="whitespace-nowrap text-xs text-accent-success">
+            확인된 계정
+          </span>
+          <span className="min-w-0 break-keep font-semibold text-text-primary">
+            {confirmedSummoner.gameName}#{confirmedSummoner.tagLine}
+          </span>
+          {confirmedSummoner.summonerLevel != null && (
+            <span className="whitespace-nowrap text-xs text-text-tertiary">
+              Lv.{confirmedSummoner.summonerLevel}
+            </span>
+          )}
+        </div>
+      )}
+
       {step === 1 && (
         <div className="space-y-4">
           <div>
@@ -341,7 +408,9 @@ function AddAccountModalInner({
                 // 한글 조합 중 Enter 는 글자 확정이라 넘기지 않는다
                 if (e.key === "Enter" && !e.nativeEvent.isComposing) {
                   e.preventDefault();
-                  if (riotIdInput.trim()) handleSummonerSubmit();
+                  if (riotIdInput.trim() && !isLoading) {
+                    void handleSummonerSubmit();
+                  }
                 }
               }}
               placeholder="예: Hide on bush#KR1"
@@ -540,7 +609,7 @@ function AddAccountModalInner({
             disabled={!riotIdInput.trim() || isLoading}
           >
             {isLoading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-            다음
+            {isCheckingRiotId ? "확인 중" : "다음"}
           </Button>
         )}
         {step === 2 && (
