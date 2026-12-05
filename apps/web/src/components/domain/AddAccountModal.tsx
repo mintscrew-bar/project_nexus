@@ -57,8 +57,8 @@ function AddAccountModalInner({
 
   // step: Riot ID -> 과거 최고 티어(선택) -> 역할/챔피언
   const [step, setStep] = useState<1 | 2 | 3>(1);
-  const [gameName, setGameName] = useState("");
-  const [tagLine, setTagLine] = useState("");
+  // Riot ID 는 "이름#태그" 한 칸으로 받는다 — 롤 클라이언트에서 복사하면 한 덩어리로 오기 때문
+  const [riotIdInput, setRiotIdInput] = useState("");
   // 이 창에서 낸 오류 — 스토어 오류가 새로 오면 비워서 스토어 오류가 보이게 한다
   // (예전엔 효과에서 setLocalError(storeError) 로 덮었다, set-state-in-effect)
   const [ownError, setLocalError] = useResetOn<string | null>(null, storeError);
@@ -113,42 +113,37 @@ function AddAccountModalInner({
   // 추가 라이엇 API 호출을 step 1 에서 미리 하지 않음으로써 단계를 단순화.
   const handleSummonerSubmit = () => {
     handleClearError();
-    // 롤 클라이언트에서 복사한 Riot ID 에 붙는 보이지 않는 방향 표시 문자를 걷고,
-    // 이름 칸에 "이름#태그"를 통째로 붙여 넣은 경우는 # 기준으로 나눈다.
-    // (서버도 같은 규칙으로 한 번 더 정리한다 — riot-id.util.ts)
+    // 롤 클라이언트에서 복사하면 붙는 보이지 않는 방향 표시 문자를 걷고,
+    // 한글 자판의 전각 ＃ 도 # 로 받는다. (서버도 같은 규칙으로 한 번 더 정리 — riot-id.util.ts)
     const invisible = /[\u200B-\u200F\u2028-\u202E\u2060-\u2069\uFEFF]/g;
-    let cleanedGameName = gameName.replace(invisible, "").trim();
-    let cleanedTagLine = tagLine.replace(invisible, "").trim();
-    const hashAt = cleanedGameName.indexOf("#");
-    if (hashAt > 0) {
-      const pastedTag = cleanedGameName.slice(hashAt + 1).trim();
-      cleanedGameName = cleanedGameName.slice(0, hashAt).trim();
-      if (!cleanedTagLine.replace(/^#/, "")) cleanedTagLine = pastedTag;
+    const cleaned = riotIdInput
+      .replace(invisible, "")
+      .replace(/\uFF03/g, "#")
+      .trim();
+    // 라이엇 이름·태그에는 # 를 쓸 수 없으니 마지막 # 로 나눈다
+    const hashAt = cleaned.lastIndexOf("#");
+    if (hashAt < 0) {
+      setLocalError(
+        "Riot ID를 이름#태그 형식으로 입력해주세요. (예: Hide on bush#KR1)",
+      );
+      return;
     }
-    // 태그 칸에 Riot ID 전체("이름#KR1")를 붙여 넣은 경우 — 마지막 # 뒤만 태그로 쓴다
-    const tagHashAt = cleanedTagLine.lastIndexOf("#");
-    if (tagHashAt >= 0) {
-      const beforeHash = cleanedTagLine.slice(0, tagHashAt).trim();
-      cleanedTagLine = cleanedTagLine.slice(tagHashAt + 1).trim();
-      if (!cleanedGameName && beforeHash) {
-        cleanedGameName = beforeHash.replace(/#.*$/, "").trim();
-      }
-    }
-    if (!cleanedGameName || !cleanedTagLine) {
-      setLocalError("소환사 이름과 태그라인을 입력해주세요.");
+    const cleanedGameName = cleaned.slice(0, hashAt).replace(/#/g, "").trim();
+    const cleanedTagLine = cleaned.slice(hashAt + 1).trim();
+    if (!cleanedGameName) {
+      setLocalError("# 앞에 소환사 이름을 입력해주세요.");
       return;
     }
     // 라이엇 태그는 3~5글자다. 여기서 바로 막지 않으면 역할·챔피언까지 다 고른 뒤
     // 마지막 등록에서야 서버 오류가 떴다.
     if (cleanedTagLine.length < 3 || cleanedTagLine.length > 5) {
       setLocalError(
-        `태그라인은 Riot ID에서 # 뒤의 3~5글자입니다. (예: KR1) 입력한 값: ${cleanedTagLine}`,
+        `# 뒤의 태그는 3~5글자입니다. (예: KR1) 입력한 태그: ${cleanedTagLine || "(없음)"}`,
       );
       return;
     }
     // 정리한 값을 칸에도 보여 줘서, 돌아왔을 때 무엇으로 등록했는지 알 수 있게 한다
-    setGameName(cleanedGameName);
-    setTagLine(cleanedTagLine);
+    setRiotIdInput(`${cleanedGameName}#${cleanedTagLine}`);
     setPendingRiotId({ gameName: cleanedGameName, tagLine: cleanedTagLine });
     setStep(2);
   };
@@ -301,7 +296,7 @@ function AddAccountModalInner({
   const stepHint = () => {
     switch (step) {
       case 1:
-        return "Riot ID는 게임 이름과 태그라인을 나눠서 입력합니다. 예: Hide on bush#KR1";
+        return "롤 클라이언트의 Riot ID를 그대로 붙여 넣으면 됩니다. 예: Hide on bush#KR1";
       case 2:
         return "입력은 선택 사항입니다. 등록 후 계정 수정에서도 추가할 수 있습니다.";
       case 3:
@@ -333,33 +328,26 @@ function AddAccountModalInner({
         <div className="space-y-4">
           <div>
             <div className="mb-1 flex items-center gap-1.5">
-              <Label htmlFor="gameName" className="text-text-primary">
-                소환사 이름
+              <Label htmlFor="riotId" className="text-text-primary">
+                Riot ID
               </Label>
-              <InlineHelp text="Riot ID에서 # 앞에 있는 이름입니다." />
+              <InlineHelp text="롤 클라이언트 프로필에 보이는 '이름#태그'입니다. KR 서버 계정의 태그는 보통 KR1 형태입니다." />
             </div>
             <Input
-              id="gameName"
-              value={gameName}
-              onChange={(e) => setGameName(e.target.value)}
-              placeholder="예: Hide on bush"
+              id="riotId"
+              value={riotIdInput}
+              onChange={(e) => setRiotIdInput(e.target.value)}
+              onKeyDown={(e) => {
+                // 한글 조합 중 Enter 는 글자 확정이라 넘기지 않는다
+                if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+                  e.preventDefault();
+                  if (riotIdInput.trim()) handleSummonerSubmit();
+                }
+              }}
+              placeholder="예: Hide on bush#KR1"
               className="mt-1"
-              disabled={isLoading}
-            />
-          </div>
-          <div>
-            <div className="mb-1 flex items-center gap-1.5">
-              <Label htmlFor="tagLine" className="text-text-primary">
-                태그라인
-              </Label>
-              <InlineHelp text="Riot ID에서 # 뒤에 있는 값입니다. KR 서버 계정은 보통 KR1 형태입니다." />
-            </div>
-            <Input
-              id="tagLine"
-              value={tagLine}
-              onChange={(e) => setTagLine(e.target.value)}
-              placeholder="예: KR1"
-              className="mt-1"
+              autoComplete="off"
+              spellCheck={false}
               disabled={isLoading}
             />
           </div>
@@ -549,7 +537,7 @@ function AddAccountModalInner({
         {step === 1 && (
           <Button
             onClick={handleSummonerSubmit}
-            disabled={!gameName.trim() || !tagLine.trim() || isLoading}
+            disabled={!riotIdInput.trim() || isLoading}
           >
             {isLoading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
             다음
