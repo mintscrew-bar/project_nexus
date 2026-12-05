@@ -3,6 +3,10 @@ import { Injectable, Logger, Optional } from "@nestjs/common";
 import { OnEvent } from "@nestjs/event-emitter";
 import { PrismaService } from "../prisma/prisma.service";
 import { RiotMatchService, MatchDto } from "../riot/riot-match.service";
+import {
+  RiotSpectatorService,
+  type CurrentGameInfo,
+} from "../riot/riot-spectator.service";
 import { RankingService } from "../ranking/ranking.service";
 import { normalizeRiotPosition } from "./position-normalizer";
 import { applyAutoMvpAce } from "./auto-mvp.util";
@@ -90,6 +94,7 @@ export class MatchDataCollectionService {
     private readonly riotMatchService: RiotMatchService,
     @Optional() private readonly rankingService?: RankingService,
     @Optional() private readonly matchMedals?: MatchMedalService,
+    @Optional() private readonly spectatorService?: RiotSpectatorService,
   ) {}
 
   private buildExpectedMembers(match: any): CrossrefExpectedMember[] {
@@ -362,8 +367,13 @@ export class MatchDataCollectionService {
       }
 
       if (!match.tournamentCode) {
-        this.logger.warn(`Match ${matchId} has no tournament code`);
+        // 토너먼트 API 를 켜 둔 서버에서도 코드 없이 친 판(수동 사설방)이 있다.
+        // 예전엔 여기서 끝나 경기 직후 수집이 아예 없었다 → 참가자 대조(관전 ID 포함)로 넘긴다.
+        this.logger.log(
+          `Match ${matchId} has no tournament code — PUUID 크로스레퍼런스로 수집`,
+        );
         this.clearRetryTimer(matchId);
+        await this.collectMatchDataByPuuidCrossref(matchId);
         return;
       }
 
@@ -839,6 +849,60 @@ export class MatchDataCollectionService {
         return;
       }
 
+      // 경기 중에 관전(Spectator) API 로 잡아 둔 게임 ID 가 있으면 그 판을 바로 가져온다.
+      // 참가자 목록을 뒤질 필요가 없고, 연달아 친 앞 판을 잘못 이을 위험도 없다.
+      // (캐시만 보는 호출은 Riot API 를 부르지 않기로 했으니 건너뛴다 — 아래 캐시 탐색이 대신 찾는다)
+      if (match.spectatorGameId && !opts.cacheOnly) {
+        const liveData = await this.riotMatchService.getMatchById(
+          match.spectatorGameId,
+          3,
+          "background",
+          { emitCacheEvent: false, propagateKnownPuuids: false },
+        );
+        if (!liveData) {
+          // 게임은 끝났지만 Riot 에 아직 안 올라왔다 — 같은 ID 로 나중에 다시 본다
+          this.logger.log(
+            `[PuuidCrossref] 관전 ID ${match.spectatorGameId} 아직 조회 불가 — 재시도 matchId=${matchId}`,
+          );
+          await retryLater();
+          return;
+        }
+        const scored = this.scoreCrossrefCandidate(
+          match.spectatorGameId,
+          1,
+          1,
+          match,
+          expectedMembers,
+          liveData,
+          match.completedAt ?? new Date(),
+        );
+        const claimedBy = await this.prisma.match.findFirst({
+          where: {
+            isInternal: true,
+            riotMatchId: match.spectatorGameId,
+            NOT: { id: matchId },
+          },
+          select: { id: true },
+        });
+        if (scored.valid && !claimedBy) {
+          await this.saveMatchData(
+            matchId,
+            match,
+            liveData,
+            match.spectatorGameId,
+          );
+          this.clearRetryTimer(`crossref:${matchId}`);
+          this.logger.log(
+            `[PuuidCrossref] 관전 ID 로 전적 수집 완료 matchId=${matchId} riotMatchId=${match.spectatorGameId}`,
+          );
+          return;
+        }
+        // 검증 실패(다른 판을 잡았던 경우 등) — 평소 방식으로 다시 찾는다
+        this.logger.warn(
+          `[PuuidCrossref] 관전 ID 검증 실패 — 참가자 대조로 진행 matchId=${matchId}: ${this.formatCrossrefCandidate(scored)}${claimedBy ? ` claimedBy=${claimedBy.id}` : ""}`,
+        );
+      }
+
       const assignedRiotMatches = await this.prisma.match.findMany({
         where: {
           id: { not: matchId },
@@ -1085,6 +1149,96 @@ export class MatchDataCollectionService {
   }
 
   /**
+   * 진행 중인 내전의 실제 게임 ID 를 관전(Spectator) API 로 잡아 둔다 (2분마다, TasksService).
+   *
+   * 관전 API 의 gameId 에 플랫폼(KR)만 붙이면 그대로 Riot 매치 ID(KR_123…)다.
+   * 경기 중에 한 번만 잡아 두면 끝난 뒤 참가자 목록을 뒤지지 않고 정확한 판을 바로
+   * 가져올 수 있다 — 방송 오버레이의 결과·MVP 도 그만큼 빨리 뜬다.
+   * 관전 API 는 경기가 진행 중일 때만 답하므로 결과 입력 뒤에는 잡을 수 없다.
+   * 진행 중인 내전이 없으면 Riot 호출은 0 이다.
+   *
+   * @returns 이번에 게임 ID 를 잡은 경기 수
+   */
+  async captureLiveGameIds(): Promise<number> {
+    if (!this.spectatorService) return 0;
+
+    const accountInclude = {
+      members: {
+        include: {
+          user: {
+            include: {
+              riotAccounts: { where: { isPrimary: true }, take: 1 },
+            },
+          },
+        },
+      },
+    };
+    const live = await this.prisma.match.findMany({
+      where: {
+        isInternal: true,
+        status: "IN_PROGRESS",
+        spectatorGameId: null,
+        riotMatchId: null,
+      },
+      include: {
+        teamA: { include: accountInclude },
+        teamB: { include: accountInclude },
+        rosterSnapshots: true,
+      },
+      orderBy: { startedAt: "desc" },
+      // 한 틱의 Riot 호출 상한 — 경기당 최대 2명 조회
+      take: 10,
+    });
+
+    let captured = 0;
+    for (const match of live) {
+      const members = this.buildExpectedMembers(match);
+      if (members.length < 2) continue;
+      const expected = new Set(members.map((member) => member.puuid));
+
+      // 두 팀에서 한 명씩 — 한 명이 다른 게임(솔랭 등)에 있으면 다음 사람을 본다
+      for (const member of this.selectCrossrefSampleMembers(members, 2)) {
+        let game: CurrentGameInfo | null = null;
+        try {
+          game = await this.spectatorService.getActiveGameByPUUID(member.puuid);
+        } catch (error) {
+          this.logger.warn(
+            `[LiveCapture] 관전 조회 실패 matchId=${match.id}`,
+            error,
+          );
+          break; // 레이트 리밋 등 — 다음 틱에 다시
+        }
+        if (!game) continue; // 아직 로딩 전이거나 게임 밖
+
+        const isCustom =
+          game.gameQueueConfigId === 0 ||
+          game.gameType?.toUpperCase() === "CUSTOM_GAME";
+        const matched = game.participants.filter(
+          (participant) => participant.puuid && expected.has(participant.puuid),
+        ).length;
+        if (!isCustom || !hasRosterMajority(matched, members.length)) continue;
+
+        const riotMatchId = `${game.platformId}_${game.gameId}`;
+        await this.prisma.match.update({
+          where: { id: match.id },
+          data: {
+            spectatorGameId: riotMatchId,
+            ...(game.gameStartTime > 0
+              ? { liveStartedAt: new Date(game.gameStartTime) }
+              : {}),
+          },
+        });
+        captured++;
+        this.logger.log(
+          `[LiveCapture] 게임 ID 확보 matchId=${match.id} riotMatchId=${riotMatchId} (참가자 ${matched}/${members.length})`,
+        );
+        break;
+      }
+    }
+    return captured;
+  }
+
+  /**
    * 캐시(riot_match_cache)에 이미 받아 둔 커스텀 게임 중 종료 시각이 [fromMs, toMs] 인 판.
    * 검증(참가자·팀 배치·시간)은 호출부가 scoreCrossrefCandidate 로 한다.
    * 캐시 조회가 실패해도 수집은 Riot API 로 이어가야 하므로 빈 목록을 돌려준다.
@@ -1290,6 +1444,8 @@ export class MatchDataCollectionService {
           OR: [
             { tournamentCode: { not: null } },
             { riotMatchId: { not: null } },
+            // 경기 중 관전으로 게임 ID 를 잡아 둔 판 — 정확한 ID 라 기간 제한 없이 다시 본다
+            { spectatorGameId: { not: null } },
             { completedAt: { gte: new Date(now - CROSSREF_SWEEP_WINDOW_MS) } },
           ],
         },
@@ -1319,6 +1475,7 @@ export class MatchDataCollectionService {
           isInternal: true,
           tournamentCode: null,
           riotMatchId: null,
+          spectatorGameId: null,
           completedAt: { lt: new Date(now - CROSSREF_SWEEP_WINDOW_MS) },
         },
       });
