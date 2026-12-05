@@ -833,12 +833,11 @@ model Match {
   // 나머지(teamA/teamB 중)가 레드. 관계 없이 팀 id만 보관(표시·안내용). 미설정이면 진영 미정.
   blueSideTeamId       String?
   riotMatchId          String?
-  // ── 수동 사설방(토너먼트 코드 없는 커스텀) 라이브 캡처 ──
-  // Riot match-v5는 토너먼트 코드로 생성된 커스텀만 제공한다. 수동 사설방은
-  // 매치 히스토리에 남지 않아 종료 후에는 어떤 방법으로도 조회할 수 없다.
-  // 그래서 경기 "중"에 Spectator-V5로 픽/밴·구성을 스냅샷으로 남긴다.
-  // riotMatchId와 분리한 이유: riotMatchId가 있으면 match-v5 수집 대상이 되는데
-  // 이 gameId는 조회해도 404라 수집 큐만 낭비한다.
+  // ── 경기 중 관전(Spectator-V5) 캡처 ──
+  // 진행 중인 내전의 실제 게임 ID ("KR_123…" — 관전 gameId 에 플랫폼을 붙인 Riot 매치 ID).
+  // 2분마다 captureLiveGameIds() 가 채우고, 종료 후 수집기가 이 ID 로 바로 match-v5 를 조회한다.
+  // riotMatchId 와 분리한 이유: riotMatchId 는 "검증까지 끝나 확정된 판"이라 오버레이·전적이
+  // 그대로 믿는다. 이 값은 아직 검증 전이므로 수집이 성공해야 riotMatchId 로 옮겨진다.
   spectatorGameId      String?
   draftCapturedAt      DateTime?
   // Spectator bannedChampions 원본 ([{championId, teamId, pickTurn}])

@@ -35,6 +35,7 @@ describe("MatchDataCollectionService", () => {
     match: Record<string, jest.Mock>,
     riot = {},
     riotMatchCache: Record<string, jest.Mock> = {},
+    spectator?: Record<string, jest.Mock>,
   ) =>
     new MatchDataCollectionService(
       {
@@ -55,6 +56,9 @@ describe("MatchDataCollectionService", () => {
         },
       } as never,
       riot as never,
+      undefined,
+      undefined,
+      spectator as never,
     );
 
   afterEach(() => {
@@ -76,6 +80,8 @@ describe("MatchDataCollectionService", () => {
       expect(where.OR).toEqual([
         { tournamentCode: { not: null } },
         { riotMatchId: { not: null } },
+        // 경기 중 관전으로 게임 ID 를 잡아 둔 판은 기간 제한 없이
+        { spectatorGameId: { not: null } },
         { completedAt: { gte: new Date(now - 24 * 60 * 60 * 1000) } },
       ]);
     });
@@ -528,6 +534,204 @@ describe("MatchDataCollectionService", () => {
         validData,
         "KR_888",
       );
+    });
+
+    describe("경기 중 관전으로 잡아 둔 게임 ID", () => {
+      const member = (userId: string, puuid: string) => ({
+        userId,
+        user: { riotAccounts: [{ puuid }] },
+      });
+      const completedAt = new Date("2026-07-13T10:00:00.000Z");
+      const baseMatch = {
+        riotMatchId: null,
+        teamAId: "a",
+        teamBId: "b",
+        startedAt: new Date("2026-07-13T09:30:00.000Z"),
+        completedAt,
+        teamA: { id: "a", members: [member("user-a", "puuid-a")] },
+        teamB: { id: "b", members: [member("user-b", "puuid-b")] },
+      };
+      const gameData = (blue: string, red: string) => ({
+        info: {
+          queueId: 0,
+          gameType: "CUSTOM_GAME",
+          gameEndTimestamp: completedAt.getTime() - 2 * 60 * 1000,
+          participants: [
+            { puuid: blue, teamId: 100 },
+            { puuid: red, teamId: 200 },
+          ],
+        },
+      });
+
+      it("그 ID 로 바로 가져와 저장하고 참가자 목록은 뒤지지 않는다", async () => {
+        const stored = { ...baseMatch, id: "m-live", spectatorGameId: "KR_42" };
+        const getMatchIdsByPuuid = jest.fn();
+        const getMatchById = jest
+          .fn()
+          .mockResolvedValue(gameData("puuid-a", "puuid-b"));
+        const service = createService(
+          { findUnique: jest.fn().mockResolvedValue(stored) },
+          { getMatchIdsByPuuid, getMatchById },
+        );
+        const saveSpy = jest
+          .spyOn(service as never, "saveMatchData" as never)
+          .mockResolvedValue(undefined as never);
+
+        await service.collectMatchDataByPuuidCrossref("m-live");
+
+        expect(getMatchById).toHaveBeenCalledWith(
+          "KR_42",
+          3,
+          "background",
+          expect.anything(),
+        );
+        expect(getMatchIdsByPuuid).not.toHaveBeenCalled();
+        expect(saveSpy).toHaveBeenCalledWith(
+          "m-live",
+          stored,
+          gameData("puuid-a", "puuid-b"),
+          "KR_42",
+        );
+      });
+
+      it("Riot 에 아직 안 올라왔으면 참가자 대조 없이 재시도를 건다", async () => {
+        const stored = { ...baseMatch, id: "m-wait", spectatorGameId: "KR_43" };
+        const getMatchIdsByPuuid = jest.fn();
+        const service = createService(
+          { findUnique: jest.fn().mockResolvedValue(stored) },
+          {
+            getMatchIdsByPuuid,
+            getMatchById: jest.fn().mockResolvedValue(null),
+          },
+        );
+        const timerSpy = jest
+          .spyOn(global, "setTimeout")
+          .mockReturnValue(0 as never);
+
+        await service.collectMatchDataByPuuidCrossref("m-wait");
+
+        expect(getMatchIdsByPuuid).not.toHaveBeenCalled();
+        expect(timerSpy).toHaveBeenCalledWith(
+          expect.any(Function),
+          2 * 60 * 1000,
+        );
+      });
+    });
+
+    describe("captureLiveGameIds", () => {
+      const member = (userId: string, puuid: string) => ({
+        userId,
+        user: { riotAccounts: [{ puuid }] },
+      });
+      const liveMatch = {
+        id: "m-progress",
+        teamAId: "a",
+        teamBId: "b",
+        teamA: {
+          id: "a",
+          members: [member("a1", "p-a1"), member("a2", "p-a2")],
+        },
+        teamB: {
+          id: "b",
+          members: [member("b1", "p-b1"), member("b2", "p-b2")],
+        },
+        rosterSnapshots: [],
+      };
+      const activeGame = (overrides: Record<string, unknown> = {}) => ({
+        gameId: 7777,
+        platformId: "KR",
+        gameType: "CUSTOM_GAME",
+        gameQueueConfigId: 0,
+        gameStartTime: 1_780_000_000_000,
+        participants: ["p-a1", "p-a2", "p-b1", "p-b2"].map((puuid) => ({
+          puuid,
+        })),
+        ...overrides,
+      });
+
+      it("진행 중인 내전의 커스텀 게임을 찾으면 Riot 매치 ID 로 저장한다", async () => {
+        const update = jest.fn().mockResolvedValue(undefined);
+        const getActiveGameByPUUID = jest.fn().mockResolvedValue(activeGame());
+        const service = createService(
+          { findMany: jest.fn().mockResolvedValue([liveMatch]), update },
+          {},
+          {},
+          { getActiveGameByPUUID },
+        );
+
+        const captured = await service.captureLiveGameIds();
+
+        expect(captured).toBe(1);
+        expect(getActiveGameByPUUID).toHaveBeenCalledTimes(1);
+        expect(update).toHaveBeenCalledWith({
+          where: { id: "m-progress" },
+          data: {
+            spectatorGameId: "KR_7777",
+            liveStartedAt: new Date(1_780_000_000_000),
+          },
+        });
+      });
+
+      it("첫 사람이 다른 게임(솔랭)에 있으면 다음 사람을 본다", async () => {
+        const update = jest.fn().mockResolvedValue(undefined);
+        const getActiveGameByPUUID = jest
+          .fn()
+          .mockResolvedValueOnce(
+            activeGame({
+              gameType: "MATCHED_GAME",
+              gameQueueConfigId: 420,
+              gameId: 1,
+            }),
+          )
+          .mockResolvedValueOnce(activeGame());
+        const service = createService(
+          { findMany: jest.fn().mockResolvedValue([liveMatch]), update },
+          {},
+          {},
+          { getActiveGameByPUUID },
+        );
+
+        await service.captureLiveGameIds();
+
+        expect(getActiveGameByPUUID).toHaveBeenCalledTimes(2);
+        expect(update).toHaveBeenCalledWith(
+          expect.objectContaining({
+            data: expect.objectContaining({ spectatorGameId: "KR_7777" }),
+          }),
+        );
+      });
+
+      it("참가자가 과반이 아니면(다른 사람들 커스텀) 저장하지 않는다", async () => {
+        const update = jest.fn();
+        const service = createService(
+          { findMany: jest.fn().mockResolvedValue([liveMatch]), update },
+          {},
+          {},
+          {
+            getActiveGameByPUUID: jest.fn().mockResolvedValue(
+              activeGame({
+                participants: [{ puuid: "p-a1" }, { puuid: "stranger" }],
+              }),
+            ),
+          },
+        );
+
+        expect(await service.captureLiveGameIds()).toBe(0);
+        expect(update).not.toHaveBeenCalled();
+      });
+
+      it("진행 중인 내전이 없으면 관전 API 를 부르지 않는다", async () => {
+        const getActiveGameByPUUID = jest.fn();
+        const service = createService(
+          { findMany: jest.fn().mockResolvedValue([]) },
+          {},
+          {},
+          { getActiveGameByPUUID },
+        );
+
+        expect(await service.captureLiveGameIds()).toBe(0);
+        expect(getActiveGameByPUUID).not.toHaveBeenCalled();
+      });
     });
 
     describe("이미 받아 둔 캐시 활용", () => {

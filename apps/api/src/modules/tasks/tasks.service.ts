@@ -149,6 +149,32 @@ export class TasksService {
   }
 
   /**
+   * 진행 중인 내전의 실제 게임 ID 를 관전 API 로 잡아 둔다 — 2분마다.
+   *
+   * 잡아 둔 ID 로 경기가 끝나자마자 정확한 판을 수집하므로, 방송 오버레이의 결과·MVP 가
+   * 참가자 대조를 기다리지 않고 뜬다. 진행 중인 내전이 없으면 Riot 호출은 없다.
+   */
+  @Cron("*/2 * * * *")
+  async handleLiveGameCapture(): Promise<void> {
+    const lockKey = "tasks:live-game-capture";
+    // 경기 10판 × 2명 조회라 보통 수 초 — 다음 틱과 겹치지 않을 만큼만 잡는다
+    const lockToken = await this.redis.acquireLock(lockKey, 2 * 60 * 1000);
+    if (!lockToken) return;
+
+    try {
+      const captured =
+        await this.matchDataCollectionService.captureLiveGameIds();
+      if (captured > 0) {
+        this.logger.log(`진행 중 내전 게임 ID 확보: ${captured}건`);
+      }
+    } catch (error) {
+      this.logger.error("진행 중 내전 게임 ID 확보 실패", error);
+    } finally {
+      await this.redis.releaseLock(lockKey, lockToken);
+    }
+  }
+
+  /**
    * 챔피언 시즌 통계 background 스캔 - 2분마다 소량씩.
    *
    * 전적 검색 시 큐잉된 puuid 를 우선순위/요청순으로 스캔한다.
