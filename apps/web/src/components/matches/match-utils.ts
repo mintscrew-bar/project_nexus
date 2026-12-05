@@ -153,7 +153,10 @@ export const QUEUE_TABS: QueueTab[] = [
   { key: "flex", label: "자유 랭크", queueId: 440 },
   { key: "normal", label: "일반 게임", queueId: 400 },
   { key: "aram", label: "칼바람 나락", queueId: 450 },
-  { key: "custom", label: "내전", queueId: 0 },
+  // Riot 은 이제 사용자 설정 게임을 queueId 3130 으로 준다(gameType 은 그대로 CUSTOM_GAME).
+  // 예전 값인 0 으로 걸러 달라고 하면 빈 목록이 와서 "내전" 탭이 늘 비어 있었다
+  // (2026-12-05 운영 확인: 같은 소환사가 queue=0 → 0판, queue=3130 → 사용자 설정 7판).
+  { key: "custom", label: "내전", queueId: 3130 },
 ];
 
 // ─── Helper Functions ────────────────────────────────
