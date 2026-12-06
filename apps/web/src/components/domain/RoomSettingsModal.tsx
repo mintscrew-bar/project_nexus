@@ -20,7 +20,11 @@ import {
   Scale,
   ArrowLeftRight,
   DoorOpen,
+  Radio,
 } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
+import { userApi } from "@/lib/api-client";
+import { useAuthStore } from "@/stores/auth-store";
 import { RoomSettingsDto, useLobbyStore } from "@/stores/lobby-store";
 import { SeriesPresetSelector } from "@/components/rooms/SeriesPresetSelector";
 import {
@@ -59,6 +63,8 @@ interface RoomSettingsModalProps {
     teamMode: TeamMode;
     allowSpectators?: boolean;
     closeOnHostLeave?: boolean;
+    /** 스트리머 모드 — 경기 승패를 방장만 입력한다 */
+    streamerMode?: boolean;
     startingPoints?: number;
     minBidIncrement?: number;
     bidTimeLimit?: number;
@@ -171,6 +177,25 @@ function RoomSettingsModalInner({
   const [closeOnHostLeave, setCloseOnHostLeave] = useState(
     room.closeOnHostLeave ?? false,
   );
+  const [streamerMode, setStreamerMode] = useState(room.streamerMode ?? false);
+
+  // 스트리머 모드 토글은 채널 인증을 마친 스트리머에게 보인다. 이미 켜진 방이면
+  // 인증이 없어도 보여 준다 — 방장을 넘겨받은 사람이 끌 수 있어야 해서다.
+  // 서버도 같은 규칙으로 막는다(room.service updateRoomSettings).
+  const userId = useAuthStore((state) => state.user?.id);
+  const streamerQuery = useQuery({
+    queryKey: ["room-create", "my-streamer-verified", userId],
+    enabled: !!userId && gameTitle === "LOL",
+    staleTime: 5 * 60 * 1000,
+    queryFn: async () =>
+      (await userApi.getStreamerProfiles()).some(
+        (profile) => profile.isActive !== false && !!profile.verifiedAt,
+      ),
+  });
+  // 승패 버튼은 롤 대진표에만 있어서 롤 방에서만 보여 준다
+  const showStreamerMode =
+    gameTitle === "LOL" &&
+    ((room.streamerMode ?? false) || streamerQuery.data === true);
 
   // Auction settings
   const [startingPoints, setStartingPoints] = useState(
@@ -252,6 +277,7 @@ function RoomSettingsModalInner({
     teamMode !== room.teamMode ||
     allowSpectators !== (room.allowSpectators ?? true) ||
     closeOnHostLeave !== (room.closeOnHostLeave ?? false) ||
+    streamerMode !== (room.streamerMode ?? false) ||
     startingPoints !== (room.startingPoints ?? 1000) ||
     minBidIncrement !== (room.minBidIncrement ?? 50) ||
     bidTimeLimit !== (room.bidTimeLimit ?? 30) ||
@@ -310,6 +336,8 @@ function RoomSettingsModalInner({
         teamMode,
         allowSpectators,
         closeOnHostLeave,
+        // 토글이 안 보이는 방(배그·비스트리머)은 값을 보내지 않는다
+        ...(showStreamerMode ? { streamerMode } : {}),
         startingPoints,
         killMatchDurationMinutes: Number(killMatchDurationMinutes),
         battleRoyaleRounds: Number(battleRoyaleRounds),
@@ -649,7 +677,8 @@ function RoomSettingsModalInner({
         <div className="space-y-3">
           <h3 className="text-sm font-semibold text-text-primary">추가 설정</h3>
 
-          <div className="grid grid-cols-2 gap-3">
+          {/* 폰에서는 한 줄에 하나 — 두 칸이면 이름이 「스트리머/모드」처럼 꺾인다 */}
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             {/* 비공개 설정 */}
             <div className="p-3 bg-bg-tertiary/50 rounded-lg border border-bg-elevated">
               <div className="flex items-center justify-between">
@@ -735,6 +764,35 @@ function RoomSettingsModalInner({
                 />
               </div>
             </div>
+
+            {/* 스트리머 모드 — 인증된 스트리머의 롤 방(또는 이미 켜진 방)에서만 */}
+            {showStreamerMode && (
+              <div className="p-3 bg-bg-tertiary/50 rounded-lg border border-bg-elevated">
+                <div className="flex items-center justify-between h-full">
+                  <div className="flex items-center gap-2">
+                    <Radio
+                      className={`w-4 h-4 ${
+                        streamerMode
+                          ? "text-accent-primary"
+                          : "text-text-secondary"
+                      }`}
+                    />
+                    <div>
+                      <div className="text-text-primary font-medium text-sm">
+                        스트리머 모드
+                      </div>
+                      <div className="text-text-secondary text-xs">
+                        승패는 방장만 입력
+                      </div>
+                    </div>
+                  </div>
+                  <Switch
+                    checked={streamerMode}
+                    onCheckedChange={setStreamerMode}
+                  />
+                </div>
+              </div>
+            )}
           </div>
           <p className="text-xs text-text-tertiary">
             Discord 음성 서버는 방 생성 시 선택한 서버를 유지합니다. 음성 채널 변경은 Discord에서 직접 진행해주세요.
@@ -776,6 +834,12 @@ function RoomSettingsModalInner({
               <>
                 {" • "}
                 <span>방장 퇴장 시 해산</span>
+              </>
+            )}
+            {showStreamerMode && streamerMode && (
+              <>
+                {" • "}
+                <span className="whitespace-nowrap">스트리머 모드</span>
               </>
             )}
           </div>

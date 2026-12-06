@@ -1658,4 +1658,63 @@ describe("RoomService", () => {
       ).rejects.toThrow(BadRequestException);
     });
   });
+
+  describe("updateRoomSettings — 스트리머 모드", () => {
+    const lolRoom = (streamerMode: boolean) => ({
+      id: "room-3",
+      hostId: "host-1",
+      status: RoomStatus.WAITING,
+      gameTitle: "LOL",
+      pubgGameMode: null,
+      maxParticipants: 10,
+      teamMode: TeamMode.AUCTION,
+      seriesPreset: null,
+      streamerMode,
+    });
+
+    beforeEach(() => {
+      prisma.room.update.mockResolvedValue({});
+      prisma.roomParticipant.findMany.mockResolvedValue([]);
+    });
+
+    it("인증되지 않은 방장은 스트리머 모드를 켤 수 없다", async () => {
+      prisma.room.findUnique.mockResolvedValue(lolRoom(false));
+      prisma.streamerProfile.findFirst.mockResolvedValue(null);
+
+      await expect(
+        service.updateRoomSettings("host-1", "room-3", { streamerMode: true }),
+      ).rejects.toThrow(BadRequestException);
+      expect(prisma.room.update).not.toHaveBeenCalled();
+    });
+
+    it("인증된 스트리머는 대기실에서 스트리머 모드를 켠다", async () => {
+      prisma.room.findUnique.mockResolvedValue(lolRoom(false));
+      prisma.streamerProfile.findFirst.mockResolvedValue({ id: "sp-1" });
+
+      await service.updateRoomSettings("host-1", "room-3", {
+        streamerMode: true,
+      });
+
+      expect(prisma.room.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({ streamerMode: true }),
+        }),
+      );
+    });
+
+    it("이미 켜진 방은 인증 없이 끌 수 있다 — 방장을 넘겨받은 사람도 끌 수 있게", async () => {
+      prisma.room.findUnique.mockResolvedValue(lolRoom(true));
+
+      await service.updateRoomSettings("host-1", "room-3", {
+        streamerMode: false,
+      });
+
+      expect(prisma.streamerProfile.findFirst).not.toHaveBeenCalled();
+      expect(prisma.room.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({ streamerMode: false }),
+        }),
+      );
+    });
+  });
 });

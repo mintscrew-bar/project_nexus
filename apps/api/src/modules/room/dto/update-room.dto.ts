@@ -65,6 +65,12 @@ export class UpdateRoomDto {
   @IsBoolean()
   closeOnHostLeave?: boolean;
 
+  /** 스트리머 모드 — 경기 승패를 방장만 보고한다. 켜는 건 인증된 스트리머만(room.service). */
+  @KeepRaw()
+  @IsOptional()
+  @IsBoolean()
+  streamerMode?: boolean;
+
   @KeepRaw()
   @IsOptional()
   @IsInt()

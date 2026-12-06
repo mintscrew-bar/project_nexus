@@ -69,6 +69,8 @@ export interface Room {
   allowSpectators?: boolean;
   /** 대기실에서 방장이 나가면 방을 해산한다 */
   closeOnHostLeave?: boolean;
+  /** 스트리머 모드 — 경기 승패를 방장만 입력한다 */
+  streamerMode?: boolean;
   startingPoints?: number;
   minBidIncrement?: number;
   bidTimeLimit?: number;
@@ -105,6 +107,7 @@ export interface RoomSettingsDto {
   teamMode?: "AUCTION" | "SNAKE_DRAFT" | "AUTO_BALANCE" | "MANUAL_TEAM";
   allowSpectators?: boolean;
   closeOnHostLeave?: boolean;
+  streamerMode?: boolean;
   // Auction settings
   startingPoints?: number;
   minBidIncrement?: number;

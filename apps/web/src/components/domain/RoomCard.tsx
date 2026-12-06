@@ -2,6 +2,7 @@
 
 import React from "react";
 import { Card, CardContent, CardFooter, Badge } from "@/components/ui";
+import { StreamerModeBadge } from "@/components/rooms/StreamerModeBadge";
 import { cn, getRelativeTime } from "@/lib/utils";
 import {
   ArrowRight,
@@ -40,6 +41,8 @@ interface Room {
   participants?: any[];
   /** 호스트가 방송 중이면 채워진다. 라이브 조회 실패 시에는 null이라 뱃지가 숨는다. */
   hostLive?: { platform: string; channelUrl: string } | null;
+  /** 스트리머 모드 방 — 경기 승패를 방장만 입력한다 */
+  streamerMode?: boolean;
   gameTitle?: "LOL" | "PUBG";
   pubgPlatform?: "STEAM" | "KAKAO" | null;
   pubgGameMode?: "KILL_MATCH" | "BATTLE_ROYALE" | "FREE_MATCH" | null;
@@ -184,12 +187,17 @@ export const RoomCard: React.FC<RoomCardProps> = ({
                   <HostLiveBadge channelUrl={room.hostLive.channelUrl} />
                 )}
               </div>
-              <p className="mt-1.5 truncate text-xs text-text-tertiary">
-                {room.host?.username ||
-                  room.hostName ||
-                  `User ${room.hostId.slice(0, 8)}`}{" "}
-                방장 · {getRelativeTime(room.createdAt)}
-              </p>
+              {/* 스트리머 모드 배지는 제목 줄이 아니라 여기 — 제목 줄에 LIVE 와 같이 서면
+                  좁은 카드에서 방 제목이 「시...」로 잘렸다 */}
+              <div className="mt-1.5 flex min-w-0 items-center gap-1.5">
+                {room.streamerMode && <StreamerModeBadge />}
+                <p className="min-w-0 truncate text-xs text-text-tertiary">
+                  {room.host?.username ||
+                    room.hostName ||
+                    `User ${room.hostId.slice(0, 8)}`}{" "}
+                  방장 · {getRelativeTime(room.createdAt)}
+                </p>
+              </div>
             </div>
           </div>
           <div className="flex-shrink-0">{getStatusBadge(room.status)}</div>

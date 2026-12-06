@@ -1166,18 +1166,8 @@ export class RoomService {
       resolvedDiscordGuildId = activeGuildLink.guildId;
     }
 
-    // 스트리머 모드는 채널 인증을 마친 스트리머만 켤 수 있다.
-    // 아무나 켜면 일반 방에서 팀장의 결과 보고 권한만 사라지는 셈이라 막는다.
     if (dto.streamerMode) {
-      const verified = await this.prisma.streamerProfile.findFirst({
-        where: { userId: hostId, isActive: true, verifiedAt: { not: null } },
-        select: { id: true },
-      });
-      if (!verified) {
-        throw new BadRequestException(
-          "스트리머 모드는 채널 인증을 마친 스트리머만 켤 수 있습니다.",
-        );
-      }
+      await this.assertVerifiedStreamer(hostId);
     }
 
     // 방(Room) + 자유 팀 슬롯을 하나의 트랜잭션으로 묶는다.
@@ -2389,6 +2379,22 @@ export class RoomService {
    * 대기실에서만 적용한다 — 경기가 시작된 뒤(완료 포함)에는 진행·결과 기록을
    * 지키기 위해 옵션과 무관하게 기존처럼 방장을 넘긴다.
    */
+  /**
+   * 스트리머 모드는 채널 인증을 마친 스트리머만 켤 수 있다.
+   * 아무나 켜면 일반 방에서 팀장의 결과 보고 권한만 사라지는 셈이라 막는다.
+   */
+  private async assertVerifiedStreamer(userId: string): Promise<void> {
+    const verified = await this.prisma.streamerProfile.findFirst({
+      where: { userId, isActive: true, verifiedAt: { not: null } },
+      select: { id: true },
+    });
+    if (!verified) {
+      throw new BadRequestException(
+        "스트리머 모드는 채널 인증을 마친 스트리머만 켤 수 있습니다.",
+      );
+    }
+  }
+
   private shouldDisbandOnLeave(
     room: { hostId: string; status: RoomStatus; closeOnHostLeave?: boolean },
     leavingUserId: string,
@@ -2646,6 +2652,15 @@ export class RoomService {
 
     if (updates.closeOnHostLeave !== undefined) {
       data.closeOnHostLeave = updates.closeOnHostLeave;
+    }
+
+    // 끄는 건 방장이면 누구나, 새로 켜는 건 인증된 스트리머만.
+    // (인증된 스트리머가 켠 방을 방장을 넘겨받은 사람이 끌 수는 있어야 한다)
+    if (updates.streamerMode !== undefined) {
+      if (updates.streamerMode && !room.streamerMode) {
+        await this.assertVerifiedStreamer(userId);
+      }
+      data.streamerMode = updates.streamerMode;
     }
 
     if (updates.password !== undefined) {

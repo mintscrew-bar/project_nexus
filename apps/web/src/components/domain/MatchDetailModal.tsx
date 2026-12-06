@@ -368,6 +368,13 @@ function MatchDetailModalInner({
             </div>
           )}
 
+          {/* 스트리머 모드 방의 팀장 — 버튼이 왜 없는지 알려 준다 */}
+          {hostOnlyResult && !isHost && isCaptainOfMatch && currentGameStatus === 'IN_PROGRESS' && (
+            <p className="border-t border-bg-tertiary pt-3 text-xs text-text-secondary">
+              스트리머 모드 방이라 경기 승패는 방장이 입력합니다.
+            </p>
+          )}
+
           {/* 세트가 끝나면 스코어보드에서 바로 보고한다 */}
           {canManageMatch && currentGameStatus === 'IN_PROGRESS' && (
             <div className="border-t border-bg-tertiary pt-3">

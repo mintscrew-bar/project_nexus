@@ -1075,7 +1075,7 @@ export function RoomCreationForm({
           • <span>{allowSpectators ? "관전 허용" : "관전 비허용"}</span> •{" "}
           {closeOnHostLeave && <span>방장 퇴장 시 해산 • </span>}
           {canUseStreamerMode && streamerMode && (
-            <span>스트리머 모드 • </span>
+            <span className="whitespace-nowrap">스트리머 모드 • </span>
           )}
           <span>{hostAsSpectator ? "운영자 방장" : "선수 방장"}</span> •{" "}
           <span className="font-semibold text-text-primary">

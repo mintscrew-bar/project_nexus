@@ -35,6 +35,8 @@ function Preview() {
         teamMode: "AUCTION",
         allowSpectators: true,
         closeOnHostLeave: false,
+        // 이미 켜진 방은 인증 조회 없이도 토글이 보인다
+        streamerMode: true,
         startingPoints: 1000,
         minBidIncrement: 50,
         bidTimeLimit: 30,

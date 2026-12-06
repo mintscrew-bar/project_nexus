@@ -19,6 +19,7 @@ import { useAuthStore } from "@/stores/auth-store";
 import { useFriendStore } from "@/stores/friend-store";
 import { ChatBox } from "@/components/domain/ChatBox";
 import { RoomSettingsModal } from "@/components/domain/RoomSettingsModal";
+import { StreamerModeBadge } from "@/components/rooms/StreamerModeBadge";
 import { UserSettingsModal } from "@/components/domain/UserSettingsModal";
 import {
   Button,
@@ -1309,6 +1310,10 @@ export default function TournamentLobbyPage() {
         room.allowSpectators ? "허용" : "막음"
       }`,
     },
+    // 스트리머 모드 방은 팀장이 승패 버튼을 못 본다 — 미리 알린다
+    ...(room.streamerMode
+      ? [{ label: "결과 입력", value: "방장만 (스트리머 모드)" }]
+      : []),
   ];
 
   /* ─── Chat Panel ─── */
@@ -1398,6 +1403,7 @@ export default function TournamentLobbyPage() {
                       비공개
                     </span>
                   )}
+                  {room.streamerMode && <StreamerModeBadge />}
                 </div>
                 {/* Badges row - visible on md+ */}
                 <div className="hidden md:flex items-center gap-2 mt-1">
@@ -1718,6 +1724,7 @@ export default function TournamentLobbyPage() {
                             비공개
                           </span>
                         )}
+                        {room.streamerMode && <StreamerModeBadge />}
                       </div>
                     </div>
                     {/* 나가기 — 사이트 공용 leave 모양 (Button variant="leave") */}
