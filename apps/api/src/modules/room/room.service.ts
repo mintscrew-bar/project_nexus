@@ -76,6 +76,8 @@ export interface CreateRoomDto {
   allowSpectators?: boolean;
   /** 대기실에서 방장이 나가면 방장을 넘기지 않고 방을 해산한다. */
   closeOnHostLeave?: boolean;
+  /** 스트리머 모드 — 경기 승패를 방장(스트리머)만 보고한다. 인증된 스트리머만 켤 수 있다. */
+  streamerMode?: boolean;
   /** 방장은 유지하되 선수 명단에서는 제외하고 운영자로 참가한다. */
   hostAsSpectator?: boolean;
   discordGuildId?: string;
@@ -1164,6 +1166,20 @@ export class RoomService {
       resolvedDiscordGuildId = activeGuildLink.guildId;
     }
 
+    // 스트리머 모드는 채널 인증을 마친 스트리머만 켤 수 있다.
+    // 아무나 켜면 일반 방에서 팀장의 결과 보고 권한만 사라지는 셈이라 막는다.
+    if (dto.streamerMode) {
+      const verified = await this.prisma.streamerProfile.findFirst({
+        where: { userId: hostId, isActive: true, verifiedAt: { not: null } },
+        select: { id: true },
+      });
+      if (!verified) {
+        throw new BadRequestException(
+          "스트리머 모드는 채널 인증을 마친 스트리머만 켤 수 있습니다.",
+        );
+      }
+    }
+
     // 방(Room) + 자유 팀 슬롯을 하나의 트랜잭션으로 묶는다.
     // 슬롯 생성 등 중간 단계에서 예외가 나면 Room까지 통째로 롤백돼
     // "방 생성 실패"인데 orphan 방만 남는 상황을 막는다.
@@ -1179,6 +1195,7 @@ export class RoomService {
             teamMode: dto.teamMode,
             allowSpectators: dto.allowSpectators ?? true,
             closeOnHostLeave: dto.closeOnHostLeave ?? false,
+            streamerMode: dto.streamerMode ?? false,
             discordGuildId: resolvedDiscordGuildId,
             gameTitle,
             pubgPlatform:

@@ -321,16 +321,26 @@ export class MatchService {
       );
     }
 
-    const captainAId = match.teamA?.captainId;
-    const captainBId = match.teamB?.captainId;
-    const isAuthorized =
-      match.room.hostId === hostId ||
-      (captainAId && captainAId === hostId) ||
-      (captainBId && captainBId === hostId);
-    if (!isAuthorized) {
-      throw new ForbiddenException(
-        "호스트 또는 팀장만 결과를 보고할 수 있습니다.",
-      );
+    // 스트리머 모드 방은 방장(스트리머)만 보고한다 — 방송 내전에서 시청자 팀장이
+    // 결과를 잘못 누르는 일을 막는다. 그 밖의 방은 방장과 양 팀 팀장이 보고한다.
+    if (match.room.streamerMode) {
+      if (match.room.hostId !== hostId) {
+        throw new ForbiddenException(
+          "스트리머 모드 방은 방장만 결과를 보고할 수 있습니다.",
+        );
+      }
+    } else {
+      const captainAId = match.teamA?.captainId;
+      const captainBId = match.teamB?.captainId;
+      const isAuthorized =
+        match.room.hostId === hostId ||
+        (captainAId && captainAId === hostId) ||
+        (captainBId && captainBId === hostId);
+      if (!isAuthorized) {
+        throw new ForbiddenException(
+          "호스트 또는 팀장만 결과를 보고할 수 있습니다.",
+        );
+      }
     }
 
     if (match.status !== MatchStatus.IN_PROGRESS) {

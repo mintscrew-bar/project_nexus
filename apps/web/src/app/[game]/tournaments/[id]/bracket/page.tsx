@@ -61,6 +61,8 @@ export default function BracketPage() {
       const room = await roomApi.getRoom(roomId);
       return {
         isHost: room.hostId === user!.id,
+        // 스트리머 모드 방은 승패를 방장만 보고한다
+        streamerMode: room.streamerMode === true,
         name: (room.name ?? null) as string | null,
         teamMode: room.teamMode as TeamMode,
         // 배그 킬내기는 승패만이 아니라 킬 수까지 받아야 한다.
@@ -442,6 +444,7 @@ export default function BracketPage() {
           isHost={isHost}
           onClose={handleCloseModal}
           onReportResult={handleReportResult}
+          hostOnlyResult={roomInfo?.streamerMode ?? false}
         />
 
         {/* Victory Screen */}

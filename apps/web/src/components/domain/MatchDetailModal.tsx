@@ -66,6 +66,8 @@ interface MatchDetailModalProps {
   isHost?: boolean;
   onClose: () => void;
   onReportResult: (matchId: string, winnerId: string) => Promise<void>;
+  /** 스트리머 모드 방 — 팀장은 승패를 보고하지 못하고 방장만 보고한다 */
+  hostOnlyResult?: boolean;
 }
 
 /**
@@ -83,6 +85,7 @@ function MatchDetailModalInner({
   isHost = false,
   onClose,
   onReportResult,
+  hostOnlyResult = false,
 }: MatchDetailModalProps) {
   const { user } = useAuthStore();
   const [copied, setCopied] = useState(false);
@@ -224,11 +227,12 @@ function MatchDetailModalInner({
     }
   };
 
-  // 호스트 또는 양 팀 팀장이 결과 보고 가능
+  // 호스트 또는 양 팀 팀장이 결과 보고 가능.
+  // 스트리머 모드 방은 방장만 — 서버도 같은 규칙으로 막는다(match.service reportMatchResult).
   const isCaptainOfMatch =
     !!(user?.id && match.team1?.captain?.id && user.id === match.team1.captain.id) ||
     !!(user?.id && match.team2?.captain?.id && user.id === match.team2.captain.id);
-  const canManageMatch = isHost || isCaptainOfMatch;
+  const canManageMatch = isHost || (!hostOnlyResult && isCaptainOfMatch);
 
   // 가위바위보 진행 중 여부 + 팀(A/B) 매핑.
   // 진영 확정(done) 결과는 세트가 시작된 뒤에도 계속 보여준다.

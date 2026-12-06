@@ -62,6 +62,8 @@ interface RoomCreationData {
   password?: string;
   allowSpectators?: boolean;
   closeOnHostLeave?: boolean;
+  /** 스트리머 모드 — 경기 승패를 방장만 보고한다 */
+  streamerMode?: boolean;
   hostAsSpectator?: boolean;
   discordGuildId?: string;
   // Auction settings

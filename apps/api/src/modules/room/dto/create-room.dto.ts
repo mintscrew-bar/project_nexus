@@ -91,6 +91,15 @@ export class CreateRoomDto {
   closeOnHostLeave?: boolean;
 
   /**
+   * 스트리머 모드 — 경기 승패를 방장(스트리머)만 보고한다.
+   * 인증된 스트리머가 아니면 방 생성 단계에서 거절한다(room.service).
+   */
+  @IsOptional()
+  @KeepRaw()
+  @IsBoolean()
+  streamerMode?: boolean;
+
+  /**
    * 방장이 선수 슬롯을 차지하지 않고 운영자(관전자)로 방을 진행할지 여부.
    * 방장 권한은 Room.hostId가 소유하므로 참가 역할과 독립적이다.
    */

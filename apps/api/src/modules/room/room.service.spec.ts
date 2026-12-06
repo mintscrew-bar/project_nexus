@@ -48,6 +48,7 @@ describe("RoomService", () => {
       },
       pubgAccount: { findFirst: jest.fn() },
       discordGuildLink: { findFirst: jest.fn().mockResolvedValue(null) },
+      streamerProfile: { findFirst: jest.fn().mockResolvedValue(null) },
       room: {
         create: jest.fn(),
         findUnique: jest.fn(),
@@ -746,6 +747,56 @@ describe("RoomService", () => {
           data: expect.objectContaining({
             discordGuildId: null,
           }),
+        }),
+      );
+    });
+
+    it("인증된 스트리머가 아니면 스트리머 모드 방을 만들 수 없다", async () => {
+      prisma.user.findUnique.mockResolvedValue({ role: "ADMIN" });
+      prisma.streamerProfile.findFirst.mockResolvedValue(null);
+
+      await expect(
+        service.createRoom("host-admin", { ...baseDto, streamerMode: true }),
+      ).rejects.toThrow(BadRequestException);
+      expect(prisma.room.create).not.toHaveBeenCalled();
+    });
+
+    it("인증된 스트리머는 스트리머 모드 방을 만든다", async () => {
+      prisma.user.findUnique.mockResolvedValue({ role: "ADMIN" });
+      prisma.streamerProfile.findFirst.mockResolvedValue({ id: "sp-1" });
+      prisma.room.create.mockResolvedValue({ id: "room-1", name: "방송 방" });
+
+      await expect(
+        service.createRoom("host-admin", { ...baseDto, streamerMode: true }),
+      ).resolves.toBeDefined();
+
+      // 인증 여부는 활성·인증 완료 채널로만 본다
+      expect(prisma.streamerProfile.findFirst).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            userId: "host-admin",
+            isActive: true,
+            verifiedAt: { not: null },
+          },
+        }),
+      );
+      expect(prisma.room.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({ streamerMode: true }),
+        }),
+      );
+    });
+
+    it("스트리머 모드를 켜지 않으면 채널 인증을 보지 않는다", async () => {
+      prisma.user.findUnique.mockResolvedValue({ role: "ADMIN" });
+      prisma.room.create.mockResolvedValue({ id: "room-1", name: "테스트 방" });
+
+      await service.createRoom("host-admin", baseDto);
+
+      expect(prisma.streamerProfile.findFirst).not.toHaveBeenCalled();
+      expect(prisma.room.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({ streamerMode: false }),
         }),
       );
     });

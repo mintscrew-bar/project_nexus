@@ -112,6 +112,53 @@ describe("MatchService", () => {
     service = module.get<MatchService>(MatchService);
   });
 
+  describe("결과 보고 권한", () => {
+    // 권한 검사만 본다. 권한을 통과하면 다음 검사(진행 중 여부)에서 멈추도록
+    // 이미 끝난 경기를 넣고, 그 오류가 나오면 "권한은 통과했다"로 읽는다.
+    const makeMatch = (streamerMode: boolean) => ({
+      id: "m-1",
+      roomId: "room-1",
+      status: "COMPLETED",
+      teamAId: "team-a",
+      teamBId: "team-b",
+      room: { id: "room-1", hostId: "host-1", streamerMode },
+      teamA: { id: "team-a", captainId: "cap-a" },
+      teamB: { id: "team-b", captainId: "cap-b" },
+    });
+
+    it("스트리머 모드 방에서는 팀장이 보고할 수 없다", async () => {
+      prisma.match.findUnique.mockResolvedValue(makeMatch(true));
+
+      await expect(
+        service.reportMatchResult("cap-a", "m-1", "team-a"),
+      ).rejects.toThrow("스트리머 모드 방은 방장만 결과를 보고할 수 있습니다.");
+    });
+
+    it("스트리머 모드 방에서도 방장은 보고할 수 있다", async () => {
+      prisma.match.findUnique.mockResolvedValue(makeMatch(true));
+
+      await expect(
+        service.reportMatchResult("host-1", "m-1", "team-a"),
+      ).rejects.toThrow("Match is not in progress");
+    });
+
+    it("일반 방에서는 팀장도 보고할 수 있다", async () => {
+      prisma.match.findUnique.mockResolvedValue(makeMatch(false));
+
+      await expect(
+        service.reportMatchResult("cap-b", "m-1", "team-a"),
+      ).rejects.toThrow("Match is not in progress");
+    });
+
+    it("일반 방에서도 참가자가 아닌 사람은 보고할 수 없다", async () => {
+      prisma.match.findUnique.mockResolvedValue(makeMatch(false));
+
+      await expect(
+        service.reportMatchResult("someone", "m-1", "team-a"),
+      ).rejects.toThrow("호스트 또는 팀장만 결과를 보고할 수 있습니다.");
+    });
+  });
+
   describe("방이 정리된 매치의 투표", () => {
     // 운영 실측: 완료된 내전 8건 전부 teamAId/winnerId 가 NULL 이고
     // 팀·팀멤버 행이 0개다. 그래서 투표·평가가 전원 차단돼 있었다.

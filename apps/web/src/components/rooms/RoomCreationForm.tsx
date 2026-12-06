@@ -19,9 +19,10 @@ import {
   Eye,
   EyeOff,
   DoorOpen,
+  Radio,
 } from "lucide-react";
 import Link from "next/link";
-import { discordApi } from "@/lib/api-client";
+import { discordApi, userApi } from "@/lib/api-client";
 import { useAuthStore } from "@/stores/auth-store";
 import { SeriesPresetSelector } from "./SeriesPresetSelector";
 import { Switch } from "@/components/ui/Switch";
@@ -147,6 +148,8 @@ export function RoomCreationForm({
   const [allowSpectators, setAllowSpectators] = useState(true);
   // 기본은 꺼짐 — 방장이 나가면 지금처럼 다음 참가자에게 방장을 넘긴다.
   const [closeOnHostLeave, setCloseOnHostLeave] = useState(false);
+  // 스트리머 모드 — 켜면 경기 승패를 방장(스트리머)만 보고한다
+  const [streamerMode, setStreamerMode] = useState(false);
   const [hostAsSpectator, setHostAsSpectator] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [selectedDiscordGuildId, setSelectedDiscordGuildId] = useState("");
@@ -189,6 +192,21 @@ export function RoomCreationForm({
     guildsEnabled && guildsQuery.isError
       ? "연동 서버 목록을 불러오지 못했습니다. 넥서스 서버로는 생성할 수 있습니다."
       : null;
+
+  // 채널 인증을 마친 스트리머에게만 「스트리머 모드」 토글을 보여 준다.
+  // 서버도 같은 조건으로 막으므로(room.service createRoom) 여기는 노출만 가린다.
+  const streamerQuery = useQuery({
+    queryKey: ["room-create", "my-streamer-verified", user?.id],
+    enabled: guildsEnabled,
+    staleTime: 5 * 60 * 1000,
+    queryFn: async () =>
+      (await userApi.getStreamerProfiles()).some(
+        (profile) => profile.isActive !== false && !!profile.verifiedAt,
+      ),
+  });
+  // 승패 버튼은 롤 대진표에만 있어서 롤 방에서만 보여 준다
+  const canUseStreamerMode =
+    guildsEnabled && streamerQuery.data === true && gameTitle === "LOL";
 
   // 인원(=팀 수)이 바뀌면 고를 수 있는 프리셋 목록도 갈아끼워진다.
   // 이전 선택이 새 팀 수에서 유효하지 않으면 단판으로 되돌린다.
@@ -258,6 +276,7 @@ export function RoomCreationForm({
       password: isPrivate ? password : undefined,
       allowSpectators: allowSpectators,
       closeOnHostLeave,
+      streamerMode: canUseStreamerMode && streamerMode,
       hostAsSpectator,
       discordGuildId: selectedDiscordGuildId || undefined,
       // Auction settings
@@ -985,6 +1004,38 @@ export function RoomCreationForm({
                 />
               </div>
             </div>
+            {/* 스트리머 모드 — 인증된 스트리머의 롤 방에서만 보인다 */}
+            {canUseStreamerMode && (
+              <div className="px-4 py-3 bg-bg-tertiary/50 rounded-lg border border-bg-elevated">
+                <div className="flex h-full items-center justify-between gap-4">
+                  <div className="flex min-w-0 items-center gap-3">
+                    <Radio
+                      className={`w-5 h-5 shrink-0 ${
+                        streamerMode
+                          ? "text-accent-primary"
+                          : "text-text-secondary"
+                      }`}
+                    />
+                    <div className="min-w-0">
+                      <div
+                        id="streamer-mode-label"
+                        className="whitespace-nowrap text-text-primary font-medium"
+                      >
+                        스트리머 모드
+                      </div>
+                      <div className="text-text-secondary text-xs">
+                        경기 승패는 방장만 입력할 수 있습니다
+                      </div>
+                    </div>
+                  </div>
+                  <Switch
+                    checked={streamerMode}
+                    onCheckedChange={setStreamerMode}
+                    aria-labelledby="streamer-mode-label"
+                  />
+                </div>
+              </div>
+            )}
           </div>
         </div>
       </div>
@@ -1023,6 +1074,9 @@ export function RoomCreationForm({
           </span>
           • <span>{allowSpectators ? "관전 허용" : "관전 비허용"}</span> •{" "}
           {closeOnHostLeave && <span>방장 퇴장 시 해산 • </span>}
+          {canUseStreamerMode && streamerMode && (
+            <span>스트리머 모드 • </span>
+          )}
           <span>{hostAsSpectator ? "운영자 방장" : "선수 방장"}</span> •{" "}
           <span className="font-semibold text-text-primary">
             {selectedDiscordServerLabel}

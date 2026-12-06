@@ -967,6 +967,8 @@ export const roomApi = {
     password?: string;
     allowSpectators?: boolean;
     closeOnHostLeave?: boolean;
+    /** 스트리머 모드 — 경기 승패를 방장만 보고한다(인증된 스트리머만) */
+    streamerMode?: boolean;
     hostAsSpectator?: boolean;
     discordGuildId?: string;
     startingPoints?: number;
