@@ -11,8 +11,12 @@ module.exports = {
       instances: 1,
       exec_mode: "fork",
 
-      // 메모리 제한: 512MB 초과 시 자동 재시작
-      max_memory_restart: "512M",
+      // 메모리 제한: 1GB 초과 시 자동 재시작.
+      // 512MB 였을 때 평소 사용량(약 280MB)에 일시 부하가 겹치면 상한을 넘어 재시작됐고,
+      // 재시작하는 동안 nginx 가 502 를 냈다(2026-12-05 운영 로그). 컨테이너 상한이
+      // 1536MB(docker-compose.prod.yml mem_limit)라 1GB 로 올려도 컨테이너 OOM 전에
+      // PM2 가 먼저 정상 재시작할 여유가 남는다.
+      max_memory_restart: "1G",
 
       // 크래시 시 자동 재시작
       autorestart: true,
