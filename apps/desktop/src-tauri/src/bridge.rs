@@ -4,6 +4,7 @@ use crate::{device_key, window, AppState};
 use nexus_lcu::LcuConnection;
 use serde::Serialize;
 use std::sync::atomic::Ordering;
+use tauri::ipc::Request;
 use tauri::{AppHandle, Manager, WebviewWindow};
 use tauri_plugin_autostart::ManagerExt;
 use tauri_plugin_opener::OpenerExt;
@@ -16,13 +17,24 @@ pub fn init_script() -> String {
     )
 }
 
-/// 부른 창이 넥서스 사이트를 띄우고 있는지
-fn from_site(webview: &WebviewWindow) -> Result<(), String> {
+/// 부른 쪽이 넥서스 사이트인지.
+/// 요청의 Origin 헤더(부른 프레임의 출처)가 있으면 그것으로 판정한다 — 넥서스 화면 안에 다른 사이트
+/// iframe 이 있어도 그 iframe 은 통과하지 못한다. 헤더가 없을 때(IPC 대체 경로)만 창 주소로 판정한다.
+fn from_site(webview: &WebviewWindow, request: &Request<'_>) -> Result<(), String> {
+    let site = window::site_url().origin().ascii_serialization();
+    let denied = || Err("넥서스 사이트에서만 쓸 수 있습니다".to_string());
+    if let Some(origin) = request.headers().get("origin") {
+        return if origin.to_str().ok() == Some(site.as_str()) {
+            Ok(())
+        } else {
+            denied()
+        };
+    }
     let url = webview.url().map_err(|e| e.to_string())?;
-    if url.origin() == window::site_url().origin() {
+    if url.origin().ascii_serialization() == site {
         Ok(())
     } else {
-        Err("넥서스 사이트에서만 쓸 수 있습니다".into())
+        denied()
     }
 }
 
@@ -34,14 +46,22 @@ pub struct DesktopStatus {
 }
 
 #[tauri::command]
-pub fn desktop_version(app: AppHandle, webview: WebviewWindow) -> Result<String, String> {
-    from_site(&webview)?;
+pub fn desktop_version(
+    app: AppHandle,
+    webview: WebviewWindow,
+    request: Request<'_>,
+) -> Result<String, String> {
+    from_site(&webview, &request)?;
     Ok(app.package_info().version.to_string())
 }
 
 #[tauri::command]
-pub fn desktop_status(app: AppHandle, webview: WebviewWindow) -> Result<DesktopStatus, String> {
-    from_site(&webview)?;
+pub fn desktop_status(
+    app: AppHandle,
+    webview: WebviewWindow,
+    request: Request<'_>,
+) -> Result<DesktopStatus, String> {
+    from_site(&webview, &request)?;
     let state = app.state::<AppState>();
     let lcu = state.lcu.borrow();
     Ok(DesktopStatus {
@@ -55,9 +75,10 @@ pub fn desktop_status(app: AppHandle, webview: WebviewWindow) -> Result<DesktopS
 pub async fn desktop_pair(
     app: AppHandle,
     webview: WebviewWindow,
+    request: Request<'_>,
     key: String,
 ) -> Result<(), String> {
-    from_site(&webview)?;
+    from_site(&webview, &request)?;
     if !key.starts_with("nxd_") || key.len() > 128 {
         return Err("올바른 PC 열쇠가 아닙니다".into());
     }
@@ -70,8 +91,12 @@ pub async fn desktop_pair(
 }
 
 #[tauri::command]
-pub fn desktop_unpair(app: AppHandle, webview: WebviewWindow) -> Result<(), String> {
-    from_site(&webview)?;
+pub fn desktop_unpair(
+    app: AppHandle,
+    webview: WebviewWindow,
+    request: Request<'_>,
+) -> Result<(), String> {
+    from_site(&webview, &request)?;
     device_key::clear();
     app.state::<AppState>()
         .paired
@@ -83,9 +108,10 @@ pub fn desktop_unpair(app: AppHandle, webview: WebviewWindow) -> Result<(), Stri
 pub fn desktop_open_external(
     app: AppHandle,
     webview: WebviewWindow,
+    request: Request<'_>,
     url: String,
 ) -> Result<(), String> {
-    from_site(&webview)?;
+    from_site(&webview, &request)?;
     let parsed = url::Url::parse(&url).map_err(|e| e.to_string())?;
     if !matches!(parsed.scheme(), "http" | "https") {
         return Err("웹 주소만 열 수 있습니다".into());
@@ -99,9 +125,10 @@ pub fn desktop_open_external(
 pub fn desktop_set_autostart(
     app: AppHandle,
     webview: WebviewWindow,
+    request: Request<'_>,
     on: bool,
 ) -> Result<(), String> {
-    from_site(&webview)?;
+    from_site(&webview, &request)?;
     let launcher = app.autolaunch();
     if on {
         launcher.enable()
@@ -112,7 +139,11 @@ pub fn desktop_set_autostart(
 }
 
 #[tauri::command]
-pub fn desktop_get_autostart(app: AppHandle, webview: WebviewWindow) -> Result<bool, String> {
-    from_site(&webview)?;
+pub fn desktop_get_autostart(
+    app: AppHandle,
+    webview: WebviewWindow,
+    request: Request<'_>,
+) -> Result<bool, String> {
+    from_site(&webview, &request)?;
     app.autolaunch().is_enabled().map_err(|e| e.to_string())
 }
