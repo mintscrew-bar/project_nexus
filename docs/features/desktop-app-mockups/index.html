@@ -1,0 +1,433 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>넥서스 데스크톱 시안</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --bg0: #0b0b0b; --bg1: #141414; --bg2: #1c1c1c; --bg3: #242424; --bg4: #2e2e2e;
+    --t1: #f0f0f0; --t2: #b0b0b0; --t3: #848484;
+    --accent: #667EEA; --win: #4f8cff; --lose: #ef4444; --gold: #f4c430; --ok: #00c853;
+  }
+  html, body { width: 1280px; height: 800px; overflow: hidden; background: var(--bg0); }
+  body { font-family: Pretendard, sans-serif; color: var(--t1); font-size: 14px; }
+  .app { width: 1280px; height: 800px; display: grid; grid-template-rows: 40px 1fr; grid-template-columns: 72px 1fr; }
+
+  /* 제목 표시줄 */
+  .titlebar { grid-column: 1 / 3; display: flex; align-items: center; gap: 12px; padding-left: 14px; background: var(--bg0); }
+  .titlebar img { width: 22px; height: 22px; border-radius: 6px; }
+  .titlebar .brand { font-weight: 900; letter-spacing: .08em; font-size: 13px; }
+  .status { display: flex; align-items: center; gap: 8px; margin-left: 18px; padding: 5px 12px; border-radius: 999px; background: var(--bg2); font-size: 12px; font-weight: 600; color: var(--t2); }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 3px rgba(0,200,83,.18); }
+  .dot.wait { background: var(--t3); box-shadow: none; }
+  .dot.live { background: var(--lose); box-shadow: 0 0 0 3px rgba(239,68,68,.2); }
+  .winbtns { margin-left: auto; display: flex; height: 40px; }
+  .winbtns span { width: 46px; display: grid; place-items: center; color: var(--t2); font-size: 14px; }
+  .winbtns span:last-child:hover { background: #c42b1c; }
+
+  /* 왼쪽 메뉴 */
+  .side { background: var(--bg0); display: flex; flex-direction: column; align-items: center; gap: 6px; padding-top: 10px; }
+  .nav { width: 56px; height: 56px; border-radius: 14px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; color: var(--t3); font-size: 11px; font-weight: 700; }
+  .nav svg { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-width: 1.8; }
+  .nav.on { background: rgba(102,126,234,.16); color: #fff; }
+  .nav.on svg { stroke: var(--accent); }
+  .side .spacer { flex: 1; }
+  .avatar { width: 38px; height: 38px; border-radius: 50%; background: linear-gradient(135deg,#667EEA,#a78bfa); margin-bottom: 14px; display: grid; place-items: center; font-weight: 900; font-size: 13px; }
+
+  /* 본문 */
+  .main { background: var(--bg1); border-top-left-radius: 14px; overflow: hidden; padding: 24px 28px; position: relative; }
+  h1 { font-size: 22px; font-weight: 900; }
+  .sub { color: var(--t3); font-size: 13px; margin-top: 4px; }
+  .card { background: var(--bg2); border-radius: 14px; padding: 18px; }
+  .card h3 { font-size: 13px; color: var(--t2); font-weight: 800; margin-bottom: 12px; display: flex; justify-content: space-between; }
+  .card h3 a { color: var(--accent); font-weight: 700; font-size: 12px; text-decoration: none; }
+  .pill { display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 800; }
+  .btn { display: inline-flex; align-items: center; justify-content: center; height: 36px; padding: 0 16px; border-radius: 10px; background: var(--accent); color: #fff; font-weight: 800; font-size: 13px; }
+  .btn.ghost { background: var(--bg3); color: var(--t1); }
+  .ci { width: 36px; height: 36px; border-radius: 8px; object-fit: cover; display: block; }
+  .row { display: flex; align-items: center; gap: 12px; }
+  .muted { color: var(--t3); }
+  .num { font-variant-numeric: tabular-nums; }
+
+  /* A: 대시보드 */
+  .gridA { display: grid; grid-template-columns: 1.35fr 1fr; gap: 16px; margin-top: 20px; }
+  .roomnow { background: linear-gradient(120deg, rgba(102,126,234,.28), rgba(102,126,234,.06) 60%), var(--bg2); }
+  .roomnow .title { font-size: 20px; font-weight: 900; margin: 6px 0 4px; }
+  .steps { display: flex; gap: 6px; margin: 14px 0; }
+  .steps span { flex: 1; height: 6px; border-radius: 3px; background: var(--bg4); }
+  .steps span.done { background: var(--accent); }
+  .list .item { display: flex; align-items: center; gap: 12px; padding: 10px 0; }
+  .list .item + .item { border-top: 1px solid rgba(255,255,255,.05); }
+  .wl { width: 34px; height: 34px; border-radius: 9px; display: grid; place-items: center; font-weight: 900; font-size: 12px; }
+  .wl.w { background: rgba(79,140,255,.16); color: var(--win); }
+  .wl.l { background: rgba(239,68,68,.14); color: var(--lose); }
+  .stat { text-align: center; }
+  .stat b { display: block; font-size: 22px; font-weight: 900; }
+  .stat span { font-size: 11px; color: var(--t3); font-weight: 700; }
+
+  /* B: 프로필 우선 */
+  .hero { height: 190px; border-radius: 16px; position: relative; overflow: hidden; background: var(--bg2); }
+  .hero .bgimg { position: absolute; inset: 0; background-size: cover; background-position: center 25%; opacity: .45; }
+  .hero .shade { position: absolute; inset: 0; background: linear-gradient(90deg, rgba(20,20,20,.97) 0, rgba(20,20,20,.7) 45%, rgba(20,20,20,.1) 100%); }
+  .hero .in { position: relative; padding: 26px 28px; display: flex; gap: 20px; align-items: center; height: 100%; }
+  .bigav { width: 92px; height: 92px; border-radius: 22px; background: linear-gradient(135deg,#667EEA,#a78bfa); display: grid; place-items: center; font-size: 30px; font-weight: 900; }
+  .lanes { display: flex; gap: 8px; margin-top: 12px; }
+  .lane { background: rgba(255,255,255,.07); border-radius: 10px; padding: 6px 10px; font-size: 12px; font-weight: 700; }
+  .lane b { color: #40e0d0; }
+  .gridB { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 14px; margin-top: 16px; }
+
+  /* 밴픽 정찰 */
+  .champ-head { display: flex; align-items: center; justify-content: space-between; }
+  .timer { font-size: 34px; font-weight: 900; }
+  .scout { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 16px; }
+  .team h4 { font-size: 12px; font-weight: 900; letter-spacing: .1em; margin-bottom: 8px; }
+  .prow { display: grid; grid-template-columns: 48px 1fr auto; gap: 12px; align-items: center; background: var(--bg2); border-radius: 12px; padding: 10px 12px; margin-bottom: 8px; }
+  .prow.acting { background: rgba(239,68,68,.12); box-shadow: inset 0 0 0 2px rgba(239,68,68,.55); }
+  .prow .pick { width: 48px; height: 48px; border-radius: 10px; object-fit: cover; background: var(--bg3); }
+  .pool { display: flex; gap: 4px; }
+  .pool .pc { position: relative; }
+  .pool img { width: 30px; height: 30px; border-radius: 7px; display: block; }
+  .pool small { position: absolute; bottom: -2px; right: -2px; background: #000; border-radius: 4px; font-size: 9px; padding: 0 3px; font-weight: 800; }
+  .nm { font-weight: 800; }
+  .meta { font-size: 11px; color: var(--t3); margin-top: 2px; }
+  .wr { font-size: 12px; font-weight: 800; text-align: right; }
+
+  /* 결과 */
+  .result-hero { border-radius: 16px; padding: 22px 26px; background: linear-gradient(110deg, rgba(79,140,255,.25), rgba(79,140,255,.04) 55%), var(--bg2); display: flex; align-items: center; gap: 24px; }
+  .mvp { display: flex; align-items: center; gap: 14px; margin-left: auto; background: rgba(244,196,48,.1); padding: 10px 16px; border-radius: 14px; }
+  .mvp img { width: 54px; height: 54px; border-radius: 12px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  td, th { padding: 7px 8px; text-align: left; }
+  th { color: var(--t3); font-size: 11px; font-weight: 800; }
+  tr.me td { background: rgba(102,126,234,.12); }
+  .board { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 16px; }
+
+
+  /* 로비 */
+  .lobby { display: grid; grid-template-columns: 1fr 300px; gap: 16px; height: 100%; }
+  .lob-head { display: flex; align-items: flex-start; gap: 14px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+  .chip { background: var(--bg2); border-radius: 8px; padding: 5px 10px; font-size: 12px; color: var(--t2); font-weight: 600; }
+  .chip b { color: var(--t1); margin-left: 4px; }
+  .slots { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; margin-top: 16px; }
+  .slot { height: 186px; border-radius: 14px; overflow: hidden; position: relative; background: var(--bg2); }
+  .slot .art { position: absolute; inset: 0; background-size: cover; background-position: center 20%; opacity: .55; }
+  .slot .sh { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(20,20,20,.1), rgba(20,20,20,.96) 70%); }
+  .slot .in { position: absolute; left: 10px; right: 10px; bottom: 10px; }
+  .slot .nm { font-size: 14px; font-weight: 900; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .slot .tr { font-size: 11px; color: #40e0d0; font-weight: 800; margin-top: 2px; }
+  .slot .roles { display: flex; gap: 4px; margin-top: 6px; }
+  .slot .roles span { font-size: 10px; font-weight: 800; padding: 2px 6px; border-radius: 5px; background: rgba(255,255,255,.1); }
+  .slot .roles span.main { background: rgba(102,126,234,.35); }
+  .slot .ready { position: absolute; top: 8px; right: 8px; font-size: 10px; font-weight: 900; padding: 3px 7px; border-radius: 6px; background: rgba(0,200,83,.2); color: var(--ok); }
+  .slot .host { position: absolute; top: 8px; left: 8px; font-size: 10px; font-weight: 900; padding: 3px 7px; border-radius: 6px; background: rgba(244,196,48,.18); color: var(--gold); }
+  .slot.empty { display: grid; place-items: center; color: var(--t3); font-weight: 700; font-size: 12px; background: repeating-linear-gradient(135deg, rgba(255,255,255,.025) 0 10px, transparent 10px 20px), var(--bg2); }
+  .slot.me { box-shadow: inset 0 0 0 2px rgba(102,126,234,.8); }
+  .chat { background: var(--bg2); border-radius: 14px; display: flex; flex-direction: column; overflow: hidden; }
+  .chat .msgs { flex: 1; padding: 14px; display: flex; flex-direction: column; gap: 10px; font-size: 13px; }
+  .chat .msg b { font-weight: 800; margin-right: 6px; }
+  .chat .sys { color: var(--t3); font-size: 12px; text-align: center; }
+  .chat .input { margin: 10px; height: 38px; border-radius: 10px; background: var(--bg3); color: var(--t3); display: flex; align-items: center; padding: 0 12px; font-size: 13px; }
+  .lobby-foot { display: flex; align-items: center; gap: 10px; margin-top: 16px; }
+  .lcu-hint { display: flex; align-items: center; gap: 10px; background: rgba(0,200,83,.08); border-radius: 12px; padding: 10px 14px; margin-top: 14px; font-size: 12px; color: var(--t2); }
+
+
+  /* 홈 2 — 방송 중 스트리머 + 오른쪽 친구·채팅 패널 */
+  .home2 { display: grid; grid-template-columns: 1fr 280px; gap: 16px; height: 100%; }
+  .live-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .live { border-radius: 12px; overflow: hidden; background: var(--bg3); }
+  .live .thumb { height: 92px; background-size: cover; background-position: center 25%; position: relative; }
+  .live .thumb .badge { position: absolute; top: 7px; left: 7px; background: var(--lose); font-size: 10px; font-weight: 900; padding: 2px 6px; border-radius: 5px; }
+  .live .thumb .view { position: absolute; bottom: 7px; right: 7px; background: rgba(0,0,0,.7); font-size: 10px; font-weight: 800; padding: 2px 6px; border-radius: 5px; }
+  .live .thumb .plat { position: absolute; top: 7px; right: 7px; font-size: 10px; font-weight: 900; padding: 2px 6px; border-radius: 5px; }
+  .live .info { padding: 8px 10px 10px; }
+  .live .info .t { font-size: 12px; color: var(--t2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
+  .live .join { margin-top: 8px; height: 28px; font-size: 12px; width: 100%; }
+  .social { background: var(--bg2); border-radius: 14px; display: flex; flex-direction: column; overflow: hidden; }
+  .social .tabs { display: flex; gap: 4px; padding: 10px; }
+  .social .tabs span { flex: 1; text-align: center; padding: 7px 0; border-radius: 8px; font-size: 12px; font-weight: 800; color: var(--t3); }
+  .social .tabs span.on { background: var(--bg3); color: var(--t1); }
+  .fr { display: flex; align-items: center; gap: 10px; padding: 8px 12px; }
+  .fr .av { width: 34px; height: 34px; border-radius: 50%; position: relative; display: grid; place-items: center; font-weight: 900; font-size: 12px; }
+  .fr .av i { position: absolute; right: -1px; bottom: -1px; width: 11px; height: 11px; border-radius: 50%; border: 2px solid var(--bg2); }
+  .fr .st { font-size: 11px; color: var(--t3); }
+  .fr .act { margin-left: auto; height: 26px; padding: 0 10px; border-radius: 8px; background: var(--bg3); font-size: 11px; font-weight: 800; display: grid; place-items: center; }
+  .fr .act.inv { background: rgba(102,126,234,.2); color: #aab6ff; }
+  .invite-card { margin: 0 10px 8px; border-radius: 12px; padding: 10px 12px; background: rgba(102,126,234,.12); font-size: 12px; }
+  .dm { margin: auto 10px 10px; background: var(--bg3); border-radius: 12px; padding: 10px; }
+  .dm .bubble { font-size: 12px; background: var(--bg4); border-radius: 10px; padding: 6px 9px; display: inline-block; margin-bottom: 6px; }
+  .dm .bubble.me { background: rgba(102,126,234,.35); float: right; clear: both; }
+
+
+  /* 친구창 왼쪽에 붙어 나오는 메시지 창 */
+  .home2 { position: relative; }
+  .dmwin { position: absolute; right: 296px; bottom: 0; width: 300px; height: 380px; background: var(--bg3); border-radius: 14px; display: flex; flex-direction: column; box-shadow: -12px 12px 40px rgba(0,0,0,.55); z-index: 5; }
+  .dmwin .hd { display: flex; align-items: center; gap: 10px; padding: 12px 14px; }
+  .dmwin .hd .x { margin-left: auto; color: var(--t3); }
+  .dmwin .body { flex: 1; padding: 6px 14px; display: flex; flex-direction: column; gap: 8px; font-size: 13px; }
+  .dmwin .b { max-width: 78%; padding: 8px 11px; border-radius: 12px; background: var(--bg4); }
+  .dmwin .b.me { align-self: flex-end; background: rgba(102,126,234,.45); }
+  .dmwin .time { font-size: 10px; color: var(--t3); text-align: center; }
+  .dmwin .in { margin: 10px; height: 38px; border-radius: 10px; background: var(--bg4); display: flex; align-items: center; padding: 0 12px; font-size: 13px; color: var(--t3); }
+  .fr.open { background: rgba(102,126,234,.12); }
+
+
+  .social .tabs .ti { position: relative; display: grid; place-items: center; padding: 8px 0; }
+  .social .tabs .ti svg { width: 20px; height: 20px; stroke: currentColor; fill: none; stroke-width: 1.8; }
+  .social .tabs .ti.on svg { stroke: var(--accent); }
+  .social .tabs .ti em { position: absolute; top: 3px; left: calc(50% + 6px); min-width: 16px; height: 16px; border-radius: 8px; background: var(--lose); color: #fff; font-size: 10px; font-style: normal; font-weight: 900; display: grid; place-items: center; padding: 0 4px; }
+
+
+  /* 내전 탭 */
+  .rooms { display: grid; grid-template-columns: 1fr 280px; gap: 16px; height: 100%; }
+  .toolbar { display: flex; align-items: center; gap: 8px; margin-top: 14px; }
+  .search { flex: 1; height: 38px; border-radius: 10px; background: var(--bg2); display: flex; align-items: center; padding: 0 12px; color: var(--t3); font-size: 13px; gap: 8px; }
+  .seg { display: flex; background: var(--bg2); border-radius: 10px; padding: 3px; }
+  .seg span { padding: 7px 12px; border-radius: 8px; font-size: 12px; font-weight: 800; color: var(--t3); }
+  .seg span.on { background: var(--bg4); color: var(--t1); }
+  .seg span em { font-style: normal; color: var(--t3); margin-left: 4px; font-weight: 700; }
+  .rgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 14px; }
+  .rc { background: var(--bg2); border-radius: 14px; padding: 14px 16px; position: relative; overflow: hidden; }
+  .rc.mine { background: linear-gradient(120deg, rgba(102,126,234,.22), rgba(102,126,234,.04) 60%), var(--bg2); }
+  .rc .t { font-size: 15px; font-weight: 900; margin-top: 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .rc .host { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--t2); margin-top: 4px; }
+  .rc .host i { width: 18px; height: 18px; border-radius: 50%; background: linear-gradient(135deg,#667EEA,#a78bfa); display: inline-block; }
+  .rc .badges { display: flex; gap: 5px; flex-wrap: wrap; }
+  .rc .bar { height: 5px; border-radius: 3px; background: var(--bg4); margin: 12px 0 8px; overflow: hidden; }
+  .rc .bar i { display: block; height: 100%; background: var(--accent); }
+  .rc .foot { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--t3); }
+  .rc .foot .btn { margin-left: auto; height: 30px; padding: 0 14px; font-size: 12px; }
+
+
+  .rc { cursor: pointer; transition: background .15s; }
+  .rc.hover { background: var(--bg3); box-shadow: inset 0 0 0 1px rgba(255,255,255,.08); }
+  .rc.hover::after { content: "들어가기 →"; position: absolute; right: 16px; bottom: 14px; font-size: 12px; font-weight: 800; color: var(--accent); }
+
+  .tag { position: absolute; top: 14px; right: 18px; background: #000; color: #fff; padding: 6px 12px; border-radius: 8px; font-size: 13px; font-weight: 900; letter-spacing: .05em; opacity: .85; }
+</style>
+</head>
+<body>
+<div class="app" id="app"></div>
+<script>
+const V = "16.23.1";
+const ic = k => `https://ddragon.leagueoflegends.com/cdn/${V}/img/champion/${k}.png`;
+const splash = k => `https://ddragon.leagueoflegends.com/cdn/img/champion/centered/${k}_0.jpg`;
+const svg = {
+  home: '<svg viewBox="0 0 24 24"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>',
+  room: '<svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><circle cx="17" cy="9" r="2.5"/><path d="M3 20c0-3.5 2.7-6 6-6s6 2.5 6 6M15 14.5c3 0 6 1.8 6 5.5"/></svg>',
+  hist: '<svg viewBox="0 0 24 24"><path d="M4 19V5M4 19h16M8 15l4-5 3 3 5-6"/></svg>',
+  cast: '<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="12" rx="2"/><path d="M8 21h8M12 17v4"/></svg>',
+  shop: '<svg viewBox="0 0 24 24"><path d="M5 8h14l-1.2 11.2a2 2 0 0 1-2 1.8H8.2a2 2 0 0 1-2-1.8z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/></svg>',
+  gear: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>',
+};
+function frame(statusHtml, body, tag, active = "home") {
+  const navs = [["home","홈"],["room","내전"],["hist","전적"],["shop","상점"],["cast","방송"],["gear","설정"]].map(([k,l])=>[k,l,k===active]);
+  return `
+  <div class="titlebar"><img src="logo.png"><span class="brand">NEXUS</span>
+    <span class="status">${statusHtml}</span>
+    <div class="winbtns"><span>─</span><span>☐</span><span>✕</span></div></div>
+  <div class="side">${navs.map(([k,l,on])=>`<div class="nav ${on?"on":""}">${svg[k]}<span>${l}</span></div>`).join("")}
+    <div class="spacer"></div><div class="avatar">하</div></div>
+  <div class="main">${body}</div>`;
+}
+
+const recent = [
+  ["w","Ahri","새벽 내전 3세트","9/2/11 · MVP"],["l","Azir","치지직 알트탭 내전","4/5/7"],["w","Orianna","클랜 정기전","6/1/14"],["w","Syndra","새벽 내전 2세트","8/3/6"],
+];
+function idleA() {
+  return frame('<span class="dot wait"></span>롤 대기 중 · 클라이언트를 켜면 자동으로 연결돼요', `
+    <h1>안녕하세요, 하늘바람님</h1><p class="sub">오늘 참가할 수 있는 내전과 내 최근 기록이에요</p>
+    <div class="gridA">
+      <div style="display:flex;flex-direction:column;gap:16px">
+        <div class="card roomnow">
+          <span class="pill" style="background:rgba(0,200,83,.16);color:var(--ok)">● 참가 중인 방</span>
+          <div class="title">치지직 알트탭 시참 내전</div>
+          <div class="muted">경매 진행 중 · 8/10명 · 방장 ALT-TAP</div>
+          <div class="steps"><span class="done"></span><span class="done"></span><span></span><span></span><span></span></div>
+          <div class="row"><span class="btn">방으로 돌아가기</span><span class="muted" style="font-size:12px">대기 → 경매 → 역할 → 대진표 → 경기</span></div>
+        </div>
+        <div class="card list"><h3>오늘 모집 중인 내전 <a>전체 보기 →</a></h3>
+          ${[["새벽 3시 내전 (다이아+)","5/10","21:30"],["클랜 「노을」 정기전","8/10","22:00"],["초보 환영 칼바람 내전","3/10","23:00"]].map(([t,c,h])=>`
+          <div class="item"><div style="flex:1"><div style="font-weight:800">${t}</div><div class="muted" style="font-size:12px">${h} 시작 · 자동 밸런스</div></div><span class="pill" style="background:var(--bg3)">${c}</span><span class="btn ghost" style="height:30px">참가</span></div>`).join("")}
+        </div>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:16px">
+        <div class="card"><h3>내 내전 기록 <a>전적 →</a></h3>
+          <div class="row" style="justify-content:space-around;margin-bottom:10px">
+            <div class="stat"><b class="num">62%</b><span>최근 20판 승률</span></div>
+            <div class="stat"><b class="num">3.8</b><span>평균 KDA</span></div>
+            <div class="stat"><b style="color:var(--gold)">5</b><span>MVP</span></div></div>
+          <div class="list">${recent.map(([r,c,t,k])=>`
+            <div class="item"><div class="wl ${r}">${r==="w"?"승":"패"}</div><img class="ci" src="${ic(c)}"><div style="flex:1"><div style="font-weight:700">${t}</div><div class="muted num" style="font-size:12px">${k}</div></div></div>`).join("")}</div>
+        </div>
+      </div>
+    </div>`, "A · 대시보드형");
+}
+function idleB() {
+  return frame('<span class="dot"></span>롤 연결됨 · 로비', `
+    <div class="hero"><div class="bgimg" style="background-image:url(${splash("Ahri")})"></div><div class="shade"></div>
+      <div class="in"><div class="bigav">하</div>
+        <div><div style="font-size:26px;font-weight:900">하늘바람 <span class="muted" style="font-size:15px;font-weight:700">#KR1</span></div>
+          <div class="muted" style="margin-top:4px">다이아 2 · 내전 48판 · 클랜 「노을」</div>
+          <div class="lanes">${[["탑","다이아 3"],["정글","에메랄드 1"],["미드","다이아 2"],["원딜","플래 1"],["서폿","플래 2"]].map(([l,t])=>`<span class="lane">${l} <b>${t}</b></span>`).join("")}</div></div>
+        <div style="margin-left:auto;display:flex;flex-direction:column;gap:8px;align-items:flex-end">
+          <span class="btn">내전 찾기</span><span class="btn ghost">방 만들기</span></div></div></div>
+    <div class="gridB">
+      <div class="card roomnow"><h3>참가 중인 방</h3><div style="font-size:17px;font-weight:900">치지직 알트탭 시참 내전</div><div class="muted" style="margin:6px 0 12px">경매 진행 중 · 8/10명</div><span class="btn" style="width:100%">돌아가기</span></div>
+      <div class="card"><h3>많이 한 챔피언 (내전)</h3>${[["Ahri","14판","71%"],["Orianna","9판","56%"],["Azir","7판","43%"]].map(([c,n,w])=>`<div class="row" style="margin-bottom:10px"><img class="ci" src="${ic(c)}"><div style="flex:1;font-weight:700">${n}</div><b class="num" style="color:${parseInt(w)>=50?"var(--win)":"var(--lose)"}">${w}</b></div>`).join("")}</div>
+      <div class="card list"><h3>최근 내전</h3>${recent.slice(0,3).map(([r,c,t,k])=>`<div class="item" style="padding:7px 0"><div class="wl ${r}" style="width:28px;height:28px">${r==="w"?"승":"패"}</div><img class="ci" style="width:28px;height:28px" src="${ic(c)}"><div class="num" style="font-size:12px;font-weight:700">${k}</div></div>`).join("")}</div>
+    </div>`, "B · 프로필 우선형");
+}
+function champ() {
+  const pr = (p, side) => `<div class="prow ${p.act?"acting":""}">
+    ${p.c?`<img class="pick" src="${ic(p.c)}">`:p.hover?`<img class="pick" style="opacity:.45;filter:grayscale(.4)" src="${ic(p.hover)}">`:`<div class="pick"></div>`}
+    <div><div class="nm">${p.n} <span class="muted" style="font-size:11px;font-weight:700">${p.r}</span></div>
+      <div class="meta">${p.t} · 내전 ${p.g}판 · 최근 ${p.f}</div>
+      <div class="pool" style="margin-top:6px">${p.pool.map(([c,n])=>`<div class="pc"><img src="${ic(c)}"><small>${n}</small></div>`).join("")}</div></div>
+    <div class="wr num" style="color:${parseInt(p.w)>=50?"var(--win)":"var(--lose)"}">${p.w}<div class="muted" style="font-size:10px">내전 승률</div></div></div>`;
+  const blue = [
+    {n:"하늘바람",r:"TOP",t:"다이아 3",g:31,f:"3승 2패",w:"58%",c:"Aatrox",pool:[["Aatrox",12],["KSante",8],["Renekton",5]]},
+    {n:"별똥별",r:"JGL",t:"에메 1",g:22,f:"4승 1패",w:"64%",c:"Vi",pool:[["Vi",9],["LeeSin",6],["Sejuani",4]]},
+    {n:"새벽달",r:"MID",t:"다이아 2",g:48,f:"2승 3패",w:"52%",c:"Ahri",pool:[["Ahri",14],["Orianna",9],["Azir",7]]},
+    {n:"노을빛",r:"ADC",t:"플래 1",g:19,f:"3승 2패",w:"47%",pool:[["Jinx",7],["Kaisa",5],["Varus",4]]},
+    {n:"은하수",r:"SUP",t:"플래 2",g:27,f:"4승 1패",w:"61%",pool:[["Thresh",11],["Rell",6],["Nautilus",5]]}];
+  const red = [
+    {n:"바람개비",r:"TOP",t:"다이아 1",g:40,f:"4승 1패",w:"63%",c:"KSante",pool:[["KSante",15],["Jax",7],["Gnar",6]]},
+    {n:"모래시계",r:"JGL",t:"에메 2",g:25,f:"2승 3패",w:"48%",c:"Sejuani",pool:[["Sejuani",10],["Maokai",6],["Vi",3]]},
+    {n:"달무리",r:"MID",t:"마스터",g:52,f:"5승 0패",w:"69%",act:true,hover:"Azir",pool:[["Azir",18],["Syndra",11],["Taliyah",6]]},
+    {n:"해오름",r:"ADC",t:"다이아 3",g:33,f:"3승 2패",w:"55%",pool:[["Varus",12],["Ezreal",9],["Jinx",4]]},
+    {n:"구름다리",r:"SUP",t:"에메 3",g:21,f:"1승 4패",w:"43%",pool:[["Rell",8],["Alistar",6],["Braum",3]]}];
+  return frame('<span class="dot live"></span>사설방 밴픽 중 · 레드 3픽', `
+    <div class="champ-head"><div><h1>밴픽 정찰</h1><p class="sub">치지직 알트탭 시참 내전 · 1세트 · 넥서스 내전 기록 기준</p></div>
+      <div style="text-align:right"><div class="timer num">0:18</div><div class="muted" style="font-size:12px;font-weight:700">레드 팀 선택 중</div></div></div>
+    <div class="scout">
+      <div class="team"><h4 style="color:var(--win)">우리 팀 · 블루</h4>${blue.map(p=>pr(p)).join("")}</div>
+      <div class="team"><h4 style="color:var(--lose)">상대 팀 · 레드</h4>${red.map(p=>pr(p)).join("")}</div>
+    </div>`, "밴픽 정찰 (사설방 밴픽 중 자동 전환)");
+}
+function result() {
+  const rows = (arr, me) => arr.map(([c,n,k,cs,d],i)=>`<tr class="${n===me?"me":""}"><td><div class="row" style="gap:8px"><img class="ci" style="width:28px;height:28px" src="${ic(c)}"><b>${n}</b></div></td><td class="num">${k}</td><td class="num">${cs}</td><td class="num">${d}</td></tr>`).join("");
+  const bl=[["Aatrox","하늘바람","5/2/7","192","18.2k"],["Vi","별똥별","6/3/12","148","15.1k"],["Ahri","새벽달","9/2/11","214","27.4k"],["Jinx","노을빛","7/4/6","241","24.8k"],["Thresh","은하수","1/3/19","38","6.2k"]];
+  const rd=[["KSante","바람개비","2/5/6","177","14.9k"],["Sejuani","모래시계","1/6/8","131","9.8k"],["Azir","달무리","7/4/3","221","25.1k"],["Varus","해오름","3/6/4","209","17.6k"],["Rell","구름다리","0/7/9","29","5.1k"]];
+  const head = `<tr><th>선수</th><th>KDA</th><th>CS</th><th>피해량</th></tr>`;
+  return frame('<span class="dot"></span>롤 연결됨 · 게임 종료', `
+    <div class="result-hero"><div><div class="pill" style="background:rgba(79,140,255,.2);color:var(--win)">승리 · 블루 팀</div>
+      <div style="font-size:30px;font-weight:900;margin-top:8px">28 : 13</div><div class="muted">23:56 · 치지직 알트탭 시참 내전 1세트</div></div>
+      <div class="mvp"><img src="${ic("Ahri")}"><div><div style="color:var(--gold);font-weight:900;font-size:12px;letter-spacing:.1em">MVP</div><div style="font-size:18px;font-weight:900">새벽달</div><div class="muted num">9/2/11 · 피해량 27.4k</div></div></div></div>
+    <div class="board">
+      <div class="card"><h3><span style="color:var(--win)">블루 팀 · 승리</span></h3><table>${head}${rows(bl,"하늘바람")}</table></div>
+      <div class="card"><h3><span style="color:var(--lose)">레드 팀 · 패배</span><span class="muted" style="font-size:11px">ACE 달무리</span></h3><table>${head}${rows(rd)}</table></div>
+    </div>
+    <p class="muted" style="margin-top:12px;font-size:12px">롤 결과창 기준 임시 기록 — Riot 기록이 들어오면 공식 전적으로 바뀌어요</p>`, "게임 종료 결과");
+}
+
+function lobby() {
+  const P = [
+    ["ALT-TAP","다이아 1",["MID","TOP"],"Azir",{host:1,ready:1}],["하늘바람","다이아 3",["TOP","JGL"],"Aatrox",{me:1,ready:1}],
+    ["별똥별","에메랄드 1",["JGL","SUP"],"Vi",{ready:1}],["새벽달","다이아 2",["MID","ADC"],"Ahri",{ready:1}],
+    ["노을빛","플래티넘 1",["ADC"],"Jinx",{}],["은하수","플래티넘 2",["SUP","MID"],"Thresh",{ready:1}],
+    ["바람개비","다이아 1",["TOP"],"KSante",{ready:1}],["모래시계","에메랄드 2",["JGL","TOP"],"Sejuani",{}],
+  ];
+  const slot = ([n,t,roles,c,f]) => `<div class="slot ${f.me?"me":""}"><div class="art" style="background-image:url(${splash(c)})"></div><div class="sh"></div>
+    ${f.host?'<span class="host">방장</span>':""}${f.ready?'<span class="ready">준비</span>':""}
+    <div class="in"><div class="nm">${n}</div><div class="tr">${t}</div><div class="roles">${roles.map((r,i)=>`<span class="${i===0?"main":""}">${r}</span>`).join("")}</div></div></div>`;
+  return frame('<span class="dot"></span>롤 연결됨 · 로비', `
+    <div class="lobby">
+      <div>
+        <div class="lob-head"><div style="flex:1">
+          <div class="row" style="gap:8px"><span class="pill" style="background:rgba(239,68,68,.16);color:var(--lose)">● 스트리머 모드</span><span class="pill" style="background:var(--bg3);color:var(--t2)">공개</span></div>
+          <h1 style="margin-top:8px">치지직 알트탭 시참 내전</h1>
+          <div class="chips"><span class="chip">팀 구성<b>경매</b></span><span class="chip">인원<b>8/10</b></span><span class="chip">경기 방식<b>단판</b></span><span class="chip">시작 포인트<b>1,000</b></span><span class="chip">입찰 시간<b>30초</b></span></div></div>
+          <div style="display:flex;gap:8px"><span class="btn ghost">방송 링크</span><span class="btn ghost">초대</span></div></div>
+        <div class="slots">${P.map(slot).join("")}<div class="slot empty">빈 자리</div><div class="slot empty">빈 자리</div></div>
+        <div class="lcu-hint"><span class="dot"></span>롤 클라이언트가 연결돼 있어요 — 경기가 시작되면 사설방 밴픽에서 정찰 화면으로 자동 전환돼요</div>
+        <div class="lobby-foot"><span class="btn" style="height:44px;padding:0 28px;font-size:14px">준비 완료</span><span class="btn ghost" style="height:44px">Discord 대기실</span><span class="btn ghost" style="height:44px">내 라인 설정</span>
+          <span class="muted" style="margin-left:auto;font-size:12px">10명이 모이고 모두 준비하면 방장이 시작해요</span></div>
+      </div>
+      <div class="chat"><div style="padding:14px 14px 0;font-weight:800;color:var(--t2);font-size:13px">채팅</div>
+        <div class="msgs"><div class="sys">ALT-TAP 님이 방을 만들었어요</div>
+          <div class="msg"><b style="color:var(--gold)">ALT-TAP</b>10시 정각 시작합니다~</div>
+          <div class="msg"><b>새벽달</b>미드 경매 나오면 저 사주세요 ㅋㅋ</div>
+          <div class="msg"><b>별똥별</b>정글 비었나요?</div>
+          <div class="sys">모래시계 님이 들어왔어요</div>
+          <div class="msg"><b style="color:var(--accent)">하늘바람</b>탑 갑니다</div></div>
+        <div class="input">메시지 입력…</div></div>
+    </div>`, "", "room");
+}
+
+function idleA2() {
+  const lives = [
+    ["Ahri","ALT-TAP","치지직","#00ffa3","시참 내전 모집 중! 다이아 이상 환영","1,284",true],
+    ["Jinx","노을빛TV","숲","#5b8cff","칼바람 시참 · 아무나 오세요","412",true],
+    ["Thresh","서폿장인","치지직","#00ffa3","솔랭 마스터 가는 길","958",false],
+  ];
+  const friends = [
+    ["별","별똥별","#ef4444","게임 중 · 사설방 12분","act","관전"],
+    ["새","새벽달","var(--ok)","온라인 · 로비","inv","초대"],
+    ["은","은하수","var(--ok)","온라인","inv","초대"],
+    ["바","바람개비","#f4c430","방 참가 중 · 클랜 정기전","act","보기"],
+    ["모","모래시계","var(--t3)","2시간 전","act","DM"],
+  ];
+  return frame('<span class="dot wait"></span>롤 대기 중', `
+    <div class="home2"><div style="overflow:hidden">
+      <div class="row"><div style="flex:1"><h1>안녕하세요, 하늘바람님</h1><p class="sub">참가 중인 방과 지금 방송 중인 스트리머예요</p></div></div>
+      <div class="card roomnow" style="margin-top:16px;display:flex;align-items:center;gap:18px">
+        <div style="flex:1"><span class="pill" style="background:rgba(0,200,83,.16);color:var(--ok)">● 참가 중인 방</span>
+          <div style="font-size:18px;font-weight:900;margin:6px 0 2px">치지직 알트탭 시참 내전</div><div class="muted">경매 진행 중 · 8/10명 · 방장 ALT-TAP</div>
+          <div class="steps" style="margin:10px 0 0"><span class="done"></span><span class="done"></span><span></span><span></span><span></span></div></div>
+        <span class="btn">방으로 돌아가기</span></div>
+      <div class="card" style="margin-top:14px"><h3>방송 중인 스트리머 <a>전체 보기 →</a></h3>
+        <div class="live-grid">${lives.map(([c,n,pl,col,t,v,room])=>`<div class="live"><div class="thumb" style="background-image:url(${splash(c)})"><span class="badge">LIVE</span><span class="plat" style="background:${col};color:#000">${pl}</span><span class="view">${v}명 시청</span></div>
+          <div class="info"><div style="font-weight:900;font-size:13px">${n}</div><div class="t">${t}</div>
+          ${room?`<span class="btn join">시참 내전 참가</span>`:`<span class="btn ghost join">방송 보기</span>`}</div></div>`).join("")}</div></div>
+      <div class="card list" style="margin-top:14px;padding-bottom:8px"><h3>오늘 모집 중인 내전 <a>전체 보기 →</a></h3>
+        ${[["새벽 3시 내전 (다이아+)","5/10","21:30"],["클랜 「노을」 정기전","8/10","22:00"]].map(([t,c,h])=>`
+        <div class="item" style="padding:7px 0"><div style="flex:1"><div style="font-weight:800">${t}</div><div class="muted" style="font-size:12px">${h} 시작 · 자동 밸런스</div></div><span class="pill" style="background:var(--bg3)">${c}</span><span class="btn ghost" style="height:30px">참가</span></div>`).join("")}</div>
+    </div>
+    <div class="social"><div class="tabs"><span class="on ti" title="친구"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><circle cx="17" cy="9" r="2.5"/><path d="M3 20c0-3.5 2.7-6 6-6s6 2.5 6 6M15 14.5c3 0 6 1.8 6 5.5"/></svg></span><span class="ti" title="대화"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/></svg><em>2</em></span><span class="ti" title="클랜"><svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6z"/></svg></span></div>
+      <div class="invite-card"><b>바람개비</b> 님이 <b>클랜 정기전</b>에 초대했어요<div class="row" style="margin-top:8px;gap:6px"><span class="btn" style="height:28px;font-size:12px;flex:1">참가</span><span class="btn ghost" style="height:28px;font-size:12px;flex:1">거절</span></div></div>
+      ${friends.map(([a,n,c,st,cls,lbl])=>`<div class="fr ${n==="새벽달"?"open":""}"><div class="av" style="background:var(--bg4)">${a}<i style="background:${c}"></i></div><div><div style="font-weight:800;font-size:13px">${n}</div><div class="st">${st}</div></div><span class="act ${cls}">${lbl}</span></div>`).join("")}
+    </div>
+    <div class="dmwin"><div class="hd"><div class="fr" style="padding:0"><div class="av" style="background:var(--bg4)">새<i style="background:var(--ok);border-color:var(--bg3)"></i></div><div><div style="font-weight:800;font-size:13px">새벽달</div><div class="st">온라인 · 로비</div></div></div><span class="x">─ ✕</span></div>
+      <div class="body"><div class="time">오후 9:41</div><div class="b">10시 내전 같이 가요?</div><div class="b me">ㄱㄱ 초대 보낼게요</div><div class="b">미드 경매 나오면 사주세요 ㅋㅋ</div>
+        <div class="b me" style="background:rgba(102,126,234,.2)">내전 초대 · <b>치지직 알트탭 시참 내전</b> 초대를 보냈어요</div></div>
+      <div class="in">메시지 입력…</div></div>
+    </div>`);
+}
+
+function socialPanel() {
+  const friends = [["별","별똥별","#ef4444","게임 중 · 사설방 12분","act","관전"],["새","새벽달","var(--ok)","온라인 · 로비","inv","초대"],["은","은하수","var(--ok)","온라인","inv","초대"],["바","바람개비","#f4c430","방 참가 중 · 클랜 정기전","act","보기"],["모","모래시계","var(--t3)","2시간 전","act","DM"]];
+  const ico = {f:'<svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><circle cx="17" cy="9" r="2.5"/><path d="M3 20c0-3.5 2.7-6 6-6s6 2.5 6 6M15 14.5c3 0 6 1.8 6 5.5"/></svg>',c:'<svg viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/></svg>',k:'<svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6z"/></svg>'};
+  return `<div class="social"><div class="tabs"><span class="on ti">${ico.f}</span><span class="ti">${ico.c}<em>2</em></span><span class="ti">${ico.k}</span></div>
+    ${friends.map(([a,n,c,st,cls,lbl])=>`<div class="fr"><div class="av" style="background:var(--bg4)">${a}<i style="background:${c}"></i></div><div><div style="font-weight:800;font-size:13px">${n}</div><div class="st">${st}</div></div><span class="act ${cls}">${lbl}</span></div>`).join("")}</div>`;
+}
+function roomsTab() {
+  const B = {stream:'<span class="pill" style="background:rgba(239,68,68,.16);color:var(--lose)">● 스트리머 모드</span>', live:'<span class="pill" style="background:rgba(0,255,163,.14);color:#00ffa3">치지직 방송 중</span>', priv:'<span class="pill" style="background:var(--bg4);color:var(--t2)">비공개</span>', disc:'<span class="pill" style="background:rgba(88,101,242,.2);color:#8ea1ff">Discord</span>', mode:(m)=>`<span class="pill" style="background:var(--bg4);color:var(--t1)">${m}</span>`};
+  const rooms = [
+    {t:"치지직 알트탭 시참 내전",h:"ALT-TAP",b:[B.stream,B.live,B.mode("경매")],n:8,st:"경매 진행 중",mine:true,btn:"돌아가기"},
+    {t:"새벽 3시 내전 (다이아+)",hover:true,h:"새벽달",b:[B.mode("자동 밸런스"),B.disc],n:5,st:"대기 중 · 21:30 시작",btn:"참가"},
+    {t:"클랜 「노을」 정기전",h:"바람개비",b:[B.priv,B.mode("스네이크 드래프트"),B.disc],n:8,st:"대기 중 · 22:00 시작",btn:"참가"},
+    {t:"노을빛TV 칼바람 시참",h:"노을빛TV",b:[B.stream,B.live,B.mode("자동 밸런스")],n:10,st:"대진표 · 2경기 진행 중",btn:"관전"},
+    {t:"초보 환영 내전 (실버~골드)",h:"은하수",b:[B.mode("팀장 드래프트")],n:3,st:"대기 중",btn:"참가"},
+    {t:"주말 토너먼트 8강",h:"모래시계",b:[B.mode("경매"),B.disc],n:10,st:"역할 선택 중",btn:"관전"},
+  ];
+  const rc = r => `<div class="rc ${r.mine?"mine":""} ${r.hover?"hover":""}"><div class="badges">${r.mine?'<span class="pill" style="background:rgba(0,200,83,.16);color:var(--ok)">● 참가 중</span>':""}${r.b.join("")}</div>
+    <div class="t">${r.t}</div><div class="host"><i></i>${r.h}</div>
+    <div class="bar"><i style="width:${r.n*10}%"></i></div>
+    <div class="foot"><b style="color:var(--t1)" class="num">${r.n}/10</b><span>${r.st}</span>${r.n>=10&&!r.mine?'<span style="margin-left:auto">관전으로 들어가요</span>':""}</div></div>`;
+  return frame('<span class="dot"></span>롤 연결됨 · 로비', `
+    <div class="rooms"><div style="overflow:hidden">
+      <div class="row"><div style="flex:1"><h1>내전</h1><p class="sub">방을 누르면 바로 들어가요 — 자리가 있으면 참가, 꽉 찼거나 진행 중이면 관전</p></div><span class="btn" style="height:40px">+ 방 만들기</span></div>
+      <div class="toolbar"><div class="search">⌕ 방 이름·방장으로 찾기</div>
+        <div class="seg"><span class="on">전체<em>14</em></span><span>대기 중<em>6</em></span><span>진행 중<em>8</em></span><span>완료</span></div></div>
+      <div class="rgrid">${rooms.map(rc).join("")}</div>
+    </div>${socialPanel()}</div>`, "", "room");
+}
+function shopHome() { return idleA(); }
+const v = new URLSearchParams(location.search).get("v") || "a";
+document.getElementById("app").innerHTML = ({ a: idleA, b: idleB, c: champ, d: result, e: lobby, f: idleA2, g: roomsTab })[v]();
+</script>
+</body>
+</html>
