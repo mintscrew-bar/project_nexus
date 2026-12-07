@@ -68,6 +68,7 @@ import {
 } from "./_components/StartBlockedModal";
 import { LobbyParticipantsList } from "./_components/LobbyParticipantsList";
 import { LobbySpectatorStrip } from "./_components/LobbySpectatorStrip";
+import { DesktopLobbyHint } from "@/components/desktop-shell/DesktopLobbyHint";
 import { AutoBalanceReview } from "./_components/AutoBalanceReview";
 import { LobbyErrorState } from "./_components/LobbyErrorState";
 import { BroadcastLinkModal } from "./_components/BroadcastLinkModal";
@@ -1688,7 +1689,9 @@ export default function TournamentLobbyPage() {
                   {participantsCards}
                 </div>
                 {/* 운영·관전 띠 — 늘 아래에 붙어 있다 */}
-                <div className="flex-shrink-0 px-4 pb-4">
+                <div className="flex-shrink-0 space-y-3 px-4 pb-4">
+                  {/* 데스크톱 앱에서만 — 롤 연결 안내 */}
+                  <DesktopLobbyHint />
                   <LobbySpectatorStrip
                     room={room}
                     spectators={spectators}
