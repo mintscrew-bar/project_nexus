@@ -741,6 +741,19 @@ export interface DesktopDeviceSummary {
   lastSeenAt: string | null;
 }
 
+/** 데스크톱 앱 홈의 「참가 중인 방」 */
+export interface DesktopActiveRoom {
+  id: string;
+  name: string;
+  status: string;
+  gameTitle: "LOL" | "PUBG";
+  teamMode: string;
+  currentPlayers: number;
+  maxParticipants: number;
+  streamerMode: boolean;
+  hostName: string | null;
+}
+
 /** 넥서스 데스크톱 앱 PC 열쇠 — 발급(앱 안 로그인 시)·목록·끊기 */
 export const desktopApi = {
   issueDevice: async (input: {
@@ -752,6 +765,11 @@ export const desktopApi = {
   },
   listDevices: async (): Promise<DesktopDeviceSummary[]> => {
     const response = await apiClient.get("/desktop/devices");
+    return response.data;
+  },
+  /** 데스크톱 앱 홈 — 내가 지금 참가 중인 방 */
+  home: async (): Promise<{ activeRoom: DesktopActiveRoom | null }> => {
+    const response = await apiClient.get("/desktop/home");
     return response.data;
   },
   revokeDevice: async (id: string): Promise<{ ok: true }> => {

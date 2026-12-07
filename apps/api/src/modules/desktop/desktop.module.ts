@@ -3,6 +3,7 @@ import { DesktopController } from "./desktop.controller";
 import { DesktopService } from "./desktop.service";
 import { DesktopDeviceGuard } from "./desktop-device.guard";
 import { DesktopEogService } from "./desktop-eog.service";
+import { DesktopHomeService } from "./desktop-home.service";
 import { MatchModule } from "../match/match.module";
 
 /**
@@ -13,7 +14,12 @@ import { MatchModule } from "../match/match.module";
   // 결과창이 오면 오버레이에 알리려고 MatchGateway 를 쓴다
   imports: [MatchModule],
   controllers: [DesktopController],
-  providers: [DesktopService, DesktopDeviceGuard, DesktopEogService],
+  providers: [
+    DesktopService,
+    DesktopDeviceGuard,
+    DesktopEogService,
+    DesktopHomeService,
+  ],
   exports: [DesktopService, DesktopDeviceGuard],
 })
 export class DesktopModule {}

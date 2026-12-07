@@ -1,6 +1,6 @@
 "use client";
 
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { useAuthStore } from "@/stores/auth-store";
 import { cn } from "@/lib/utils";
@@ -32,6 +32,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   // 데스크톱 앱이면 제목 표시줄·왼쪽 메뉴를 겹쳐 그린다(사이트 머리글은 CSS 로 이미 숨음)
   const desktop = useDesktopMode();
+  const router = useRouter();
+  // 앱에서 사이트 첫 화면(/)으로 오면 앱 홈으로
+  useEffect(() => {
+    if (desktop && pathname === "/") router.replace("/desktop");
+  }, [desktop, pathname, router]);
   const currentGame = useCurrentGame();
   const pathGame = useGameFromPath();
   const { isAuthenticated } = useAuthStore();

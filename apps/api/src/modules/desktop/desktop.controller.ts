@@ -16,6 +16,7 @@ import { DesktopDeviceGuard } from "./desktop-device.guard";
 import { IssueDesktopDeviceDto } from "./dto/issue-device.dto";
 import { EogDto } from "./dto/eog.dto";
 import { DesktopEogService } from "./desktop-eog.service";
+import { DesktopHomeService } from "./desktop-home.service";
 import { Throttle } from "@nestjs/throttler";
 
 /**
@@ -27,6 +28,7 @@ export class DesktopController {
     private readonly desktopService: DesktopService,
     private readonly prisma: PrismaService,
     private readonly eogService: DesktopEogService,
+    private readonly homeService: DesktopHomeService,
   ) {}
 
   /** 앱 안에서 로그인하면 사이트가 부른다. 열쇠 원문은 이 응답에만 실린다 */
@@ -79,5 +81,12 @@ export class DesktopController {
     @Body() body: EogDto,
   ) {
     return this.eogService.record(req.desktopDevice.userId, body);
+  }
+
+  /** 데스크톱 앱 홈 — 내가 지금 참가 중인 방 */
+  @Get("home")
+  @UseGuards(JwtAuthGuard)
+  home(@CurrentUser("sub") userId: string) {
+    return this.homeService.home(userId);
   }
 }
