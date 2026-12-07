@@ -33,6 +33,9 @@ fn normalizes_extra_stats() {
     let r = normalize_eog(&fixture()).unwrap();
     let p = &r.teams[0].players[0];
     assert_eq!(p.champion_level, Some(16));
+    // 챔피언 번호 — 이름이 없거나 한글 표시 이름이어도 아이콘을 찾게
+    assert_eq!(p.champion_id, Some(266));
+    assert_eq!(r.teams[0].players[1].champion_id, None);
     assert_eq!(p.spells, vec![4, 12]);
     assert_eq!(p.position.as_deref(), Some("TOP"));
     assert_eq!(p.damage_taken, Some(21000));
@@ -51,6 +54,27 @@ fn normalizes_extra_stats() {
     assert_eq!(v["teams"][0]["players"][0]["championLevel"], 16);
     assert_eq!(v["teams"][0]["players"][0]["damageTaken"], 21000);
     assert!(v["teams"][0]["players"][1]["visionScore"].is_null());
+}
+
+#[test]
+fn carries_all_numeric_stats() {
+    let r = normalize_eog(&fixture()).unwrap();
+    let st = &r.teams[0].players[0].stats;
+    // 롤 결과창 통계 탭 값 — 키 이름을 짐작해 고르지 않고 숫자 기록은 통째로
+    assert_eq!(st.get("PHYSICAL_DAMAGE_DEALT_TO_CHAMPIONS"), Some(&6873));
+    assert_eq!(st.get("TIME_CCING_OTHERS"), Some(&67));
+    assert_eq!(st.get("CHAMPIONS_KILLED"), Some(&5));
+    // 룬 번호(PERK*)는 기록이 아니다, 음수·소수·글자는 뺀다
+    assert!(!st.contains_key("PERK0"));
+    assert!(!st.contains_key("TEAM_OBJECTIVE"));
+    assert!(!st.contains_key("FLOAT_STAT"));
+    assert!(!st.contains_key("NAME"));
+    assert_eq!(st.get("WAS_AFK"), Some(&0));
+    let v = serde_json::to_value(&r).unwrap();
+    assert_eq!(
+        v["teams"][0]["players"][0]["stats"]["TIME_CCING_OTHERS"],
+        67
+    );
 }
 
 #[test]

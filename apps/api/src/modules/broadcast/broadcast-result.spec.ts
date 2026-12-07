@@ -37,6 +37,15 @@ describe("BroadcastService 결과 요약·선수 배지", () => {
       wardsPlaced: 12,
       wardsKilled: 5,
       largestMultiKill: 2,
+      largestKillingSpree: 4,
+      totalDamageDealt: 150000,
+      totalHeal: 3000,
+      damageSelfMitigated: 9000,
+      goldSpent: 8000,
+      turretKills: 2,
+      inhibitorKills: 1,
+      detectorWardsPlaced: 3,
+      totalTimeSpentDead: 60,
     });
     const service = make({
       match: {
@@ -95,6 +104,20 @@ describe("BroadcastService 결과 요약·선수 배지", () => {
       wardsPlaced: 12,
       wardsKilled: 5,
       largestMultiKill: 2,
+    });
+    // 통계 탭 — 롤 결과창과 같은 키 이름
+    expect(result.blue.players[0].stats).toMatchObject({
+      CHAMPIONS_KILLED: 2,
+      LARGEST_KILLING_SPREE: 4,
+      TOTAL_DAMAGE_DEALT: 150000,
+      TOTAL_HEAL: 3000,
+      TOTAL_DAMAGE_SELF_MITIGATED: 9000,
+      GOLD_SPENT: 8000,
+      MINIONS_KILLED: 150,
+      NEUTRAL_MINIONS_KILLED: 10,
+      TURRETS_KILLED: 2,
+      BARRACKS_KILLED: 1,
+      VISION_SCORE: 40,
     });
   });
 

@@ -3,7 +3,9 @@ import { MatchStatus, type Prisma } from "@nexus/database";
 import { PrismaService } from "../prisma/prisma.service";
 import { MatchGateway } from "../match/match.gateway";
 import { pickMvpAce } from "../match/auto-mvp.util";
+import { DataDragonService } from "../riot/data-dragon.service";
 import type { EogDto, EogPlayerDto } from "./dto/eog.dto";
+import { isStatMap } from "./dto/eog.dto";
 
 /** 결과창이 이만큼 지난 완료 경기까지 찾는다 */
 const MATCH_WINDOW_MS = 30 * 60_000;
@@ -70,7 +72,41 @@ export class DesktopEogService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly matchGateway: MatchGateway,
+    private readonly ddragon: DataDragonService,
   ) {}
+
+  /** 챔피언 번호가 있는 선수는 이름을 아이콘 이름으로 바꾼 사본 — 번호가 하나도 없으면 그대로 */
+  private async withChampionKeys(eog: EogDto): Promise<EogDto> {
+    const hasId = eog.teams.some((t) => t.players.some((p) => p.championId));
+    if (!hasId) return eog;
+    const keys = await this.championKeys();
+    return {
+      ...eog,
+      teams: eog.teams.map((t) => ({
+        ...t,
+        players: t.players.map((p) => ({
+          ...p,
+          championName:
+            (p.championId && keys.get(p.championId)) || p.championName,
+        })),
+      })),
+    };
+  }
+
+  /** 챔피언 번호 → 아이콘 이름(Data Dragon id, 예: 62 → MonkeyKing). 실패하면 빈 표 — 결과창 이름을 쓴다 */
+  private async championKeys(): Promise<Map<number, string>> {
+    try {
+      const { data } = await this.ddragon.getChampionData("en_US");
+      return new Map(
+        Object.values(data).map((c) => [Number(c.key), c.id] as const),
+      );
+    } catch (error) {
+      this.logger.warn(
+        `챔피언 표를 못 받아 결과창 이름을 씁니다: ${String(error)}`,
+      );
+      return new Map();
+    }
+  }
 
   async record(
     ownerUserId: string,
@@ -87,6 +123,7 @@ export class DesktopEogService {
     ) {
       return { matched: false };
     }
+    eog = await this.withChampionKeys(eog);
 
     for (let attempt = 0; attempt < WRITE_ATTEMPTS; attempt++) {
       const match = this.pickMatch(
@@ -316,6 +353,8 @@ export class DesktopEogService {
         wardsPlaced: p.wardsPlaced ?? null,
         wardsKilled: p.wardsKilled ?? null,
         largestMultiKill: p.largestMultiKill ?? null,
+        // 통계 탭 기록 전부(검증된 값만) — 옛 앱은 빈 객체
+        stats: p.stats && isStatMap(p.stats) ? p.stats : {},
       };
     };
     const side = (team: EogDto["teams"][number]) => {

@@ -4,6 +4,7 @@
 
 use serde::Serialize;
 use serde_json::Value;
+use std::collections::BTreeMap;
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -12,6 +13,8 @@ pub struct EogPlayer {
     pub game_name: Option<String>,
     pub tag_line: Option<String>,
     pub champion_name: String,
+    /// 챔피언 번호 — 예전 결과창엔 이름이 없고, 이름이 한글 표시 이름일 수도 있어 서버가 번호로 아이콘 이름을 찾는다
+    pub champion_id: Option<u32>,
     pub kills: u32,
     pub deaths: u32,
     pub assists: u32,
@@ -33,6 +36,9 @@ pub struct EogPlayer {
     pub wards_killed: Option<u32>,
     /// 최대 연속 처치(2=더블 … 5=펜타)
     pub largest_multi_kill: Option<u32>,
+    /// 결과창 「통계」 탭의 숫자 기록 전부(대문자 키 → 값). 키 이름을 짐작해 고르지 않고 통째로 싣는다.
+    /// 룬 번호(PERK*)·음수·소수·글자는 뺀다.
+    pub stats: BTreeMap<String, u64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -55,6 +61,25 @@ fn stat(stats: Option<&Value>, key: &str) -> u64 {
         .and_then(|s| s.get(key))
         .and_then(Value::as_u64)
         .unwrap_or(0)
+}
+
+/// 통계 탭에 쓸 숫자 기록 — 대문자 키·0 이상 정수만, 룬 번호 제외, 많아도 200개까지
+fn numeric_stats(stats: Option<&Value>) -> BTreeMap<String, u64> {
+    stats
+        .and_then(Value::as_object)
+        .map(|m| {
+            m.iter()
+                .filter(|(k, _)| {
+                    !k.starts_with("PERK")
+                        && k.len() <= 64
+                        && k.chars()
+                            .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_')
+                })
+                .filter_map(|(k, v)| v.as_u64().map(|n| (k.clone(), n)))
+                .take(200)
+                .collect()
+        })
+        .unwrap_or_default()
 }
 
 /// 결과창에 그 값이 있을 때만
@@ -110,6 +135,11 @@ pub fn normalize_eog(block: &Value) -> Option<EogResult> {
                                 game_name: text(p.get("riotIdGameName")),
                                 tag_line: text(p.get("riotIdTagLine")),
                                 champion_name: text(p.get("championName")).unwrap_or_default(),
+                                champion_id: p
+                                    .get("championId")
+                                    .and_then(Value::as_u64)
+                                    .and_then(|v| u32::try_from(v).ok())
+                                    .filter(|v| *v > 0),
                                 kills: n("CHAMPIONS_KILLED"),
                                 deaths: n("NUM_DEATHS"),
                                 assists: n("ASSISTS"),
@@ -145,6 +175,7 @@ pub fn normalize_eog(block: &Value) -> Option<EogResult> {
                                     .and_then(|v| u32::try_from(v).ok()),
                                 largest_multi_kill: opt_stat(stats, "LARGEST_MULTI_KILL")
                                     .and_then(|v| u32::try_from(v).ok()),
+                                stats: numeric_stats(stats),
                             }
                         })
                         .collect()

@@ -39,11 +39,20 @@
       "VISION_SCORE": 25,
       "WARD_PLACED": 9,
       "WARD_KILLED": 3,
-      "LARGEST_MULTI_KILL": 2
+      "LARGEST_MULTI_KILL": 2,
+      "PHYSICAL_DAMAGE_DEALT_TO_CHAMPIONS": 6873,
+      "MAGIC_DAMAGE_DEALT_TO_CHAMPIONS": 123243,
+      "TIME_CCING_OTHERS": 67,
+      "PERK0": 8112,
+      "WAS_AFK": 0,
+      "TEAM_OBJECTIVE": -1,
+      "FLOAT_STAT": 1.5,
+      "NAME": "x"
      },
      "spell1Id": 4,
      "spell2Id": 12,
-     "detectedTeamPosition": "TOP"
+     "detectedTeamPosition": "TOP",
+     "championId": 266
     },
     {
      "puuid": "puuid-1",

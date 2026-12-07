@@ -10,9 +10,37 @@ import {
   Max,
   MaxLength,
   Min,
+  ValidateBy,
   ValidateNested,
 } from "class-validator";
 import { KeepRaw } from "../../../common/keep-raw.decorator";
+
+/** 통계 탭 기록 — 대문자 키(64자 이하) → 0 이상 정수, 200개까지 */
+const STAT_KEY = /^[A-Z0-9_]{1,64}$/;
+export function isStatMap(value: unknown): value is Record<string, number> {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const entries = Object.entries(value as Record<string, unknown>);
+  return (
+    entries.length <= 200 &&
+    entries.every(
+      ([k, v]) =>
+        STAT_KEY.test(k) &&
+        typeof v === "number" &&
+        Number.isInteger(v) &&
+        v >= 0 &&
+        v <= 100_000_000,
+    )
+  );
+}
+const IsStatMap = () =>
+  ValidateBy({
+    name: "isStatMap",
+    validator: {
+      validate: (value) => isStatMap(value),
+      defaultMessage: () =>
+        "stats 는 대문자 키 → 0 이상 정수(200개까지)여야 합니다",
+    },
+  });
 
 /** 결과창 선수 한 줄 — 앱(nexus-lcu EogPlayer)과 같은 모양 */
 export class EogPlayerDto {
@@ -20,6 +48,8 @@ export class EogPlayerDto {
   @IsOptional() @IsString() @MaxLength(64) gameName?: string | null;
   @IsOptional() @IsString() @MaxLength(16) tagLine?: string | null;
   @IsString() @MaxLength(40) championName!: string;
+  // 챔피언 번호 — 0.1.3 앱부터. 있으면 서버가 아이콘 이름으로 바꾼다
+  @IsOptional() @IsInt() @Min(1) @Max(100_000) championId?: number | null;
   @IsInt() @Min(0) @Max(200) kills!: number;
   @IsInt() @Min(0) @Max(200) deaths!: number;
   @IsInt() @Min(0) @Max(200) assists!: number;
@@ -40,6 +70,8 @@ export class EogPlayerDto {
   @IsOptional() @IsInt() @Min(0) @Max(500) wardsPlaced?: number | null;
   @IsOptional() @IsInt() @Min(0) @Max(500) wardsKilled?: number | null;
   @IsOptional() @IsInt() @Min(0) @Max(5) largestMultiKill?: number | null;
+  // 롤 결과창 「통계」 탭 숫자 기록 전부 — 0.1.3 앱부터
+  @IsOptional() @IsStatMap() stats?: Record<string, number>;
 }
 
 export class EogTeamDto {

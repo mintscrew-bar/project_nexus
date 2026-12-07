@@ -8,6 +8,8 @@ import { DesktopResultService } from "./desktop-result.service";
 import { PrismaService } from "../prisma/prisma.service";
 import { MatchGateway } from "../match/match.gateway";
 import { BroadcastService } from "../broadcast/broadcast.service";
+import { DataDragonService } from "../riot/data-dragon.service";
+import { RiotModule } from "../riot/riot.module";
 
 /** 컨트롤러가 쓰는 서비스가 모두 주입되는지 — 모듈 등록 누락을 잡는다 */
 describe("DesktopModule 구성", () => {
@@ -26,6 +28,8 @@ describe("DesktopModule 구성", () => {
     ]) {
       expect(providers).toContain(needed);
     }
+    // 챔피언 번호 → 이름(DataDragonService)은 RiotModule 에서 받는다
+    expect(Reflect.getMetadata("imports", DesktopModule)).toContain(RiotModule);
     const moduleRef = await Test.createTestingModule({
       controllers: [DesktopController],
       providers: [
@@ -33,6 +37,7 @@ describe("DesktopModule 구성", () => {
         { provide: PrismaService, useValue: {} },
         { provide: MatchGateway, useValue: {} },
         { provide: BroadcastService, useValue: {} },
+        { provide: DataDragonService, useValue: {} },
       ],
     }).compile();
     expect(moduleRef.get(DesktopController)).toBeDefined();

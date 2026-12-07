@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import { cn } from "@/lib/utils";
@@ -14,6 +14,7 @@ import {
   getSummonerSpellIcon,
 } from "@/components/matches/match-utils";
 import { getChampionIconUrl } from "@/app/[game]/tournaments/[id]/lobby/_components/icons";
+import { StatsTable } from "@/components/desktop-shell/result/StatsTable";
 import {
   compareRows,
   kdaRatio,
@@ -38,6 +39,8 @@ export default function DesktopResultPage() {
   const { ready, bridge } = useDesktopBridge();
   const me = useAuthStore((s) => s.user?.id);
   const loggedIn = useAuthStore((s) => s.isAuthenticated);
+  // 스코어보드 ↔ 통계(롤 결과창 통계 탭과 같은 표)
+  const [tab, setTab] = useState<"board" | "stats">("board");
   const { data, isLoading } = useQuery({
     queryKey: ["desktop", "last-result"],
     queryFn: desktopApi.lastResult,
@@ -401,8 +404,43 @@ export default function DesktopResultPage() {
         </div>
       )}
 
-      {board("blue")}
-      {board("red")}
+      <div role="tablist" className="flex gap-1">
+        {(
+          [
+            ["board", "스코어보드"],
+            ["stats", "통계"],
+          ] as const
+        ).map(([key, label]) => (
+          <button
+            key={key}
+            type="button"
+            role="tab"
+            aria-selected={tab === key}
+            onClick={() => setTab(key)}
+            className={cn(
+              "rounded-lg px-3.5 py-1.5 text-[13px] font-extrabold",
+              tab === key
+                ? "bg-bg-tertiary text-text-primary"
+                : "text-text-muted hover:text-text-secondary",
+            )}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {tab === "board" ? (
+        <>
+          {board("blue")}
+          {board("red")}
+        </>
+      ) : (
+        <StatsTable
+          blue={r.blue?.players ?? []}
+          red={r.red?.players ?? []}
+          me={me}
+        />
+      )}
 
       {r.provisional && (
         <p className="text-xs text-text-muted">

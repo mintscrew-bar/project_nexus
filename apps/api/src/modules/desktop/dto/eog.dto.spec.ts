@@ -54,4 +54,19 @@ describe("EogPlayerDto", () => {
     expect(errors({ largestMultiKill: 9 })).toContain("largestMultiKill");
     expect(errors({ position: "x".repeat(40) })).toContain("position");
   });
+
+  it("통계 탭 기록(stats) — 대문자 키·0 이상 정수만, 200개까지", () => {
+    expect(
+      errors({ stats: { TIME_CCING_OTHERS: 67, TOTAL_HEAL: 1200 } }),
+    ).toEqual([]);
+    expect(errors({ stats: { "bad key": 1 } })).toContain("stats");
+    expect(errors({ stats: { TOTAL_HEAL: -1 } })).toContain("stats");
+    expect(errors({ stats: { TOTAL_HEAL: 1.5 } })).toContain("stats");
+    expect(errors({ stats: { TOTAL_HEAL: "1" } })).toContain("stats");
+    expect(errors({ stats: [1, 2] })).toContain("stats");
+    const many = Object.fromEntries(
+      Array.from({ length: 201 }, (_, i) => [`K${i}`, 1]),
+    );
+    expect(errors({ stats: many })).toContain("stats");
+  });
 });

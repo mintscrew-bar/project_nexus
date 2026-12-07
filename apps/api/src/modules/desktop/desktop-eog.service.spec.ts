@@ -83,6 +83,18 @@ describe("DesktopEogService", () => {
     ...over,
   });
 
+  // 데이터 드래곤 — 챔피언 번호 → 아이콘 이름(id)
+  let ddragon: any;
+  beforeEach(() => {
+    ddragon = {
+      getChampionData: jest.fn().mockResolvedValue({
+        data: {
+          MonkeyKing: { id: "MonkeyKing", key: "62", name: "오공" },
+          Aatrox: { id: "Aatrox", key: "266", name: "아트록스" },
+        },
+      }),
+    };
+  });
   const make = (candidates: any[], liveCandidates: any[] = []) => {
     const prisma = {
       match: {
@@ -104,7 +116,11 @@ describe("DesktopEogService", () => {
     return {
       prisma,
       gateway,
-      service: new DesktopEogService(prisma as never, gateway as never),
+      service: new DesktopEogService(
+        prisma as never,
+        gateway as never,
+        ddragon as never,
+      ),
     };
   };
   const written = (prisma: any) => prisma.match.updateMany.mock.calls[0]?.[0];
@@ -224,6 +240,10 @@ describe("DesktopEogService", () => {
       wardsPlaced: 11,
       wardsKilled: 4,
       largestMultiKill: 3,
+      stats: {
+        TIME_CCING_OTHERS: 67,
+        PHYSICAL_DAMAGE_DEALT_TO_CHAMPIONS: 6873,
+      },
     });
     await service.record("u0", e, NOW);
     const r = written(prisma).data.provisionalResult;
@@ -238,9 +258,14 @@ describe("DesktopEogService", () => {
       wardsPlaced: 11,
       wardsKilled: 4,
       largestMultiKill: 3,
+      stats: {
+        TIME_CCING_OTHERS: 67,
+        PHYSICAL_DAMAGE_DEALT_TO_CHAMPIONS: 6873,
+      },
     });
     // 옛 앱(세부 기록 없음)이 보낸 선수는 0 이 아니라 없음
     expect(r.blue.players[1]).toMatchObject({
+      stats: {},
       championLevel: null,
       spells: [],
       damageTaken: null,
@@ -272,6 +297,33 @@ describe("DesktopEogService", () => {
       "SUPPORT",
     ]);
     expect(blue[0].userId).toBe("u7");
+  });
+
+  it("챔피언 번호가 있으면 아이콘 이름으로(결과창 이름이 비었거나 한글이어도)", async () => {
+    const { prisma, service } = make([candidate()]);
+    const e = eog();
+    Object.assign(e.teams[1].players[0], { championName: "", championId: 62 });
+    Object.assign(e.teams[1].players[1], {
+      championName: "아트록스",
+      championId: 266,
+    });
+    await service.record("u0", e, NOW);
+    const r = written(prisma).data.provisionalResult;
+    expect(r.blue.players[0].championName).toBe("MonkeyKing");
+    expect(r.blue.players[1].championName).toBe("Aatrox");
+    // 번호가 없으면 결과창 이름 그대로
+    expect(r.blue.players[2].championName).toBe("Ahri");
+  });
+
+  it("데이터 드래곤이 실패해도 결과창 이름으로 저장", async () => {
+    ddragon.getChampionData.mockRejectedValue(new Error("down"));
+    const { prisma, service } = make([candidate()]);
+    const e = eog();
+    Object.assign(e.teams[1].players[0], { championId: 62 });
+    await service.record("u0", e, NOW);
+    expect(
+      written(prisma).data.provisionalResult.blue.players[0].championName,
+    ).toBe("Ahri");
   });
 
   it("MVP·ACE — 이긴 팀 1위·진 팀 1위", async () => {
