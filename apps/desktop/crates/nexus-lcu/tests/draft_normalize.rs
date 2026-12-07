@@ -143,3 +143,64 @@ fn reconnect_rereads_credentials() {
     assert_eq!(r.next_attempt(&source).map(|c| c.port), None);
     assert_eq!(r.next_attempt(&source).map(|c| c.port), Some(60001));
 }
+
+#[test]
+fn hidden_names_are_not_exposed() {
+    let mut session = fixture("champ_select_mid_pick.json");
+    // 랭크처럼 이름이 가려진 칸 — 계정 정보를 내보내면 안 된다
+    session["theirTeam"][0]["nameVisibilityType"] = "HIDDEN".into();
+    session["theirTeam"][1]
+        .as_object_mut()
+        .unwrap()
+        .remove("nameVisibilityType");
+    let d = normalize_session(&session, 0).unwrap();
+    let hidden = &d.red.players[0];
+    assert_eq!(
+        (
+            hidden.puuid.as_deref(),
+            hidden.game_name.as_deref(),
+            hidden.tag_line.as_deref()
+        ),
+        (None, None, None)
+    );
+    let unknown = &d.red.players[1];
+    assert_eq!(
+        (unknown.puuid.as_deref(), unknown.game_name.as_deref()),
+        (None, None)
+    );
+    // 챔피언 정보는 그대로
+    assert_eq!(hidden.champion_id, Some(897));
+    assert_eq!(d.blue.players[0].game_name.as_deref(), Some("하늘바람"));
+}
+
+#[test]
+fn identities_only_in_custom_lobbies() {
+    let session = fixture("champ_select_mid_pick.json");
+    let mut ranked = LcuState::default();
+    ranked.apply(
+        WampEvent::Lobby(Some(serde_json::json!({"gameConfig": {"isCustom": false}}))),
+        0,
+    );
+    ranked.apply(WampEvent::ChampSelectSession(Some(session.clone())), 1);
+    let d = ranked.draft.as_ref().unwrap();
+    assert!(d
+        .blue
+        .players
+        .iter()
+        .chain(&d.red.players)
+        .all(|p| p.puuid.is_none() && p.game_name.is_none() && p.tag_line.is_none()));
+    assert_eq!(d.blue.bans[0], Some(777));
+
+    let mut custom = LcuState::default();
+    custom.apply(
+        WampEvent::Lobby(Some(serde_json::json!({"gameConfig": {"isCustom": true}}))),
+        0,
+    );
+    custom.apply(WampEvent::ChampSelectSession(Some(session)), 1);
+    assert_eq!(
+        custom.draft.as_ref().unwrap().red.players[2]
+            .game_name
+            .as_deref(),
+        Some("달무리")
+    );
+}

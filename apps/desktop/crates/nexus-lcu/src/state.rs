@@ -44,7 +44,11 @@ impl LcuState {
                 self.phase = Some(phase);
             }
             WampEvent::ChampSelectSession(Some(session)) => {
-                if let Some(draft) = normalize_session(&session, now_ms) {
+                if let Some(mut draft) = normalize_session(&session, now_ms) {
+                    // 사설방(내전)이 아니면 누가 누군지는 내보내지 않는다 — 챔피언·밴만
+                    if !self.is_custom {
+                        draft.strip_identities();
+                    }
                     self.draft = Some(draft);
                 }
             }

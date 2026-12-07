@@ -56,6 +56,22 @@ pub struct LiveDraftSide {
     pub players: Vec<LiveDraftPlayer>,
 }
 
+impl LiveDraftState {
+    /// 계정 정보(puuid·이름·태그)를 전부 지운다 — 사설방이 아닌 밴픽용
+    pub fn strip_identities(&mut self) {
+        for p in self
+            .blue
+            .players
+            .iter_mut()
+            .chain(self.red.players.iter_mut())
+        {
+            p.puuid = None;
+            p.game_name = None;
+            p.tag_line = None;
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LiveDraftState {
@@ -165,11 +181,21 @@ pub fn normalize_session(session: &Value, now_ms: i64) -> Option<LiveDraftState>
 
     let player = |cell: &Value| {
         let cell_id = cell.get("cellId").and_then(Value::as_i64).unwrap_or(-1);
+        // 클라이언트가 이름을 보여 주는 칸만 계정 정보를 낸다(랭크 밴픽의 가려진 이름 보호).
+        // 값이 없거나 VISIBLE 이 아니면 전부 뺀다 — 모르면 숨기는 쪽으로.
+        let visible = cell.get("nameVisibilityType").and_then(Value::as_str) == Some("VISIBLE");
+        let identity = |key: &str| {
+            if visible {
+                non_empty(cell.get(key))
+            } else {
+                None
+            }
+        };
         LiveDraftPlayer {
             cell_id,
-            puuid: non_empty(cell.get("puuid")),
-            game_name: non_empty(cell.get("gameName")),
-            tag_line: non_empty(cell.get("tagLine")),
+            puuid: identity("puuid"),
+            game_name: identity("gameName"),
+            tag_line: identity("tagLine"),
             position: non_empty(cell.get("assignedPosition")),
             champion_id: non_zero(cell.get("championId")),
             intent_id: non_zero(cell.get("championPickIntent")),
