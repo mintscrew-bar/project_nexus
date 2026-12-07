@@ -33,7 +33,13 @@ export class DesktopEogService {
     const eogPuuids = eog.teams.flatMap((t) =>
       t.players.flatMap((p) => (p.puuid ? [p.puuid] : [])),
     );
-    if (eogPuuids.length === 0) return { matched: false };
+    // 비었거나 같은 선수가 겹친 결과창은 받지 않는다
+    if (
+      eogPuuids.length === 0 ||
+      new Set(eogPuuids).size !== eogPuuids.length
+    ) {
+      return { matched: false };
+    }
 
     // 보낸 사람이 방장이거나 뛴 경기 — 진행 중이거나 30분 안에 끝난 것
     const candidates = await this.prisma.match.findMany({
@@ -59,6 +65,7 @@ export class DesktopEogService {
       select: {
         id: true,
         roomId: true,
+        roomHostId: true,
         status: true,
         completedAt: true,
         dataCollected: true,
@@ -78,18 +85,22 @@ export class DesktopEogService {
       },
     });
 
-    // 결과창 puuid 의 과반이 로스터와 겹치는 경기
+    // 결과창이 그 경기 로스터의 과반을 덮고, 결과창 선수의 과반도 로스터에 있어야 한다.
+    // (보낸 목록 기준만 보면 참가자 한 명이 자기 puuid 하나만 넣은 가짜 결과로 자리를 차지할 수 있었다)
     const match = candidates.find((m) => {
       const roster = new Set(
         m.rosterSnapshots.flatMap((r) => (r.puuid ? [r.puuid] : [])),
       );
       const overlap = eogPuuids.filter((p) => roster.has(p)).length;
-      return overlap * 2 > eogPuuids.length;
+      return overlap * 2 > roster.size && overlap * 2 > eogPuuids.length;
     });
     if (!match) return { matched: false };
 
-    // 먼저 온 것만, Riot 기록이 있으면 필요 없다
-    if (match.dataCollected || match.provisionalResult) {
+    // Riot 기록이 있으면 필요 없다. 이미 임시 결과가 있으면 먼저 온 것을 쓰되,
+    // 방장이 보낸 결과는 참가자가 먼저 보낸 결과를 덮어쓴다(방장 결과는 덮어쓰지 않는다).
+    const byHost = match.roomHostId === ownerUserId;
+    const existing = match.provisionalResult as { byHost?: boolean } | null;
+    if (match.dataCollected || (existing && (existing.byHost || !byHost))) {
       return { matched: true, matchId: match.id };
     }
 
@@ -180,6 +191,8 @@ export class DesktopEogService {
         provisionalResult: {
           provisional: true,
           source: "client",
+          submittedBy: ownerUserId,
+          byHost,
           receivedAt: receivedAt.toISOString(),
           riotMatchId: null,
           gameDuration: eog.gameLengthSeconds,

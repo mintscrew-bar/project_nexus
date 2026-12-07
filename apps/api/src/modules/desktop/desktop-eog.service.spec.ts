@@ -43,6 +43,7 @@ describe("DesktopEogService", () => {
   const candidate = (over: any = {}) => ({
     id: "m1",
     roomId: "room-1",
+    roomHostId: "u0",
     status: "COMPLETED",
     completedAt: new Date(NOW - 10_000),
     dataCollected: false,
@@ -183,5 +184,64 @@ describe("DesktopEogService", () => {
     ]);
     await live.service.record("u0", eog(), NOW);
     expect(live.gateway.emitMatchResult).not.toHaveBeenCalled();
+  });
+
+  it("결과창 선수가 로스터 과반을 덮지 못하면 무시(한 명만 넣은 가짜 결과)", async () => {
+    const { prisma, service } = make([candidate()]);
+    const fake = {
+      ...eog(),
+      teams: [
+        { isWinning: true, players: [player(3, 30)] },
+        { isWinning: false, players: [] },
+      ],
+    };
+    await expect(service.record("u3", fake, NOW)).resolves.toEqual({
+      matched: false,
+    });
+    expect(prisma.match.update).not.toHaveBeenCalled();
+  });
+
+  it("같은 puuid 가 겹친 결과창은 무시", async () => {
+    const { prisma, service } = make([candidate()]);
+    const dup = {
+      ...eog(),
+      teams: [
+        { isWinning: true, players: [0, 0, 0, 0, 0].map((i) => player(i, 1)) },
+        { isWinning: false, players: [0, 0, 0, 0, 0].map((i) => player(i, 1)) },
+      ],
+    };
+    await expect(service.record("u0", dup, NOW)).resolves.toEqual({
+      matched: false,
+    });
+    expect(prisma.match.update).not.toHaveBeenCalled();
+  });
+
+  it("방장 결과는 참가자가 먼저 보낸 임시 결과를 덮어쓴다", async () => {
+    const { prisma, service } = make([
+      candidate({
+        provisionalResult: {
+          provisional: true,
+          submittedBy: "u3",
+          byHost: false,
+        },
+      }),
+    ]);
+    await service.record("u0", eog(), NOW);
+    const r = prisma.match.update.mock.calls[0][0].data.provisionalResult;
+    expect(r).toMatchObject({ submittedBy: "u0", byHost: true });
+  });
+
+  it("방장 결과가 이미 있으면 참가자 결과로 덮어쓰지 않는다", async () => {
+    const { prisma, service } = make([
+      candidate({
+        provisionalResult: {
+          provisional: true,
+          submittedBy: "u0",
+          byHost: true,
+        },
+      }),
+    ]);
+    await service.record("u3", eog(), NOW);
+    expect(prisma.match.update).not.toHaveBeenCalled();
   });
 });
