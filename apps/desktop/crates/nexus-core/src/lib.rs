@@ -14,8 +14,17 @@ pub enum NavTarget {
     Blocked,
 }
 
-/// 디스코드에서 앱 안에 남겨야 하는 로그인·계정 연결 경로
-const DISCORD_AUTH_PATHS: &[&str] = &["/oauth2/", "/api/oauth2/", "/login"];
+/// 앱 안에 남겨야 하는 바깥 로그인·계정 연결 흐름 (호스트, 경로 접두사들). 빈 목록이면 호스트 전체.
+/// 사이트에서 하던 로그인·연결이 앱에서도 끝까지 이어져야 한다(브라우저로 넘기면 결과가 앱에 안 돌아온다).
+const AUTH_FLOWS: &[(&str, &[&str])] = &[
+    // 디스코드 로그인·계정 연결·봇 추가
+    ("discord.com", &["/oauth2/", "/api/oauth2/", "/login"]),
+    // 치지직 계정 연결 — 치지직 인증 화면과 네이버 로그인
+    ("chzzk.naver.com", &["/account-interlock"]),
+    ("nid.naver.com", &[]),
+    // 구글 로그인
+    ("accounts.google.com", &[]),
+];
 
 /// 넥서스 사이트와 디스코드 로그인 흐름은 앱 안, 그 밖의 웹 주소는 브라우저, 이상한 스킴은 막는다.
 pub fn classify_navigation(url: &Url, site: &Url) -> NavTarget {
@@ -28,7 +37,11 @@ pub fn classify_navigation(url: &Url, site: &Url) -> NavTarget {
     }
     let host = url.host_str().unwrap_or_default();
     if url.scheme() == "https" {
-        if host == "discord.com" && DISCORD_AUTH_PATHS.iter().any(|p| url.path().starts_with(p)) {
+        let in_auth_flow = AUTH_FLOWS.iter().any(|(flow_host, paths)| {
+            host == *flow_host
+                && (paths.is_empty() || paths.iter().any(|p| url.path().starts_with(p)))
+        });
+        if in_auth_flow {
             return NavTarget::InApp;
         }
         // 디스코드 로그인 중 뜨는 보안 문자
@@ -37,6 +50,26 @@ pub fn classify_navigation(url: &Url, site: &Url) -> NavTarget {
         }
     }
     NavTarget::External
+}
+
+/// 새 창 요청(target=_blank·window.open)을 어떻게 할지
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PopupAction {
+    /// 지금 화면을 덮지 않고 같은 규칙을 가진 앱 창을 하나 더 연다(방송 조작 패널 등)
+    OpenAppWindow,
+    /// 기본 브라우저로
+    External,
+    /// 열지 않는다
+    Deny,
+}
+
+/// 새 창 요청 — 앱 안 주소면 앱 창을 하나 더, 바깥은 브라우저, 이상한 주소는 막는다
+pub fn popup_action(url: &Url, site: &Url) -> PopupAction {
+    match classify_navigation(url, site) {
+        NavTarget::InApp => PopupAction::OpenAppWindow,
+        NavTarget::External => PopupAction::External,
+        NavTarget::Blocked => PopupAction::Deny,
+    }
 }
 
 /// `nexus://open?path=/lol/rooms/abc` → `/lol/rooms/abc`. 사이트 안 경로만 받는다.

@@ -2,7 +2,7 @@
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "site",
   "description": "넥서스 사이트(운영 출처 하나)에서만 앱 다리 명령을 부를 수 있다. 타우리 기본 API 는 주지 않는다.",
-  "windows": ["main"],
+  "windows": ["main", "site-*"],
   "remote": {
     "urls": ["https://labs-nexus.com/*"]
   },

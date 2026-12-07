@@ -115,3 +115,49 @@ fn site_path_join_stays_on_site() {
     assert_eq!(join_site_path(&site, "//evil.com/x"), None);
     assert_eq!(join_site_path(&site, "/\t/evil.com"), None);
 }
+
+#[test]
+fn streamer_and_google_login_flows_stay_in_app() {
+    // 치지직 계정 연결 — 치지직 인증 화면과 네이버 로그인
+    assert_eq!(
+        nav("https://chzzk.naver.com/account-interlock?clientId=x&redirectUri=y"),
+        NavTarget::InApp
+    );
+    assert_eq!(
+        nav("https://nid.naver.com/nidlogin.login?mode=form"),
+        NavTarget::InApp
+    );
+    // 구글 로그인
+    assert_eq!(
+        nav("https://accounts.google.com/o/oauth2/v2/auth?client_id=x"),
+        NavTarget::InApp
+    );
+    assert_eq!(
+        nav("https://accounts.google.com/v3/signin/identifier?x=1"),
+        NavTarget::InApp
+    );
+    // 그 밖의 치지직·구글 주소는 브라우저로
+    assert_eq!(nav("https://chzzk.naver.com/live/abc"), NavTarget::External);
+    assert_eq!(
+        nav("https://www.google.com/search?q=x"),
+        NavTarget::External
+    );
+    assert_eq!(nav("https://nid.naver.com.evil.com/"), NavTarget::External);
+}
+
+#[test]
+fn popup_policy() {
+    let p = |u: &str| popup_action(&Url::parse(u).unwrap(), &site());
+    // 넥서스 새 창(방송 조작 패널·target=_blank) → 지금 화면을 덮지 않고 넥서스 창을 하나 더
+    assert_eq!(
+        p("https://labs-nexus.com/broadcast-control"),
+        PopupAction::OpenAppWindow
+    );
+    // 로그인 흐름 팝업은 그대로 앱 안 새 창으로
+    assert_eq!(
+        p("https://discord.com/oauth2/authorize?x=1"),
+        PopupAction::OpenAppWindow
+    );
+    assert_eq!(p("https://chzzk.naver.com/live/abc"), PopupAction::External);
+    assert_eq!(p("javascript:alert(1)"), PopupAction::Deny);
+}
