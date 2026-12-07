@@ -63,14 +63,16 @@ export function AdSlot({
   showPlaceholder = false,
 }: AdSlotProps) {
   const insRef = useRef<HTMLModElement>(null);
-  // 데스크톱 앱 안에서는 광고 칸을 자리째 숨긴다(애드센스 정책). 판별 전에도 요청하지 않는다
+  const slot = ADSENSE_SLOTS[slotKey];
+  // 데스크톱 앱 안에서는 광고 칸을 자리째 숨긴다(애드센스 정책).
+  // 칸 자리는 서버 렌더부터 그려 브라우저 화면이 밀리지 않게 하고, 광고 요청만
+  // 「브라우저로 확인된 뒤」 한다 — 앱에서는 판별 전에도 요청이 나가지 않는다.
   const { ready: desktopChecked, bridge: desktopBridge } = useDesktopBridge();
-  const slot =
-    desktopChecked && !desktopBridge ? ADSENSE_SLOTS[slotKey] : "";
+  const canRequest = desktopChecked && !desktopBridge;
 
   useEffect(() => {
     const el = insRef.current;
-    if (!el || !slot) return;
+    if (!el || !slot || !canRequest) return;
 
     const requestAd = () => {
       // Strict Mode 재실행과 중복 관찰 콜백에서 같은 슬롯을 요청하지 않는다.
@@ -113,7 +115,7 @@ export function AdSlot({
     observer.observe(el);
 
     return () => observer.disconnect();
-  }, [slot]);
+  }, [slot, canRequest]);
 
   if (desktopBridge) return null;
 
@@ -163,7 +165,9 @@ export function AdSlotCard({
   className?: string;
 }) {
   const slot = ADSENSE_SLOTS[slotKey];
-  if (!slot) return null;
+  // 데스크톱 앱 안에서는 「광고」 라벨·테두리까지 통째로 숨긴다
+  const { bridge: desktopBridge } = useDesktopBridge();
+  if (!slot || desktopBridge) return null;
 
   return (
     <div
