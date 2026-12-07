@@ -25,9 +25,13 @@ import { rememberGame } from "@/lib/last-game";
 import { withoutGamePrefix } from "@/lib/game-links";
 import { useIsClient } from "@/hooks/useIsClient";
 import { DesktopPairing } from "@/components/desktop/DesktopPairing";
+import { DesktopShell } from "@/components/desktop-shell/DesktopShell";
+import { useDesktopMode } from "@/hooks/useDesktopMode";
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
+  // 데스크톱 앱이면 제목 표시줄·왼쪽 메뉴를 겹쳐 그린다(사이트 머리글은 CSS 로 이미 숨음)
+  const desktop = useDesktopMode();
   const currentGame = useCurrentGame();
   const pathGame = useGameFromPath();
   const { isAuthenticated } = useAuthStore();
@@ -190,6 +194,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <IconCdnFallback />
         {/* 데스크톱 앱 안이면 이 PC 를 로그인 계정과 짝 맺기 (화면 없음) */}
         {!isBroadcastRoute && <DesktopPairing />}
+        {!isBroadcastRoute && desktop && <DesktopShell />}
       </>
     );
   }
@@ -203,6 +208,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   return (
     <div
       ref={shellRef}
+      data-app-shell
       className={cn(
         "flex w-full flex-col",
         // 대시보드: 뷰포트 높이에 못 박고 안쪽에서만 스크롤한다.
@@ -216,6 +222,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <Header />
       {/* 데스크톱 앱 안이면 이 PC 를 로그인 계정과 짝 맺기 (화면 없음) */}
       <DesktopPairing />
+      {desktop && <DesktopShell />}
       <main
         ref={mainRef}
         className={cn("flex min-w-0 flex-grow", isDashboardRoute && "min-h-0")}

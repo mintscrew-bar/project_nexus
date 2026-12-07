@@ -3,6 +3,7 @@
 import { UserAvatarDecoration } from "@/components/cosmetics/UserAvatarDecoration";
 import { UserName } from "@/components/cosmetics/UserName";
 import { useQuery } from "@tanstack/react-query";
+import { useDesktopMode } from "@/hooks/useDesktopMode";
 import {
   useState,
   useEffect,
@@ -1446,6 +1447,8 @@ function PendingList({ currentUserId }: { currentUserId: string }) {
 // ─── Main Panel ───────────────────────────────────────────────────────────────
 export function FriendsPanel() {
   const router = useRouter();
+  // 데스크톱 앱: 제목 표시줄 아래 오른쪽에 늘 붙어 있는 패널(덮개 없음), 탭은 아이콘
+  const desktop = useDesktopMode();
   const { addToast } = useToast();
   const { user, isAuthenticated } = useAuthStore();
   const {
@@ -1728,16 +1731,21 @@ export function FriendsPanel() {
 
   return (
     <>
-      {/* Backdrop */}
-      {isOpen && (
+      {/* Backdrop — 앱에서는 늘 붙어 있는 패널이라 덮개가 없다 */}
+      {isOpen && !desktop && (
         <div className="fixed inset-0 z-40" onClick={handleClosePanel} />
       )}
 
       {/* Slide-in Panel */}
       <div
-        className={`fixed top-0 right-0 h-full w-full sm:w-72 bg-bg-secondary border-l border-bg-tertiary z-50 flex flex-col shadow-2xl transition-transform duration-300 ease-in-out ${
-          isOpen ? "translate-x-0" : "translate-x-full"
-        }`}
+        data-desktop-social={desktop ? "" : undefined}
+        className={
+          desktop
+            ? `fixed bottom-0 right-0 top-10 z-50 w-72 flex-col bg-bg-secondary ${isOpen ? "flex" : "hidden"}`
+            : `fixed top-0 right-0 h-full w-full sm:w-72 bg-bg-secondary border-l border-bg-tertiary z-50 flex flex-col shadow-2xl transition-transform duration-300 ease-in-out ${
+                isOpen ? "translate-x-0" : "translate-x-full"
+              }`
+        }
       >
         {/* Header — 항상 친구 목록 헤더 표시 (DM은 플로팅 창으로 분리) */}
         <div className="flex items-center justify-between px-4 py-3 border-b border-bg-tertiary">
@@ -1798,9 +1806,13 @@ export function FriendsPanel() {
                   : "text-text-secondary hover:text-text-primary"
               }`}
               onClick={() => setTab("friends")}
+              title="친구"
+              aria-label="친구"
             >
-              <UserCheck className="w-3.5 h-3.5" />
-              친구 {friends.length > 0 && `(${friends.length})`}
+              <UserCheck className={desktop ? "w-5 h-5" : "w-3.5 h-3.5"} />
+              {!desktop && (
+                <>친구 {friends.length > 0 && `(${friends.length})`}</>
+              )}
             </button>
             <button
               className={`flex-1 py-2 text-xs font-medium transition-colors flex items-center justify-center gap-1.5 ${
@@ -1809,9 +1821,11 @@ export function FriendsPanel() {
                   : "text-text-secondary hover:text-text-primary"
               }`}
               onClick={() => setTab("messages")}
+              title="메시지"
+              aria-label="메시지"
             >
-              <MessageCircle className="w-3.5 h-3.5" />
-              메시지
+              <MessageCircle className={desktop ? "w-5 h-5" : "w-3.5 h-3.5"} />
+              {!desktop && "메시지"}
               {totalUnread > 0 && (
                 <span className="bg-accent-danger text-white text-[10px] px-1.5 py-0.5 rounded-full leading-none">
                   {totalUnread}
@@ -1825,9 +1839,11 @@ export function FriendsPanel() {
                   : "text-text-secondary hover:text-text-primary"
               }`}
               onClick={() => setTab("pending")}
+              title="친구 요청"
+              aria-label="친구 요청"
             >
-              <Clock className="w-3.5 h-3.5" />
-              대기
+              <Clock className={desktop ? "w-5 h-5" : "w-3.5 h-3.5"} />
+              {!desktop && "대기"}
               {incomingCount > 0 && (
                 <span className="bg-accent-danger text-white text-[10px] px-1.5 py-0.5 rounded-full leading-none">
                   {incomingCount}

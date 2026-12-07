@@ -1985,3 +1985,24 @@ html.cfx-off .nfx-root {
 .nexus-desktop [data-site-chrome] {
   display: none !important;
 }
+
+/*
+ * 데스크톱 앱 틀 자리 — 제목 표시줄(40px)·왼쪽 메뉴(72px)·오른쪽 친구창(--nx-social, 기본 288px).
+ * 앱 틀은 겹쳐 그리고(fixed), 사이트 본문은 이 여백 안에 그대로 들어간다.
+ * 한 화면 높이를 쓰는 화면(h-dvh·min-h-dvh)은 제목 표시줄만큼 줄인다.
+ */
+.nexus-desktop body {
+  padding: 40px var(--nx-social, 288px) 0 72px;
+  background: rgb(var(--color-bg-primary));
+}
+.nexus-desktop .h-dvh {
+  height: calc(100dvh - 40px);
+}
+.nexus-desktop .min-h-dvh {
+  min-height: calc(100dvh - 40px);
+}
+/* 본문은 왼쪽 위가 둥근 패널 — 메뉴·제목 표시줄(가장 어두운 바탕)과 나뉜다 */
+.nexus-desktop [data-app-shell] {
+  border-top-left-radius: 16px;
+  background: rgb(var(--color-bg-secondary));
+}
