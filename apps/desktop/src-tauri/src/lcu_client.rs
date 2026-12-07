@@ -73,7 +73,7 @@ async fn session(
 ) -> Result<(), BoxError> {
     let auth = format!(
         "Basic {}",
-        base64::engine::general_purpose::STANDARD.format(format!("riot:{}", creds.password))
+        base64::engine::general_purpose::STANDARD.encode(format!("riot:{}", creds.password))
     );
 
     let mut request = format!("wss://127.0.0.1:{}/", creds.port).into_client_request()?;
@@ -138,6 +138,8 @@ async fn session(
 }
 
 /// 127.0.0.1 롤 클라이언트 연결 전용 — 인증서 검사를 하지 않는다(자체 서명). 다른 연결에는 쓰지 않는다.
+// ring 공급자는 양자내성 알고리즘이 없어 폐기 예정 경고가 뜨지만, 127.0.0.1 롤 클라이언트 연결 전용이라 상관없다
+#[allow(deprecated)]
 fn local_tls_config() -> rustls::ClientConfig {
     let provider = Arc::new(rustls::crypto::ring::default_provider());
     rustls::ClientConfig::builder_with_provider(provider.clone())
