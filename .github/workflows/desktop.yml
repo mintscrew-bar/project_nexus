@@ -93,7 +93,7 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
           projectPath: apps/desktop/src-tauri
-          tauriScript: npx --yes @tauri-apps/cli@2
+          tauriScript: npx --yes @tauri-apps/cli@2.13.0 # tauri 크레이트(2.13)와 맞춘 정확한 버전 — 서명 비밀값이 이 단계에 있다
           tagName: ${{ github.ref_name }}
           releaseName: "넥서스 데스크톱 ${{ github.ref_name }}"
           releaseBody: "넥서스 데스크톱 앱 설치 파일. 받기: https://labs-nexus.com/download"
