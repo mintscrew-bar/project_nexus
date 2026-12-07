@@ -6,8 +6,20 @@
   if (location.origin !== SITE_ORIGIN) return;
   // 앱 표시 — 문서가 만들어지는 즉시 붙여, 사이트 머리글·바닥글을 첫 화면부터 CSS 로 숨긴다(번쩍임 방지).
   // 앱 틀 자체는 사이트가 하이드레이션 뒤 그린다.
-  if (document.documentElement) {
-    document.documentElement.classList.add("nexus-desktop");
+  var markDesktop = function () {
+    var el = document.documentElement;
+    if (el && !el.classList.contains("nexus-desktop")) el.classList.add("nexus-desktop");
+  };
+  markDesktop();
+  // 문서가 막 생긴 순간엔 <html> 이 아직 없을 수 있다 — 생기면 바로 붙인다
+  if (!document.documentElement && typeof MutationObserver !== "undefined") {
+    var htmlWatch = new MutationObserver(function () {
+      if (document.documentElement) {
+        markDesktop();
+        htmlWatch.disconnect();
+      }
+    });
+    htmlWatch.observe(document, { childList: true });
   }
   var internals = window.__TAURI_INTERNALS__;
   if (!internals || window.nexusDesktop) return;
