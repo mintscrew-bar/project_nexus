@@ -237,8 +237,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             themeClass ? "bg-transparent" : "bg-bg-primary",
           )}
         >
-          {showCreatorPromo && <CreatorPromoStrip />}
-          <ActiveRoomBanner />
+          {/* 사이트 머리 띠 — 데스크톱 앱(nexus-desktop)에서는 CSS 로 첫 화면부터 숨는다 */}
+          <div data-site-chrome>
+            {showCreatorPromo && <CreatorPromoStrip />}
+            <ActiveRoomBanner />
+          </div>
           {/*
             두 갈래가 **구조가 다른 부모**를 준다. 대시보드는 children 이
             높이가 못 박힌 flex column 의 자식이 되고, 일반 페이지는 내용만큼

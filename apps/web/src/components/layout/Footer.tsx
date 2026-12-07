@@ -10,7 +10,10 @@ export function Footer() {
   const game = useNavigationGame();
 
   return (
-    <footer className="bg-bg-secondary border-t border-bg-tertiary px-6 py-5">
+    <footer
+      data-site-chrome
+      className="bg-bg-secondary border-t border-bg-tertiary px-6 py-5"
+    >
       <div className="max-w-7xl mx-auto flex flex-col gap-3 text-sm text-text-tertiary">
         {/* 상단: 저작권 + 링크 */}
         <div className="flex flex-col sm:flex-row items-center justify-between gap-3">

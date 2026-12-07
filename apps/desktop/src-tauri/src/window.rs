@@ -23,14 +23,9 @@ pub fn show_main(app: &AppHandle) {
         let _ = window.set_focus();
         return;
     }
-    create(app, desktop_entry("/desktop"));
-}
-
-/// 앱 모드 입구 — 서버가 앱 모드 쿠키를 심고 `next` 로 보낸다(첫 화면부터 앱 틀)
-pub fn desktop_entry(next: &str) -> Url {
-    let mut url = site_url().join("/desktop/enter").expect("앱 입구 주소");
-    url.query_pairs_mut().append_pair("next", next);
-    url
+    // 앱 홈에서 시작한다(앱 틀은 사이트가 그린다)
+    let home = site_url().join("/desktop").unwrap_or_else(|_| site_url());
+    create(app, home);
 }
 
 /// 사이트 안 경로(`/lol/rooms/abc`)로 연다 — nexus:// 링크
@@ -46,12 +41,7 @@ pub fn open_path(app: &AppHandle, path: &str) {
         let _ = window.set_focus();
         return;
     }
-    // 경로와 쿼리를 그대로 넘긴다(?tab= 같은 값이 빠지지 않게)
-    let next = match url.query() {
-        Some(q) => format!("{}?{q}", url.path()),
-        None => url.path().to_string(),
-    };
-    create(app, desktop_entry(&next));
+    create(app, url);
 }
 
 /// 이동 규칙대로 처리하고, 앱 창이 직접 이동해도 되면 true

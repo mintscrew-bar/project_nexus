@@ -110,7 +110,10 @@ export function Header() {
     // 좁은 폰(640px 미만)에서는 로고 글자를 숨기고 여백·버튼을 한 단계 줄인다.
     // 로그인하면 오른쪽에 배경음·메달·친구·알림·프로필이 붙어 360px 폭에서 약 100px 넘쳤고,
     // 넘친 만큼 화면 전체가 옆으로 밀려 프로필 사진이 헤더 밖 빈 줄에 떠 보였다.
-    <header className="bg-bg-secondary border-b border-bg-tertiary px-2 py-2 sm:px-3 md:px-4 md:py-3 flex justify-between items-center gap-2 sm:gap-3 z-50 sticky top-0">
+    <header
+      data-site-chrome
+      className="bg-bg-secondary border-b border-bg-tertiary px-2 py-2 sm:px-3 md:px-4 md:py-3 flex justify-between items-center gap-2 sm:gap-3 z-50 sticky top-0"
+    >
       {/* Left: Logo + Mobile Menu */}
       <div className="flex shrink-0 items-center gap-1 sm:gap-2">
         <MobileMenu />

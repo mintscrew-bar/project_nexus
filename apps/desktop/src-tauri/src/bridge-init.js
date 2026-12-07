@@ -4,6 +4,11 @@
 (function () {
   var SITE_ORIGIN = "__NEXUS_SITE_ORIGIN__";
   if (location.origin !== SITE_ORIGIN) return;
+  // 앱 표시 — 문서가 만들어지는 즉시 붙여, 사이트 머리글·바닥글을 첫 화면부터 CSS 로 숨긴다(번쩍임 방지).
+  // 앱 틀 자체는 사이트가 하이드레이션 뒤 그린다.
+  if (document.documentElement) {
+    document.documentElement.classList.add("nexus-desktop");
+  }
   var internals = window.__TAURI_INTERNALS__;
   if (!internals || window.nexusDesktop) return;
   var invoke = function (cmd, args) {

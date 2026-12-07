@@ -1976,3 +1976,12 @@ html.cfx-off .nfx-root {
     border-radius: 0;
   }
 }
+
+/*
+ * 넥서스 데스크톱 앱 — 앱 본체가 문서 생성 즉시 <html class="nexus-desktop"> 을 붙인다.
+ * 사이트 머리글·바닥글·머리 띠는 첫 화면부터 숨기고(번쩍임 방지), 앱 틀(DesktopShell)이 대신한다.
+ * 브라우저에는 이 클래스가 없어서 아무 영향이 없다.
+ */
+.nexus-desktop [data-site-chrome] {
+  display: none !important;
+}
