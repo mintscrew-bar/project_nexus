@@ -1,0 +1,330 @@
+{
+ "actions": [
+  [
+   {
+    "id": 1,
+    "actorCellId": 0,
+    "championId": 777,
+    "completed": true,
+    "isInProgress": false,
+    "isAllyAction": true,
+    "pickTurn": 0,
+    "type": "ban"
+   }
+  ],
+  [
+   {
+    "id": 2,
+    "actorCellId": 5,
+    "championId": 42,
+    "completed": true,
+    "isInProgress": false,
+    "isAllyAction": false,
+    "pickTurn": 0,
+    "type": "ban"
+   }
+  ],
+  [
+   {
+    "id": 3,
+    "actorCellId": 0,
+    "championId": 429,
+    "completed": true,
+    "isInProgress": false,
+    "isAllyAction": true,
+    "pickTurn": 0,
+    "type": "ban"
+   }
+  ],
+  [
+   {
+    "id": 4,
+    "actorCellId": 5,
+    "championId": 110,
+    "completed": true,
+    "isInProgress": false,
+    "isAllyAction": false,
+    "pickTurn": 0,
+    "type": "ban"
+   }
+  ],
+  [
+   {
+    "id": 5,
+    "actorCellId": 0,
+    "championId": 68,
+    "completed": true,
+    "isInProgress": false,
+    "isAllyAction": true,
+    "pickTurn": 0,
+    "type": "ban"
+   }
+  ],
+  [
+   {
+    "id": 6,
+    "actorCellId": 5,
+    "championId": 526,
+    "completed": true,
+    "isInProgress": false,
+    "isAllyAction": false,
+    "pickTurn": 0,
+    "type": "ban"
+   }
+  ],
+  [
+   {
+    "id": 7,
+    "actorCellId": 0,
+    "championId": 266,
+    "completed": true,
+    "isInProgress": false,
+    "isAllyAction": true,
+    "pickTurn": 0,
+    "type": "pick"
+   }
+  ],
+  [
+   {
+    "id": 8,
+    "actorCellId": 5,
+    "championId": 897,
+    "completed": true,
+    "isInProgress": false,
+    "isAllyAction": false,
+    "pickTurn": 0,
+    "type": "pick"
+   },
+   {
+    "id": 9,
+    "actorCellId": 6,
+    "championId": 113,
+    "completed": true,
+    "isInProgress": false,
+    "isAllyAction": false,
+    "pickTurn": 0,
+    "type": "pick"
+   }
+  ],
+  [
+   {
+    "id": 10,
+    "actorCellId": 1,
+    "championId": 254,
+    "completed": true,
+    "isInProgress": false,
+    "isAllyAction": true,
+    "pickTurn": 0,
+    "type": "pick"
+   },
+   {
+    "id": 11,
+    "actorCellId": 2,
+    "championId": 103,
+    "completed": true,
+    "isInProgress": false,
+    "isAllyAction": true,
+    "pickTurn": 0,
+    "type": "pick"
+   }
+  ],
+  [
+   {
+    "id": 12,
+    "actorCellId": 7,
+    "championId": 268,
+    "completed": false,
+    "isInProgress": true,
+    "isAllyAction": false,
+    "pickTurn": 0,
+    "type": "pick"
+   }
+  ],
+  [
+   {
+    "id": 13,
+    "actorCellId": 8,
+    "championId": 0,
+    "completed": false,
+    "isInProgress": false,
+    "isAllyAction": false,
+    "pickTurn": 0,
+    "type": "ban"
+   }
+  ],
+  [
+   {
+    "id": 14,
+    "actorCellId": 3,
+    "championId": 0,
+    "completed": false,
+    "isInProgress": false,
+    "isAllyAction": true,
+    "pickTurn": 0,
+    "type": "ban"
+   }
+  ],
+  [
+   {
+    "id": 15,
+    "actorCellId": 9,
+    "championId": 0,
+    "completed": false,
+    "isInProgress": false,
+    "isAllyAction": false,
+    "pickTurn": 0,
+    "type": "ban"
+   }
+  ],
+  [
+   {
+    "id": 16,
+    "actorCellId": 4,
+    "championId": 0,
+    "completed": false,
+    "isInProgress": false,
+    "isAllyAction": true,
+    "pickTurn": 0,
+    "type": "ban"
+   }
+  ]
+ ],
+ "bans": {
+  "myTeamBans": [],
+  "theirTeamBans": [],
+  "numBans": 10
+ },
+ "isSpectating": false,
+ "localPlayerCellId": 0,
+ "myTeam": [
+  {
+   "cellId": 0,
+   "team": 1,
+   "championId": 266,
+   "championPickIntent": 0,
+   "assignedPosition": "",
+   "puuid": "puuid-0",
+   "gameName": "하늘바람",
+   "tagLine": "KR1",
+   "summonerId": 1000,
+   "nameVisibilityType": "VISIBLE"
+  },
+  {
+   "cellId": 1,
+   "team": 1,
+   "championId": 254,
+   "championPickIntent": 0,
+   "assignedPosition": "",
+   "puuid": "puuid-1",
+   "gameName": "별똥별",
+   "tagLine": "KR1",
+   "summonerId": 1001,
+   "nameVisibilityType": "VISIBLE"
+  },
+  {
+   "cellId": 2,
+   "team": 1,
+   "championId": 103,
+   "championPickIntent": 0,
+   "assignedPosition": "",
+   "puuid": "puuid-2",
+   "gameName": "새벽달",
+   "tagLine": "KR1",
+   "summonerId": 1002,
+   "nameVisibilityType": "VISIBLE"
+  },
+  {
+   "cellId": 3,
+   "team": 1,
+   "championId": 0,
+   "championPickIntent": 0,
+   "assignedPosition": "",
+   "puuid": "puuid-3",
+   "gameName": "노을빛",
+   "tagLine": "KR1",
+   "summonerId": 1003,
+   "nameVisibilityType": "VISIBLE"
+  },
+  {
+   "cellId": 4,
+   "team": 1,
+   "championId": 0,
+   "championPickIntent": 0,
+   "assignedPosition": "",
+   "puuid": "puuid-4",
+   "gameName": "은하수",
+   "tagLine": "KR1",
+   "summonerId": 1004,
+   "nameVisibilityType": "VISIBLE"
+  }
+ ],
+ "theirTeam": [
+  {
+   "cellId": 5,
+   "team": 2,
+   "championId": 897,
+   "championPickIntent": 0,
+   "assignedPosition": "",
+   "puuid": "puuid-5",
+   "gameName": "바람개비",
+   "tagLine": "KR1",
+   "summonerId": 1005,
+   "nameVisibilityType": "VISIBLE"
+  },
+  {
+   "cellId": 6,
+   "team": 2,
+   "championId": 113,
+   "championPickIntent": 0,
+   "assignedPosition": "",
+   "puuid": "puuid-6",
+   "gameName": "모래시계",
+   "tagLine": "KR1",
+   "summonerId": 1006,
+   "nameVisibilityType": "VISIBLE"
+  },
+  {
+   "cellId": 7,
+   "team": 2,
+   "championId": 0,
+   "championPickIntent": 268,
+   "assignedPosition": "",
+   "puuid": "puuid-7",
+   "gameName": "달무리",
+   "tagLine": "KR1",
+   "summonerId": 1007,
+   "nameVisibilityType": "VISIBLE"
+  },
+  {
+   "cellId": 8,
+   "team": 2,
+   "championId": 0,
+   "championPickIntent": 0,
+   "assignedPosition": "",
+   "puuid": "puuid-8",
+   "gameName": "해오름",
+   "tagLine": "KR1",
+   "summonerId": 1008,
+   "nameVisibilityType": "VISIBLE"
+  },
+  {
+   "cellId": 9,
+   "team": 2,
+   "championId": 0,
+   "championPickIntent": 0,
+   "assignedPosition": "",
+   "puuid": "puuid-9",
+   "gameName": "구름다리",
+   "tagLine": "KR1",
+   "summonerId": 1009,
+   "nameVisibilityType": "VISIBLE"
+  }
+ ],
+ "timer": {
+  "adjustedTimeLeftInPhase": 18000,
+  "internalNowInEpochMs": 1765000000000,
+  "isInfinite": false,
+  "phase": "BAN_PICK",
+  "totalTimeInPhase": 30000
+ }
+}

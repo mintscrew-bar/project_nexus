@@ -1,0 +1,70 @@
+//! 이벤트를 받아 쌓는 롤 클라이언트 현재 상태 — 앱 본체가 다리(사이트)·송출(3단계)에 나눠 준다.
+
+use crate::draft::{normalize_session, DraftPhase, LiveDraftState};
+use crate::wamp::WampEvent;
+use serde::Serialize;
+use serde_json::Value;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum LcuConnection {
+    /// 클라이언트를 찾는 중(꺼져 있음)
+    #[default]
+    Searching,
+    Connected,
+    /// 찾았지만 웹소켓이 끊김 — 곧 다시 찾는다
+    Disconnected,
+}
+
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct LcuState {
+    pub connection: LcuConnection,
+    /// 게임 흐름 단계(None·Lobby·ChampSelect·GameStart·InProgress …)
+    pub phase: Option<String>,
+    /// 지금 로비가 사설방인지 — 2단계 정찰은 사설방에서만 켠다
+    pub is_custom: bool,
+    pub draft: Option<LiveDraftState>,
+}
+
+impl LcuState {
+    /// 이벤트 하나를 반영한다. 바뀐 게 있으면 true
+    pub fn apply(&mut self, event: WampEvent, now_ms: i64) -> bool {
+        let before = self.clone();
+        match event {
+            WampEvent::GameflowPhase(phase) => {
+                if let Some(draft) = self.draft.as_mut() {
+                    match phase.as_str() {
+                        // 게임 로딩 — 최종 밴픽을 잠시 보여 줄 수 있게 남긴다
+                        "GameStart" | "InProgress" => draft.phase = DraftPhase::GameStarting,
+                        // 닷지·로비 복귀
+                        "Lobby" | "None" => draft.phase = DraftPhase::Ended,
+                        _ => {}
+                    }
+                }
+                self.phase = Some(phase);
+            }
+            WampEvent::ChampSelectSession(Some(session)) => {
+                if let Some(draft) = normalize_session(&session, now_ms) {
+                    self.draft = Some(draft);
+                }
+            }
+            WampEvent::ChampSelectSession(None) => {
+                // 게임 시작으로 끝난 밴픽은 남기고, 그 밖(닷지 등)은 끝남으로
+                if let Some(draft) = self.draft.as_mut() {
+                    if draft.phase != DraftPhase::GameStarting {
+                        draft.phase = DraftPhase::Ended;
+                    }
+                }
+            }
+            WampEvent::Lobby(lobby) => {
+                self.is_custom = lobby
+                    .as_ref()
+                    .and_then(|l| l.get("gameConfig"))
+                    .and_then(|c| c.get("isCustom"))
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false);
+            }
+        }
+        *self != before
+    }
+}

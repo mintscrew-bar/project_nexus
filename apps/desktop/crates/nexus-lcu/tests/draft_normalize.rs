@@ -1,0 +1,145 @@
+//! nexus-lcu 정규화·해석 테스트. 고정 데이터는 공개된 LCU 세션 형식으로 손으로 만든 것 —
+//! 기록 모드로 받은 실측 파일이 오면 교체한다.
+use nexus_lcu::*;
+use std::cell::RefCell;
+
+fn fixture(name: &str) -> serde_json::Value {
+    let path = format!("{}/tests/fixtures/{name}", env!("CARGO_MANIFEST_DIR"));
+    serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()
+}
+
+#[test]
+fn parses_cmdline_with_quotes() {
+    let cmd = r#""C:/Riot Games/League of Legends/LeagueClientUx.exe" "--riotclient-auth-token=x" "--app-port=51234" "--remoting-auth-token=abc_DEF-1" "--locale=ko_KR""#;
+    let c = parse_cmdline(cmd).unwrap();
+    assert_eq!(c.port, 51234);
+    assert_eq!(c.password, "abc_DEF-1");
+    assert!(parse_cmdline(r#""C:/x/LeagueClientUx.exe" "--locale=ko_KR""#).is_none());
+}
+
+#[test]
+fn parses_lockfile() {
+    let c = parse_lockfile("LeagueClient:1234:51234:pw:https").unwrap();
+    assert_eq!((c.port, c.password.as_str()), (51234, "pw"));
+    assert!(parse_lockfile("LeagueClient:1234").is_none());
+    assert!(parse_lockfile("LeagueClient:1234:notaport:pw:https").is_none());
+}
+
+#[test]
+fn normalizes_mid_pick() {
+    let d = normalize_session(&fixture("champ_select_mid_pick.json"), 42).unwrap();
+    assert_eq!(
+        d.blue.bans,
+        vec![Some(777), Some(429), Some(68), None, None]
+    );
+    assert_eq!(d.red.bans, vec![Some(42), Some(110), Some(526), None, None]);
+    assert_eq!(d.blue.players.len(), 5);
+    assert_eq!(d.blue.players[0].champion_id, Some(266));
+    assert_eq!(d.blue.players[3].champion_id, None);
+    let azir = &d.red.players[2];
+    assert_eq!(azir.champion_id, None);
+    assert_eq!(azir.intent_id, Some(268));
+    assert!(azir.is_acting);
+    assert!(!d.red.players[0].is_acting);
+    assert_eq!(d.acting_side, Some(Side::Red));
+    assert_eq!(d.acting_type, Some(ActionType::Pick));
+    assert_eq!(d.phase, DraftPhase::BanPick);
+    assert_eq!(d.time_left_ms, 18000);
+    assert_eq!(d.sent_at, 42);
+    assert_eq!(d.red.players[2].game_name.as_deref(), Some("달무리"));
+}
+
+#[test]
+fn normalizes_spectator_by_team_field() {
+    let d = normalize_session(&fixture("champ_select_spectator.json"), 0).unwrap();
+    assert_eq!(d.blue.players.len(), 5);
+    assert_eq!(d.red.players.len(), 5);
+    assert!(d.blue.players.iter().all(|p| p.cell_id < 5));
+    assert_eq!(d.blue.bans[0], Some(777));
+}
+
+#[test]
+fn serializes_like_the_ts_type() {
+    let d = normalize_session(&fixture("champ_select_mid_pick.json"), 1).unwrap();
+    let v = serde_json::to_value(&d).unwrap();
+    assert_eq!(v["phase"], "BAN_PICK");
+    assert_eq!(v["actingSide"], "red");
+    assert_eq!(v["actingType"], "pick");
+    assert_eq!(v["timeLeftMs"], 18000);
+    assert_eq!(v["red"]["players"][2]["intentId"], 268);
+    assert_eq!(v["red"]["players"][2]["isActing"], true);
+}
+
+#[test]
+fn delete_event_clears_session() {
+    let msg = r#"[8,"OnJsonApiEvent_lol-champ-select_v1_session",{"data":null,"eventType":"Delete","uri":"/lol-champ-select/v1/session"}]"#;
+    match parse_wamp_message(msg) {
+        Some(WampEvent::ChampSelectSession(None)) => {}
+        other => panic!("{other:?}"),
+    }
+    let phase = r#"[8,"OnJsonApiEvent_lol-gameflow_v1_gameflow-phase",{"data":"ChampSelect","eventType":"Update","uri":"/lol-gameflow/v1/gameflow-phase"}]"#;
+    match parse_wamp_message(phase) {
+        Some(WampEvent::GameflowPhase(p)) => assert_eq!(p, "ChampSelect"),
+        other => panic!("{other:?}"),
+    }
+    assert!(parse_wamp_message("[0,\"welcome\"]").is_none());
+    assert!(parse_wamp_message("not json").is_none());
+}
+
+#[test]
+fn subscribes_three_events() {
+    let msgs = subscribe_messages();
+    assert_eq!(msgs.len(), 3);
+    assert!(msgs.iter().all(|m| m.starts_with("[5,\"OnJsonApiEvent_")));
+}
+
+#[test]
+fn gameflow_transitions() {
+    let session = fixture("champ_select_mid_pick.json");
+    let mut s = LcuState::default();
+    assert_eq!(s.connection, LcuConnection::Searching);
+    assert!(s.apply(WampEvent::ChampSelectSession(Some(session.clone())), 1));
+    assert!(s.apply(WampEvent::GameflowPhase("GameStart".into()), 2));
+    assert_eq!(s.draft.as_ref().unwrap().phase, DraftPhase::GameStarting);
+    // 게임이 시작되면 세션이 지워져도 최종 밴픽은 남긴다
+    s.apply(WampEvent::ChampSelectSession(None), 3);
+    assert_eq!(s.draft.as_ref().unwrap().phase, DraftPhase::GameStarting);
+
+    let mut dodge = LcuState::default();
+    dodge.apply(WampEvent::ChampSelectSession(Some(session)), 1);
+    dodge.apply(WampEvent::GameflowPhase("Lobby".into()), 2);
+    assert_eq!(dodge.draft.as_ref().unwrap().phase, DraftPhase::Ended);
+    assert_eq!(dodge.phase.as_deref(), Some("Lobby"));
+}
+
+#[test]
+fn lobby_marks_custom() {
+    let mut s = LcuState::default();
+    let lobby = serde_json::json!({"gameConfig": {"isCustom": true}});
+    assert!(s.apply(WampEvent::Lobby(Some(lobby)), 0));
+    assert!(s.is_custom);
+    s.apply(WampEvent::Lobby(None), 0);
+    assert!(!s.is_custom);
+}
+
+struct FakeSource(RefCell<Vec<Option<LcuCredentials>>>);
+impl CredentialSource for FakeSource {
+    fn read(&self) -> Option<LcuCredentials> {
+        self.0.borrow_mut().remove(0)
+    }
+}
+
+#[test]
+fn reconnect_rereads_credentials() {
+    let creds = |port| {
+        Some(LcuCredentials {
+            port,
+            password: "pw".into(),
+        })
+    };
+    let source = FakeSource(RefCell::new(vec![creds(51234), None, creds(60001)]));
+    let mut r = Reconnector::default();
+    assert_eq!(r.next_attempt(&source).map(|c| c.port), Some(51234));
+    assert_eq!(r.next_attempt(&source).map(|c| c.port), None);
+    assert_eq!(r.next_attempt(&source).map(|c| c.port), Some(60001));
+}

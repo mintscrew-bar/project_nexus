@@ -1,0 +1,11 @@
+# 넥서스 데스크톱 앱 Cargo 작업공간 (docs/features/2026-12-07-nexus-desktop-design.md)
+# - crates/nexus-lcu : 롤 클라이언트 자격 정보·이벤트 해석·밴픽 정규화 (순수 로직, 리눅스에서 테스트)
+# - crates/nexus-core: 이동 규칙·열쇠 확인 같은 앱 순수 로직 (리눅스에서 테스트)
+# - src-tauri         : 타우리 앱 (윈도우 CI 에서만 빌드)
+[workspace]
+resolver = "2"
+members = ["crates/nexus-lcu"]
+
+[workspace.package]
+edition = "2021"
+license = "UNLICENSED"
