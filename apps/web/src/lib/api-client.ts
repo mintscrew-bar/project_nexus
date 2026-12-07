@@ -732,6 +732,36 @@ export const userApi = {
 // 방송 오버레이 (OBS)
 // - 토큰은 스트리머(유저)당 1개. OBS에 한 번 등록하면 활성 방을 자동 추종.
 // - 스냅샷은 공개(토큰 인증), 토큰 관리는 로그인 본인, 송출 제어는 방 호스트.
+/** 데스크톱 앱이 깔린 PC (연결된 PC 목록 한 줄) */
+export interface DesktopDeviceSummary {
+  id: string;
+  name: string;
+  appVersion: string | null;
+  createdAt: string;
+  lastSeenAt: string | null;
+}
+
+/** 넥서스 데스크톱 앱 PC 열쇠 — 발급(앱 안 로그인 시)·목록·끊기 */
+export const desktopApi = {
+  issueDevice: async (input: {
+    name: string;
+    appVersion: string;
+  }): Promise<{ id: string; key: string; name: string; createdAt: string }> => {
+    const response = await apiClient.post("/desktop/devices", input);
+    return response.data;
+  },
+  listDevices: async (): Promise<DesktopDeviceSummary[]> => {
+    const response = await apiClient.get("/desktop/devices");
+    return response.data;
+  },
+  revokeDevice: async (id: string): Promise<{ ok: true }> => {
+    const response = await apiClient.delete(
+      `/desktop/devices/${encodeURIComponent(id)}`,
+    );
+    return response.data;
+  },
+};
+
 export const broadcastApi = {
   /** 경매 매물 카드용 선수 프로필 — 송출 중인 방의 참가자만 (로그인 불필요, 토큰 인증) */
   getPlayerProfile: async (token: string, userId: string) => {

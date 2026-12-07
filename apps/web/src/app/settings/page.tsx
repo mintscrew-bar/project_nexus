@@ -46,6 +46,7 @@ import {
 } from "lucide-react";
 import { AddAccountModal } from "@/components/domain/AddAccountModal";
 import { BroadcastTokenSection } from "./_components/BroadcastTokenSection";
+import { DesktopAppSection } from "./_components/DesktopAppSection";
 import { StreamerSettingsSection } from "./_components/StreamerSettingsSection";
 import { CosmeticFxSection } from "./_components/CosmeticFxSection";
 import { useRiotStore } from "@/stores/riot-store";
@@ -948,6 +949,9 @@ export default function SettingsPage() {
                     setShowRiotModal(false);
                   }}
                 />
+
+                {/* 넥서스 데스크톱 앱 — 연결된 PC·자동 실행 */}
+                <DesktopAppSection />
               </div>
             )}
 

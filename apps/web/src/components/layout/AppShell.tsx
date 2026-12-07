@@ -24,6 +24,7 @@ import { gameFromSlug } from "@nexus/types";
 import { rememberGame } from "@/lib/last-game";
 import { withoutGamePrefix } from "@/lib/game-links";
 import { useIsClient } from "@/hooks/useIsClient";
+import { DesktopPairing } from "@/components/desktop/DesktopPairing";
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
@@ -187,6 +188,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         {!isBroadcastRoute && <RoomInvitePopup />}
         {/* 로컬 게임 아이콘이 없으면 CDN 으로 — 방송 오버레이 포함 모든 화면 */}
         <IconCdnFallback />
+        {/* 데스크톱 앱 안이면 이 PC 를 로그인 계정과 짝 맺기 (화면 없음) */}
+        {!isBroadcastRoute && <DesktopPairing />}
       </>
     );
   }
@@ -211,6 +214,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       {/* 필름 그레인 오버레이. 좌표만 넘기므로 리렌더는 없다. */}
       {themeClass && <PubgSurfaceGrain />}
       <Header />
+      {/* 데스크톱 앱 안이면 이 PC 를 로그인 계정과 짝 맺기 (화면 없음) */}
+      <DesktopPairing />
       <main
         ref={mainRef}
         className={cn("flex min-w-0 flex-grow", isDashboardRoute && "min-h-0")}

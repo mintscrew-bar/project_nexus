@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { authApi, userApi, setAccessToken } from "@/lib/api-client";
+import { releaseDesktopOnLogout } from "@/lib/desktop-session";
 
 interface User {
   id: string;
@@ -158,6 +159,9 @@ export const useAuthStore = create<AuthState>((set) => ({
 
   logout: async () => {
     set({ isLoading: true });
+    // 데스크톱 앱이면 이 PC 열쇠부터 끊는다 — 로그인 토큰이 살아 있을 때 해야 서버가 받는다.
+    // 서버가 실패해도 앱 본체의 열쇠는 반드시 지운다(releaseDesktopOnLogout 안에서 처리).
+    await releaseDesktopOnLogout().catch(() => {});
     try {
       await authApi.logout(); // This handles token clearing and redirection
     } catch (error) {
