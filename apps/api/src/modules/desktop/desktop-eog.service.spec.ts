@@ -111,13 +111,13 @@ describe("DesktopEogService", () => {
     expect(prisma.match.update).not.toHaveBeenCalled();
   });
 
-  it("dataCollected·이미 임시 결과 있으면 덮어쓰지 않음", async () => {
+  it("dataCollected·이미 임시 결과 있으면 참가자 결과로 덮어쓰지 않음", async () => {
     for (const over of [
       { dataCollected: true },
       { provisionalResult: { provisional: true } },
     ]) {
       const { prisma, service } = make([candidate(over)]);
-      await expect(service.record("u0", eog(), NOW)).resolves.toEqual({
+      await expect(service.record("u3", eog(), NOW)).resolves.toEqual({
         matched: true,
         matchId: "m1",
       });
