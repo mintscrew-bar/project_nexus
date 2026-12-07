@@ -56,3 +56,16 @@ Nexus is a League of Legends community and match-management platform designed fo
 The service uses Riot API data to verify player identity, retrieve match history and match details, analyze timelines, and provide statistics such as champion performance, role trends, ranked versus custom comparisons, and build recommendations.
 
 Riot data is used solely to support the features of the platform. It is not used for advertising or unrelated purposes.
+
+Nexus Desktop (Windows companion app)
+
+Nexus Desktop is an optional Windows app that shows the Nexus website and reads the local League Client API (LCU) on the user's own PC. It is read-only: it only issues GET requests and subscribes to client events (gameflow phase, lobby, champion select session). It never performs client actions such as picking, banning, accepting queues, chatting, or dodging.
+
+We use local client data for:
+Showing in-house (custom game) champion select information next to the client, based on Nexus in-house history
+Showing a live champion select scene on the user's own broadcast overlay
+Detecting whether the client is connected
+
+Champion select player identities are only used in custom game lobbies. In other queues the app drops player identifiers and names, and it never reveals names that the client hides (any player whose name visibility is not VISIBLE is treated as anonymous).
+
+The app authenticates to Nexus with a per-device key that the user can revoke at any time from their Nexus settings.
