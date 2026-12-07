@@ -1,5 +1,5 @@
 import { Injectable, Logger } from "@nestjs/common";
-import { MatchStatus } from "@nexus/database";
+import { MatchStatus, type Prisma } from "@nexus/database";
 import { PrismaService } from "../prisma/prisma.service";
 import { MatchGateway } from "../match/match.gateway";
 import { pickMvpAce } from "../match/auto-mvp.util";
@@ -7,6 +7,34 @@ import type { EogDto, EogPlayerDto } from "./dto/eog.dto";
 
 /** 결과창이 이만큼 지난 완료 경기까지 찾는다 */
 const MATCH_WINDOW_MS = 30 * 60_000;
+/** 동시에 들어온 결과끼리 조건부 쓰기가 엇갈리면 다시 읽어 판단하는 횟수 */
+const WRITE_ATTEMPTS = 3;
+
+/** 경기 찾기·임시 결과 만들기에 쓰는 공통 모양 — 진행 중 경기와 끝난 경기를 같은 모양으로 맞춘다 */
+interface EogCandidate {
+  id: string;
+  roomId: string | null;
+  hostId: string | null;
+  status: MatchStatus;
+  completedAt: Date | null;
+  dataCollected: boolean;
+  provisionalResult: unknown;
+  provisionalReceivedAt: Date | null;
+  blueSideTeamId: string | null;
+  teamAId: string | null;
+  winnerId: string | null;
+  roster: {
+    userId: string | null;
+    username: string;
+    puuid: string | null;
+    teamId: string | null;
+  }[];
+}
+
+interface StoredProvisional {
+  gameId?: number;
+  byHost?: boolean;
+}
 
 /**
  * 데스크톱 앱 결과창 → 방송용 임시 결과 (docs/features/2026-12-07-instant-result-design.md).
@@ -41,86 +69,205 @@ export class DesktopEogService {
       return { matched: false };
     }
 
-    // 보낸 사람이 방장이거나 뛴 경기 — 진행 중이거나 30분 안에 끝난 것
-    const candidates = await this.prisma.match.findMany({
-      where: {
-        isInternal: true,
-        OR: [
-          { status: MatchStatus.IN_PROGRESS },
-          {
-            status: MatchStatus.COMPLETED,
-            completedAt: { gte: new Date(now - MATCH_WINDOW_MS) },
-          },
-        ],
-        AND: [
-          {
-            OR: [
-              { roomHostId: ownerUserId },
-              { rosterSnapshots: { some: { userId: ownerUserId } } },
-            ],
-          },
-        ],
-      },
-      orderBy: { startedAt: "desc" },
+    for (let attempt = 0; attempt < WRITE_ATTEMPTS; attempt++) {
+      const match = this.pickMatch(
+        await this.candidates(ownerUserId, now),
+        eogPuuids,
+      );
+      if (!match) return { matched: false };
+
+      const byHost = match.hostId === ownerUserId;
+      if (!this.shouldWrite(match, eog.gameId, byHost)) {
+        return { matched: true, matchId: match.id };
+      }
+
+      const receivedAt = new Date(now);
+      // 조건부 쓰기 — 읽은 뒤 다른 앱이 먼저 썼으면(provisionalReceivedAt 이 바뀜) 0건 → 다시 읽어 판단
+      const written = await this.prisma.match.updateMany({
+        where: {
+          id: match.id,
+          dataCollected: false,
+          provisionalReceivedAt: match.provisionalReceivedAt,
+        },
+        data: {
+          provisionalResult: this.buildResult(
+            match,
+            eog,
+            ownerUserId,
+            byHost,
+            receivedAt,
+          ) as Prisma.InputJsonValue,
+          provisionalReceivedAt: receivedAt,
+        },
+      });
+      if (written.count === 0) continue;
+
+      this.warnIfWinnerDiffers(match, eog);
+      // 이미 끝난 경기면 오버레이가 결과를 새로 읽게 한다 — 대진표 방에만(경기 방엔 보내지 않는다:
+      // 그 경기 화면을 떠나지 않은 사람의 다음 경기가 완료로 바뀌지 않게)
+      if (match.status === MatchStatus.COMPLETED && match.roomId) {
+        this.matchGateway.emitBracketRefresh(match.roomId, match.id);
+      }
+      return { matched: true, matchId: match.id };
+    }
+    return { matched: false };
+  }
+
+  /**
+   * 보낸 사람이 방장이거나 뛴 경기.
+   * - 진행 중: 로스터 스냅샷·방장 칸은 경기가 끝날 때 기록되므로 현재 방·팀 테이블로 맞춘다
+   *   (결과창은 보통 승패 입력보다 먼저 온다)
+   * - 30분 안에 끝난 경기: 스냅샷으로 맞춘다
+   */
+  private async candidates(
+    ownerUserId: string,
+    now: number,
+  ): Promise<EogCandidate[]> {
+    const memberWithPuuid = {
       select: {
-        id: true,
-        roomId: true,
-        roomHostId: true,
-        status: true,
-        completedAt: true,
-        dataCollected: true,
-        provisionalResult: true,
-        blueSideTeamId: true,
-        teamAId: true,
-        teamBId: true,
-        winnerId: true,
-        rosterSnapshots: {
+        userId: true,
+        user: {
           select: {
-            userId: true,
             username: true,
-            puuid: true,
-            teamIdSnapshot: true,
+            riotAccounts: {
+              where: { isPrimary: true },
+              take: 1,
+              select: { puuid: true },
+            },
           },
         },
       },
-    });
+    };
+    const common = {
+      id: true,
+      roomId: true,
+      status: true,
+      completedAt: true,
+      dataCollected: true,
+      provisionalResult: true,
+      provisionalReceivedAt: true,
+      blueSideTeamId: true,
+      teamAId: true,
+      winnerId: true,
+    } as const;
 
-    // 결과창이 그 경기 로스터의 과반을 덮고, 결과창 선수의 과반도 로스터에 있어야 한다.
-    // (보낸 목록 기준만 보면 참가자 한 명이 자기 puuid 하나만 넣은 가짜 결과로 자리를 차지할 수 있었다)
-    const match = candidates.find((m) => {
+    const [live, done] = await Promise.all([
+      this.prisma.match.findMany({
+        where: {
+          status: MatchStatus.IN_PROGRESS,
+          roomId: { not: null },
+          OR: [
+            { room: { hostId: ownerUserId } },
+            { teamA: { members: { some: { userId: ownerUserId } } } },
+            { teamB: { members: { some: { userId: ownerUserId } } } },
+          ],
+        },
+        select: {
+          ...common,
+          room: { select: { hostId: true } },
+          teamA: { select: { id: true, members: memberWithPuuid } },
+          teamB: { select: { id: true, members: memberWithPuuid } },
+        },
+      }),
+      this.prisma.match.findMany({
+        where: {
+          isInternal: true,
+          status: MatchStatus.COMPLETED,
+          completedAt: { gte: new Date(now - MATCH_WINDOW_MS) },
+          OR: [
+            { roomHostId: ownerUserId },
+            { rosterSnapshots: { some: { userId: ownerUserId } } },
+          ],
+        },
+        orderBy: { completedAt: "desc" },
+        select: {
+          ...common,
+          roomHostId: true,
+          rosterSnapshots: {
+            select: {
+              userId: true,
+              username: true,
+              puuid: true,
+              teamIdSnapshot: true,
+            },
+          },
+        },
+      }),
+    ]);
+
+    const liveRoster = (team: any) =>
+      (team?.members ?? []).map((m: any) => ({
+        userId: m.userId ?? null,
+        username: m.user?.username ?? "",
+        puuid: m.user?.riotAccounts?.[0]?.puuid ?? null,
+        teamId: team.id as string,
+      }));
+    return [
+      ...live.map((m: any) => ({
+        ...m,
+        hostId: m.room?.hostId ?? null,
+        roster: [...liveRoster(m.teamA), ...liveRoster(m.teamB)],
+      })),
+      ...done.map((m: any) => ({
+        ...m,
+        hostId: m.roomHostId ?? null,
+        roster: (m.rosterSnapshots ?? []).map((r: any) => ({
+          userId: r.userId,
+          username: r.username,
+          puuid: r.puuid,
+          teamId: r.teamIdSnapshot,
+        })),
+      })),
+    ];
+  }
+
+  /**
+   * 결과창이 그 경기 로스터의 과반을 덮고, 결과창 선수의 과반도 로스터에 있어야 한다.
+   * (보낸 목록 기준만 보면 참가자 한 명이 자기 puuid 하나만 넣은 가짜 결과로 자리를 차지할 수 있었다)
+   */
+  private pickMatch(candidates: EogCandidate[], eogPuuids: string[]) {
+    return candidates.find((m) => {
       const roster = new Set(
-        m.rosterSnapshots.flatMap((r) => (r.puuid ? [r.puuid] : [])),
+        m.roster.flatMap((r) => (r.puuid ? [r.puuid] : [])),
       );
       const overlap = eogPuuids.filter((p) => roster.has(p)).length;
       return overlap * 2 > roster.size && overlap * 2 > eogPuuids.length;
     });
-    if (!match) return { matched: false };
+  }
 
-    // Riot 기록이 있으면 필요 없다. 이미 임시 결과가 있으면 먼저 온 것을 쓰되,
-    // 방장이 보낸 결과는 참가자가 먼저 보낸 결과를 덮어쓴다(방장 결과는 덮어쓰지 않는다).
-    const byHost = match.roomHostId === ownerUserId;
-    const existing = match.provisionalResult as { byHost?: boolean } | null;
-    if (match.dataCollected || (existing && (existing.byHost || !byHost))) {
-      return { matched: true, matchId: match.id };
-    }
+  /**
+   * 쓸지 — Riot 기록이 있으면 필요 없다. 다시 한 판을 했으면(나중 gameId) 새 판으로 바꾸고,
+   * 같은 판이면 먼저 온 것을 쓰되 방장 결과가 참가자 결과를 덮어쓴다(방장 결과는 고정).
+   */
+  private shouldWrite(
+    match: EogCandidate,
+    gameId: number,
+    byHost: boolean,
+  ): boolean {
+    if (match.dataCollected) return false;
+    const existing = match.provisionalResult as StoredProvisional | null;
+    if (!existing) return true;
+    const existingGame = existing.gameId ?? 0;
+    if (gameId > existingGame) return true;
+    if (gameId < existingGame) return false;
+    return byHost && !existing.byHost;
+  }
 
+  private buildResult(
+    match: EogCandidate,
+    eog: EogDto,
+    ownerUserId: string,
+    byHost: boolean,
+    receivedAt: Date,
+  ) {
     const rosterByPuuid = new Map(
-      match.rosterSnapshots.flatMap((r) => (r.puuid ? [[r.puuid, r]] : [])),
+      match.roster.flatMap((r) => (r.puuid ? [[r.puuid, r] as const] : [])),
     );
     // 결과창 팀 → 로스터 팀(과반) → 경기 블루 진영
     const blueTeamId = match.blueSideTeamId ?? match.teamAId;
-    const teamOf = (players: EogPlayerDto[]) => {
-      const counts = new Map<string, number>();
-      for (const p of players) {
-        const team = p.puuid
-          ? rosterByPuuid.get(p.puuid)?.teamIdSnapshot
-          : null;
-        if (team) counts.set(team, (counts.get(team) ?? 0) + 1);
-      }
-      return [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
-    };
     const [first, second] = eog.teams;
-    const firstIsBlue = teamOf(first.players) === blueTeamId;
+    const firstIsBlue =
+      this.teamOf(first.players, rosterByPuuid) === blueTeamId;
     const blueTeam = firstIsBlue ? first : second;
     const redTeam = firstIsBlue ? second : first;
 
@@ -128,7 +275,7 @@ export class DesktopEogService {
       const r = p.puuid ? rosterByPuuid.get(p.puuid) : undefined;
       return {
         userId: r?.userId ?? null,
-        username: r?.username ?? p.gameName ?? null,
+        username: r?.username || p.gameName || null,
         gameName: p.gameName ?? null,
         championName: p.championName,
         position: null,
@@ -140,7 +287,7 @@ export class DesktopEogService {
         cs: p.cs,
       };
     };
-    const side = (team: typeof first) => {
+    const side = (team: EogDto["teams"][number]) => {
       const players = team.players.map(line);
       return {
         kills: players.reduce((sum, p) => sum + p.kills, 0),
@@ -157,12 +304,12 @@ export class DesktopEogService {
 
     // MVP·ACE — 공식 기록과 같은 계산식(이긴 팀 1위·진 팀 1위, 계정 없는 1위면 비움)
     const allLines = eog.teams.flatMap((t) =>
-      t.players.map((p) => ({ team: t, p, line: line(p) })),
+      t.players.map((p) => ({ win: t.isWinning, line: line(p) })),
     );
     const { mvpUserId, aceUserId } = pickMvpAce(
-      allLines.map(({ team, line: l }) => ({
+      allLines.map(({ win, line: l }) => ({
         userId: l.userId,
-        win: team.isWinning,
+        win,
         kills: l.kills,
         assists: l.assists,
         totalDamageDealtToChampions: l.damage,
@@ -184,41 +331,48 @@ export class DesktopEogService {
       };
     };
 
-    const receivedAt = new Date(now);
-    await this.prisma.match.update({
-      where: { id: match.id },
-      data: {
-        provisionalResult: {
-          provisional: true,
-          source: "client",
-          submittedBy: ownerUserId,
-          byHost,
-          receivedAt: receivedAt.toISOString(),
-          riotMatchId: null,
-          gameDuration: eog.gameLengthSeconds,
-          mvp: pick(mvpUserId),
-          ace: pick(aceUserId),
-          blue: side(blueTeam),
-          red: side(redTeam),
-        },
-        provisionalReceivedAt: receivedAt,
-      },
-    });
+    return {
+      provisional: true,
+      source: "client",
+      gameId: eog.gameId,
+      submittedBy: ownerUserId,
+      byHost,
+      receivedAt: receivedAt.toISOString(),
+      riotMatchId: null,
+      gameDuration: eog.gameLengthSeconds,
+      mvp: pick(mvpUserId),
+      ace: pick(aceUserId),
+      blue: side(blueTeam),
+      red: side(redTeam),
+    };
+  }
 
-    // 승패는 방장 입력이 기준 — 결과창과 다르면 기록만 남긴다
-    const eogWinner = teamOf(eog.teams.find((t) => t.isWinning)?.players ?? []);
-    if (match.winnerId && eogWinner && eogWinner !== match.winnerId) {
+  private teamOf(
+    players: EogPlayerDto[],
+    rosterByPuuid: Map<string, { teamId: string | null }>,
+  ): string | null {
+    const counts = new Map<string, number>();
+    for (const p of players) {
+      const team = p.puuid ? rosterByPuuid.get(p.puuid)?.teamId : null;
+      if (team) counts.set(team, (counts.get(team) ?? 0) + 1);
+    }
+    return [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
+  }
+
+  /** 승패는 방장 입력이 기준 — 결과창과 다르면 기록만 남긴다 */
+  private warnIfWinnerDiffers(match: EogCandidate, eog: EogDto) {
+    if (!match.winnerId) return;
+    const rosterByPuuid = new Map(
+      match.roster.flatMap((r) => (r.puuid ? [[r.puuid, r] as const] : [])),
+    );
+    const eogWinner = this.teamOf(
+      eog.teams.find((t) => t.isWinning)?.players ?? [],
+      rosterByPuuid,
+    );
+    if (eogWinner && eogWinner !== match.winnerId) {
       this.logger.warn(
         `[eog] 결과창 승리 팀과 입력된 승패가 다름 match=${match.id} eog=${eogWinner} reported=${match.winnerId}`,
       );
     }
-
-    // 이미 끝난 경기면 오버레이가 결과를 새로 읽게 한다(늦게 왔으면 서버 장면 계산이 결과 장면을 다시 잡는다)
-    if (match.status === MatchStatus.COMPLETED && match.winnerId) {
-      await this.matchGateway
-        .emitMatchResult(match.id, { winnerId: match.winnerId })
-        .catch(() => {});
-    }
-    return { matched: true, matchId: match.id };
   }
 }

@@ -60,8 +60,8 @@ kills, deaths, assists, damageToChampions, goldEarned, cs, items }] }] }`.
 - `Match.provisionalResult Json?` 추가(마이그레이션). 공식 칸과 분리.
 - `POST /api/desktop/eog` (DesktopDeviceGuard, 스로틀) — DTO 검증(팀 2, 팀당 선수 ≤5, 숫자 범위).
   - 경기 찾기: 열쇠 주인이 방장이거나 참가한 방의 IN_PROGRESS 경기 또는 30분 안에 끝난 COMPLETED 경기 중
-    결과창 puuid 와 로스터 스냅샷 puuid 가 과반 겹치는 것. 없으면 무시(200, `matched:false`).
-  - 이미 `dataCollected` 거나 `provisionalResult` 가 있으면 무시(먼저 온 것만).
+    결과창 puuid 와 로스터 puuid 가 서로 과반 겹치는 것. 로스터는 진행 중 경기면 현재 방장·팀원(스냅샷은 완료 때 생김), 끝난 경기면 스냅샷. 없으면 무시(200, `matched:false`).
+  - 이미 `dataCollected` 면 무시. 임시 결과가 있으면: 나중 gameId(다시 한 판)는 바꾸고, 같은 판이면 먼저 온 것을 쓰되 방장 결과가 참가자 결과를 덮어씀. 조건부 쓰기로 동시 도착 경합 방지.
   - 저장 모양: 결과 장면이 쓰는 `riotResult` 와 같은 형태(블루·레드 선수 줄, 팀 킬·골드, mvp·ace) +
     `source: "client"`, `receivedAt`. 진영은 로스터 스냅샷의 팀 → 경기 블루/레드 팀으로 맞춘다.
   - MVP·ACE: `pickMvpAce` 그대로(win 은 결과창의 isWinning).

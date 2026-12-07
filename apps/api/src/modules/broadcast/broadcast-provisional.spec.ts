@@ -149,4 +149,23 @@ describe("BroadcastService 임시 결과", () => {
     });
     expect(scene).not.toBe("result");
   });
+
+  it("완료 3분이 넘어 도착한 임시 결과로는 결과 장면에 돌아가지 않는다(오프라인이던 앱)", async () => {
+    const now = Date.now();
+    const service = sceneService(
+      {
+        id: "m1",
+        completedAt: new Date(now - 10 * 60_000),
+        provisionalReceivedAt: new Date(now - 5_000),
+        seriesId: null,
+        gameNumber: null,
+      },
+      null,
+    );
+    service.hasBracket = jest.fn().mockResolvedValue(true);
+    const { scene } = await service.resolveControlledScene("auto", "room-1", {
+      status: "IN_PROGRESS",
+    });
+    expect(scene).not.toBe("result");
+  });
 });

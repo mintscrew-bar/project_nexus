@@ -48,6 +48,7 @@ describe("DesktopEogService", () => {
     completedAt: new Date(NOW - 10_000),
     dataCollected: false,
     provisionalResult: null,
+    provisionalReceivedAt: null,
     blueSideTeamId: "T-B",
     teamAId: "T-A",
     teamBId: "T-B",
@@ -56,33 +57,79 @@ describe("DesktopEogService", () => {
     ...over,
   });
 
-  const make = (candidates: any[]) => {
+  // 진행 중 경기 — 스냅샷·roomHostId 없이 현재 방·팀 테이블로만 존재한다(실제 모양)
+  const member = (i: number) => ({
+    userId: i === 9 ? null : `u${i}`,
+    user:
+      i === 9
+        ? null
+        : { username: `닉${i}`, riotAccounts: [{ puuid: `puuid-${i}` }] },
+  });
+  const live = (over: any = {}) => ({
+    id: "m1",
+    roomId: "room-1",
+    status: "IN_PROGRESS",
+    completedAt: null,
+    dataCollected: false,
+    provisionalResult: null,
+    provisionalReceivedAt: null,
+    blueSideTeamId: "T-B",
+    teamAId: "T-A",
+    teamBId: "T-B",
+    winnerId: null,
+    room: { hostId: "u0" },
+    teamA: { id: "T-A", members: [0, 1, 2, 3, 4].map(member) },
+    teamB: { id: "T-B", members: [5, 6, 7, 8].map(member) },
+    ...over,
+  });
+
+  const make = (candidates: any[], liveCandidates: any[] = []) => {
     const prisma = {
       match: {
-        findMany: jest.fn().mockResolvedValue(candidates),
+        findMany: jest
+          .fn()
+          .mockImplementation(({ where }: any) =>
+            Promise.resolve(
+              where.status === "IN_PROGRESS" ? liveCandidates : candidates,
+            ),
+          ),
         update: jest.fn().mockResolvedValue({}),
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
       },
     };
-    const gateway = { emitMatchResult: jest.fn().mockResolvedValue(undefined) };
+    const gateway = {
+      emitMatchResult: jest.fn().mockResolvedValue(undefined),
+      emitBracketRefresh: jest.fn(),
+    };
     return {
       prisma,
       gateway,
       service: new DesktopEogService(prisma as never, gateway as never),
     };
   };
+  const written = (prisma: any) => prisma.match.updateMany.mock.calls[0]?.[0];
 
-  it("방장·참가자의 IN_PROGRESS 경기에도 저장", async () => {
-    const { prisma, service } = make([
-      candidate({ status: "IN_PROGRESS", completedAt: null, winnerId: null }),
-    ]);
-    await expect(service.record("u0", eog(), NOW)).resolves.toEqual({
+  it("진행 중 경기는 스냅샷 없이 현재 방장·팀으로 맞춰 저장(승패 입력 전 도착)", async () => {
+    const { prisma, service } = make([], [live()]);
+    await expect(service.record("u3", eog(), NOW)).resolves.toEqual({
       matched: true,
       matchId: "m1",
     });
-    expect(prisma.match.update).toHaveBeenCalled();
-    const where = prisma.match.findMany.mock.calls[0][0].where;
-    expect(JSON.stringify(where)).toContain('"roomHostId":"u0"');
-    expect(JSON.stringify(where)).toContain('"userId":"u0"');
+    const data = written(prisma).data;
+    // 블루 진영 T-B — 결과창 2번째 팀, 팀원 이름은 현재 팀 테이블에서
+    expect(data.provisionalResult.blue.players[0]).toMatchObject({
+      userId: "u5",
+      username: "닉5",
+    });
+    expect(data.provisionalResult.gameId).toBe(7123456789);
+    // 진행 중 경기 찾기 — 방장 또는 현재 팀원
+    const liveWhere = JSON.stringify(
+      prisma.match.findMany.mock.calls.find(
+        (c: any) => c[0].where.status === "IN_PROGRESS",
+      )[0].where,
+    );
+    expect(liveWhere).toContain('"hostId":"u3"');
+    expect(liveWhere).toContain('"userId":"u3"');
   });
 
   it("30분 넘은 COMPLETED 는 찾는 범위 밖", async () => {
@@ -90,7 +137,11 @@ describe("DesktopEogService", () => {
     await expect(service.record("u0", eog(), NOW)).resolves.toEqual({
       matched: false,
     });
-    const where = JSON.stringify(prisma.match.findMany.mock.calls[0][0].where);
+    const where = JSON.stringify(
+      prisma.match.findMany.mock.calls.find(
+        (c: any) => c[0].where.status === "COMPLETED",
+      )[0].where,
+    );
     expect(where).toContain(new Date(NOW - 30 * 60_000).toISOString());
   });
 
@@ -108,27 +159,27 @@ describe("DesktopEogService", () => {
     await expect(service.record("u0", eog(), NOW)).resolves.toEqual({
       matched: false,
     });
-    expect(prisma.match.update).not.toHaveBeenCalled();
+    expect(prisma.match.updateMany).not.toHaveBeenCalled();
   });
 
   it("dataCollected·이미 임시 결과 있으면 참가자 결과로 덮어쓰지 않음", async () => {
     for (const over of [
       { dataCollected: true },
-      { provisionalResult: { provisional: true } },
+      { provisionalResult: { provisional: true, gameId: 7123456789 } },
     ]) {
       const { prisma, service } = make([candidate(over)]);
       await expect(service.record("u3", eog(), NOW)).resolves.toEqual({
         matched: true,
         matchId: "m1",
       });
-      expect(prisma.match.update).not.toHaveBeenCalled();
+      expect(prisma.match.updateMany).not.toHaveBeenCalled();
     }
   });
 
   it("블루 진영 팀이 blue 로 — 로스터 팀과 경기 블루 진영으로 맞춘다", async () => {
     const { prisma, service } = make([candidate()]);
     await service.record("u0", eog(), NOW);
-    const data = prisma.match.update.mock.calls[0][0].data;
+    const data = written(prisma).data;
     // 블루 진영은 T-B(결과창 2번째 팀, 패배)
     expect(data.provisionalResult.blue.puuids).toEqual([
       "puuid-5",
@@ -161,7 +212,7 @@ describe("DesktopEogService", () => {
   it("MVP·ACE — 이긴 팀 1위·진 팀 1위", async () => {
     const { prisma, service } = make([candidate()]);
     await service.record("u0", eog(), NOW);
-    const r = prisma.match.update.mock.calls[0][0].data.provisionalResult;
+    const r = written(prisma).data.provisionalResult;
     expect(r.mvp).toMatchObject({ userId: "u0", kills: 9 });
     expect(r.ace).toMatchObject({ userId: "u5", kills: 7 });
   });
@@ -169,21 +220,23 @@ describe("DesktopEogService", () => {
   it("계정 없는 1위는 MVP 비움", async () => {
     const { prisma, service } = make([candidate()]);
     await service.record("u0", eog([1, 1, 1, 1, 1, 1, 1, 1, 1, 20]), NOW);
-    const r = prisma.match.update.mock.calls[0][0].data.provisionalResult;
+    const r = written(prisma).data.provisionalResult;
     expect(r.ace).toBeNull();
   });
 
   it("COMPLETED 경기에 저장하면 오버레이에 알린다, IN_PROGRESS 면 알리지 않는다", async () => {
     const done = make([candidate()]);
     await done.service.record("u0", eog(), NOW);
-    expect(done.gateway.emitMatchResult).toHaveBeenCalledWith("m1", {
-      winnerId: "T-A",
-    });
-    const live = make([
-      candidate({ status: "IN_PROGRESS", completedAt: null, winnerId: null }),
-    ]);
-    await live.service.record("u0", eog(), NOW);
-    expect(live.gateway.emitMatchResult).not.toHaveBeenCalled();
+    expect(done.gateway.emitBracketRefresh).toHaveBeenCalledWith(
+      "room-1",
+      "m1",
+    );
+    const running = make([], [live()]);
+    await running.service.record("u0", eog(), NOW);
+    expect(running.gateway.emitBracketRefresh).not.toHaveBeenCalled();
+    expect(running.gateway.emitMatchResult).not.toHaveBeenCalled();
+    // 경기 방(match:{id})으로는 보내지 않는다 — 다음 경기 화면이 완료로 바뀌지 않게
+    expect(done.gateway.emitMatchResult).not.toHaveBeenCalled();
   });
 
   it("결과창 선수가 로스터 과반을 덮지 못하면 무시(한 명만 넣은 가짜 결과)", async () => {
@@ -198,7 +251,7 @@ describe("DesktopEogService", () => {
     await expect(service.record("u3", fake, NOW)).resolves.toEqual({
       matched: false,
     });
-    expect(prisma.match.update).not.toHaveBeenCalled();
+    expect(prisma.match.updateMany).not.toHaveBeenCalled();
   });
 
   it("같은 puuid 가 겹친 결과창은 무시", async () => {
@@ -213,7 +266,7 @@ describe("DesktopEogService", () => {
     await expect(service.record("u0", dup, NOW)).resolves.toEqual({
       matched: false,
     });
-    expect(prisma.match.update).not.toHaveBeenCalled();
+    expect(prisma.match.updateMany).not.toHaveBeenCalled();
   });
 
   it("방장 결과는 참가자가 먼저 보낸 임시 결과를 덮어쓴다", async () => {
@@ -221,13 +274,14 @@ describe("DesktopEogService", () => {
       candidate({
         provisionalResult: {
           provisional: true,
+          gameId: 7123456789,
           submittedBy: "u3",
           byHost: false,
         },
       }),
     ]);
     await service.record("u0", eog(), NOW);
-    const r = prisma.match.update.mock.calls[0][0].data.provisionalResult;
+    const r = written(prisma).data.provisionalResult;
     expect(r).toMatchObject({ submittedBy: "u0", byHost: true });
   });
 
@@ -236,12 +290,77 @@ describe("DesktopEogService", () => {
       candidate({
         provisionalResult: {
           provisional: true,
+          gameId: 7123456789,
           submittedBy: "u0",
           byHost: true,
         },
       }),
     ]);
     await service.record("u3", eog(), NOW);
-    expect(prisma.match.update).not.toHaveBeenCalled();
+    expect(prisma.match.updateMany).not.toHaveBeenCalled();
+  });
+
+  it("다시 한 판을 하면(나중 gameId) 이전 판 임시 결과를 방장 것이어도 바꾼다", async () => {
+    const { prisma, service } = make([
+      candidate({
+        provisionalResult: {
+          provisional: true,
+          gameId: 7000000000,
+          byHost: true,
+        },
+      }),
+    ]);
+    await service.record("u3", eog(), NOW);
+    expect(written(prisma).data.provisionalResult.gameId).toBe(7123456789);
+  });
+
+  it("같은 판(같은 gameId)의 방장 결과는 참가자가 못 바꾼다", async () => {
+    const { prisma, service } = make([
+      candidate({
+        provisionalResult: {
+          provisional: true,
+          gameId: 7123456789,
+          byHost: true,
+        },
+      }),
+    ]);
+    await service.record("u3", eog(), NOW);
+    expect(prisma.match.updateMany).not.toHaveBeenCalled();
+  });
+
+  it("조건부로 쓴다 — 읽은 뒤 누가 먼저 썼으면(갱신 0건) 다시 읽고 판단", async () => {
+    const at = new Date(NOW - 1000);
+    const { prisma, service } = make([
+      candidate({ provisionalReceivedAt: null }),
+    ]);
+    let completedReads = 0;
+    prisma.match.findMany.mockImplementation(({ where }: any) => {
+      if (where.status === "IN_PROGRESS") return Promise.resolve([]);
+      completedReads++;
+      return Promise.resolve(
+        completedReads === 1
+          ? [candidate({ provisionalReceivedAt: null })]
+          : [
+              candidate({
+                provisionalResult: {
+                  provisional: true,
+                  gameId: 7123456789,
+                  byHost: true,
+                },
+                provisionalReceivedAt: at,
+              }),
+            ],
+      );
+    });
+    prisma.match.updateMany.mockResolvedValueOnce({ count: 0 });
+    await service.record("u3", eog(), NOW);
+    // 첫 쓰기는 「아직 아무도 안 쓴 상태」 조건
+    expect(written(prisma).where).toMatchObject({
+      id: "m1",
+      dataCollected: false,
+      provisionalReceivedAt: null,
+    });
+    // 다시 읽으니 방장 결과가 있음 → 더 쓰지 않음
+    expect(prisma.match.updateMany).toHaveBeenCalledTimes(1);
   });
 });

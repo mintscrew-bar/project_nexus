@@ -1028,6 +1028,15 @@ export class MatchGateway implements OnGatewayConnection, OnGatewayDisconnect {
   }
 
   /** 조작 패널의 즉석 연출 신호(결과 다시 보기·선수 카드)를 방송 오버레이로 보낸다 */
+  /**
+   * 대진표·방송 오버레이만 다시 읽게 한다(경기 방 match:{id} 에는 보내지 않음).
+   * 데스크톱 앱 결과창(임시 결과)이 끝난 경기에 붙었을 때 쓴다 — 경기 방에 match-result 를 다시
+   * 보내면 그 방을 떠나지 않은 사람의 다음 경기 화면이 완료로 바뀔 수 있다.
+   */
+  emitBracketRefresh(roomId: string, matchId: string) {
+    this.server.to(`bracket:${roomId}`).emit("match-result", { matchId });
+  }
+
   emitBroadcastCue(roomId: string, cue: Record<string, unknown>) {
     this.server.to(`bracket:${roomId}`).emit("broadcast-cue", cue);
   }

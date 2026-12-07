@@ -42,6 +42,8 @@ export type BroadcastScene =
  * 멈춘다(scenes.tsx MatchResultScene). 스코어보드를 읽을 시간까지 22초.
  */
 const RESULT_SCENE_MS = 22_000;
+/** 데스크톱 앱 결과창이 이 안에 늦게 오면 결과 장면을 다시 띄운다(그 뒤면 안 띄운다) */
+const LATE_PROVISIONAL_MAX_MS = 3 * 60_000;
 const SIDE_SWAP_SCENE_MS = 4_000;
 /**
  * 중계 중인 경기 화면에 다른 경기 결과를 띄워 두는 시간.
@@ -1130,10 +1132,12 @@ export class BroadcastService {
         latestCompleted.provisionalReceivedAt?.getTime() ?? 0;
       const nextMatchStarted =
         !!liveMatch?.startedAt && liveMatch.startedAt.getTime() > completedMs;
+      // 완료 3분이 넘어 온 결과(오프라인이던 앱)로는 지난 결과에 돌아가지 않는다
+      const lateButFresh =
+        provisionalMs > completedMs + RESULT_SCENE_MS &&
+        provisionalMs - completedMs <= LATE_PROVISIONAL_MAX_MS;
       const resultFrom =
-        provisionalMs > completedMs + RESULT_SCENE_MS && !nextMatchStarted
-          ? provisionalMs
-          : completedMs;
+        lateButFresh && !nextMatchStarted ? provisionalMs : completedMs;
       const resultUntil = resultFrom + RESULT_SCENE_MS;
       if (now <= resultUntil) {
         return { scene: "result", nextChangeAt: resultUntil };
