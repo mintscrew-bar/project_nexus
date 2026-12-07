@@ -300,13 +300,41 @@ describe("DesktopEogService", () => {
     expect(prisma.match.updateMany).not.toHaveBeenCalled();
   });
 
-  it("다시 한 판을 하면(나중 gameId) 이전 판 임시 결과를 방장 것이어도 바꾼다", async () => {
+  it("다시 한 판을 하면(나중 gameId) 방장 결과는 방장이 새 판으로 바꾼다", async () => {
     const { prisma, service } = make([
       candidate({
         provisionalResult: {
           provisional: true,
           gameId: 7000000000,
           byHost: true,
+        },
+      }),
+    ]);
+    await service.record("u0", eog(), NOW);
+    expect(written(prisma).data.provisionalResult.gameId).toBe(7123456789);
+  });
+
+  it("참가자가 더 큰 gameId 를 보내도 방장 결과는 못 바꾼다(게임 번호는 보내는 쪽이 정함)", async () => {
+    const { prisma, service } = make([
+      candidate({
+        provisionalResult: {
+          provisional: true,
+          gameId: 7000000000,
+          byHost: true,
+        },
+      }),
+    ]);
+    await service.record("u3", eog(), NOW);
+    expect(prisma.match.updateMany).not.toHaveBeenCalled();
+  });
+
+  it("참가자 결과는 다른 참가자의 나중 판 결과로 바뀐다", async () => {
+    const { prisma, service } = make([
+      candidate({
+        provisionalResult: {
+          provisional: true,
+          gameId: 7000000000,
+          byHost: false,
         },
       }),
     ]);

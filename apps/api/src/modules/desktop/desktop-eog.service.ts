@@ -236,8 +236,8 @@ export class DesktopEogService {
   }
 
   /**
-   * 쓸지 — Riot 기록이 있으면 필요 없다. 다시 한 판을 했으면(나중 gameId) 새 판으로 바꾸고,
-   * 같은 판이면 먼저 온 것을 쓰되 방장 결과가 참가자 결과를 덮어쓴다(방장 결과는 고정).
+   * 쓸지 — Riot 기록이 있으면 필요 없다. 방장 결과는 방장만 바꾼다. 그 안에서 다시 한 판을
+   * 했으면(나중 gameId) 새 판으로 바꾸고, 같은 판이면 먼저 온 것을 쓰되 방장 결과가 참가자 결과를 덮어쓴다.
    */
   private shouldWrite(
     match: EogCandidate,
@@ -247,6 +247,9 @@ export class DesktopEogService {
     if (match.dataCollected) return false;
     const existing = match.provisionalResult as StoredProvisional | null;
     if (!existing) return true;
+    // 방장 결과는 방장만 바꾼다 — 게임 번호는 보내는 쪽이 정하므로, 참가자가 큰 번호를 넣어
+    // 방장 결과를 덮어쓰지 못하게 한다(다시 한 판을 한 경우도 방장 앱이 보내야 바뀐다)
+    if (existing.byHost && !byHost) return false;
     const existingGame = existing.gameId ?? 0;
     if (gameId > existingGame) return true;
     if (gameId < existingGame) return false;
