@@ -87,9 +87,9 @@ fn delete_event_clears_session() {
 }
 
 #[test]
-fn subscribes_three_events() {
+fn subscribes_all_events() {
     let msgs = subscribe_messages();
-    assert_eq!(msgs.len(), 3);
+    assert_eq!(msgs.len(), 4);
     assert!(msgs.iter().all(|m| m.starts_with("[5,\"OnJsonApiEvent_")));
 }
 

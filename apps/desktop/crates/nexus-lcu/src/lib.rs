@@ -9,6 +9,7 @@
 
 pub mod credentials;
 pub mod draft;
+pub mod eog;
 pub mod state;
 pub mod wamp;
 
@@ -18,5 +19,6 @@ pub use credentials::{
 pub use draft::{
     normalize_session, ActionType, DraftPhase, LiveDraftPlayer, LiveDraftSide, LiveDraftState, Side,
 };
+pub use eog::{normalize_eog, EogPlayer, EogResult, EogTeam};
 pub use state::{LcuConnection, LcuState};
 pub use wamp::{parse_wamp_message, subscribe_messages, WampEvent};

@@ -1,6 +1,7 @@
 //! 이벤트를 받아 쌓는 롤 클라이언트 현재 상태 — 앱 본체가 다리(사이트)·송출(3단계)에 나눠 준다.
 
 use crate::draft::{normalize_session, DraftPhase, LiveDraftState};
+use crate::eog::{normalize_eog, EogResult};
 use crate::wamp::WampEvent;
 use serde::Serialize;
 use serde_json::Value;
@@ -24,6 +25,8 @@ pub struct LcuState {
     /// 지금 로비가 사설방인지 — 2단계 정찰은 사설방에서만 켠다
     pub is_custom: bool,
     pub draft: Option<LiveDraftState>,
+    /// 마지막 사설방 게임의 결과창 — 앱 본체가 넥서스로 한 번 보낸다
+    pub eog: Option<EogResult>,
 }
 
 impl LcuState {
@@ -60,6 +63,13 @@ impl LcuState {
                     }
                 }
             }
+            WampEvent::EndOfGame(Some(block)) => {
+                // 사설방 결과창만 남긴다(normalize_eog 가 판정). 지워짐(None)은 무시 — 마지막 값 유지
+                if let Some(eog) = normalize_eog(&block) {
+                    self.eog = Some(eog);
+                }
+            }
+            WampEvent::EndOfGame(None) => {}
             WampEvent::Lobby(lobby) => {
                 self.is_custom = lobby
                     .as_ref()

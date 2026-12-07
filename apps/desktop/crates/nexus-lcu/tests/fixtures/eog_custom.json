@@ -1,0 +1,273 @@
+{
+ "_note": "공개된 결과창 형식으로 손으로 만든 고정 데이터 — 기록 모드 실측으로 교체할 것",
+ "gameId": 7123456789,
+ "gameLength": 1436,
+ "gameMode": "CLASSIC",
+ "gameType": "CUSTOM_GAME",
+ "queueType": "",
+ "isRanked": false,
+ "teams": [
+  {
+   "teamId": 100,
+   "isWinningTeam": true,
+   "players": [
+    {
+     "puuid": "puuid-0",
+     "riotIdGameName": "하늘바람",
+     "riotIdTagLine": "KR1",
+     "championName": "Aatrox",
+     "summonerName": "",
+     "items": [
+      3071,
+      3047,
+      0,
+      0,
+      0,
+      0,
+      3364
+     ],
+     "stats": {
+      "CHAMPIONS_KILLED": 5,
+      "NUM_DEATHS": 2,
+      "ASSISTS": 7,
+      "TOTAL_DAMAGE_DEALT_TO_CHAMPIONS": 15000,
+      "GOLD_EARNED": 11000,
+      "MINIONS_KILLED": 180,
+      "NEUTRAL_MINIONS_KILLED": 12
+     }
+    },
+    {
+     "puuid": "puuid-1",
+     "riotIdGameName": "별똥별",
+     "riotIdTagLine": "KR1",
+     "championName": "Vi",
+     "summonerName": "",
+     "items": [
+      3071,
+      3047,
+      0,
+      0,
+      0,
+      0,
+      3364
+     ],
+     "stats": {
+      "CHAMPIONS_KILLED": 6,
+      "NUM_DEATHS": 2,
+      "ASSISTS": 7,
+      "TOTAL_DAMAGE_DEALT_TO_CHAMPIONS": 16000,
+      "GOLD_EARNED": 11100,
+      "MINIONS_KILLED": 180,
+      "NEUTRAL_MINIONS_KILLED": 12
+     }
+    },
+    {
+     "puuid": "puuid-2",
+     "riotIdGameName": "새벽달",
+     "riotIdTagLine": "KR1",
+     "championName": "Ahri",
+     "summonerName": "",
+     "items": [
+      3071,
+      3047,
+      0,
+      0,
+      0,
+      0,
+      3364
+     ],
+     "stats": {
+      "CHAMPIONS_KILLED": 7,
+      "NUM_DEATHS": 2,
+      "ASSISTS": 7,
+      "TOTAL_DAMAGE_DEALT_TO_CHAMPIONS": 17000,
+      "GOLD_EARNED": 11200,
+      "MINIONS_KILLED": 180,
+      "NEUTRAL_MINIONS_KILLED": 12
+     }
+    },
+    {
+     "puuid": "puuid-3",
+     "riotIdGameName": "노을빛",
+     "riotIdTagLine": "KR1",
+     "championName": "Jinx",
+     "summonerName": "",
+     "items": [
+      3071,
+      3047,
+      0,
+      0,
+      0,
+      0,
+      3364
+     ],
+     "stats": {
+      "CHAMPIONS_KILLED": 8,
+      "NUM_DEATHS": 2,
+      "ASSISTS": 7,
+      "TOTAL_DAMAGE_DEALT_TO_CHAMPIONS": 18000,
+      "GOLD_EARNED": 11300,
+      "MINIONS_KILLED": 180,
+      "NEUTRAL_MINIONS_KILLED": 12
+     }
+    },
+    {
+     "puuid": "puuid-4",
+     "riotIdGameName": "은하수",
+     "riotIdTagLine": "KR1",
+     "championName": "Thresh",
+     "summonerName": "",
+     "items": [
+      3071,
+      3047,
+      0,
+      0,
+      0,
+      0,
+      3364
+     ],
+     "stats": {
+      "CHAMPIONS_KILLED": 9,
+      "NUM_DEATHS": 2,
+      "ASSISTS": 7,
+      "TOTAL_DAMAGE_DEALT_TO_CHAMPIONS": 19000,
+      "GOLD_EARNED": 11400,
+      "MINIONS_KILLED": 180,
+      "NEUTRAL_MINIONS_KILLED": 12
+     }
+    }
+   ]
+  },
+  {
+   "teamId": 200,
+   "isWinningTeam": false,
+   "players": [
+    {
+     "puuid": "puuid-5",
+     "riotIdGameName": "바람개비",
+     "riotIdTagLine": "KR1",
+     "championName": "KSante",
+     "summonerName": "",
+     "items": [
+      3071,
+      3047,
+      0,
+      0,
+      0,
+      0,
+      3364
+     ],
+     "stats": {
+      "CHAMPIONS_KILLED": 10,
+      "NUM_DEATHS": 2,
+      "ASSISTS": 7,
+      "TOTAL_DAMAGE_DEALT_TO_CHAMPIONS": 20000,
+      "GOLD_EARNED": 11500,
+      "MINIONS_KILLED": 180,
+      "NEUTRAL_MINIONS_KILLED": 12
+     }
+    },
+    {
+     "puuid": "puuid-6",
+     "riotIdGameName": "모래시계",
+     "riotIdTagLine": "KR1",
+     "championName": "Sejuani",
+     "summonerName": "",
+     "items": [
+      3071,
+      3047,
+      0,
+      0,
+      0,
+      0,
+      3364
+     ],
+     "stats": {
+      "CHAMPIONS_KILLED": 11,
+      "NUM_DEATHS": 2,
+      "ASSISTS": 7,
+      "TOTAL_DAMAGE_DEALT_TO_CHAMPIONS": 21000,
+      "GOLD_EARNED": 11600,
+      "MINIONS_KILLED": 180,
+      "NEUTRAL_MINIONS_KILLED": 12
+     }
+    },
+    {
+     "puuid": "puuid-7",
+     "riotIdGameName": "달무리",
+     "riotIdTagLine": "KR1",
+     "championName": "Azir",
+     "summonerName": "",
+     "items": [
+      3071,
+      3047,
+      0,
+      0,
+      0,
+      0,
+      3364
+     ],
+     "stats": {
+      "CHAMPIONS_KILLED": 12,
+      "NUM_DEATHS": 2,
+      "ASSISTS": 7,
+      "TOTAL_DAMAGE_DEALT_TO_CHAMPIONS": 22000,
+      "GOLD_EARNED": 11700,
+      "MINIONS_KILLED": 180,
+      "NEUTRAL_MINIONS_KILLED": 12
+     }
+    },
+    {
+     "puuid": "puuid-8",
+     "riotIdGameName": "해오름",
+     "riotIdTagLine": "KR1",
+     "championName": "Varus",
+     "summonerName": "",
+     "items": [
+      3071,
+      3047,
+      0,
+      0,
+      0,
+      0,
+      3364
+     ],
+     "stats": {
+      "CHAMPIONS_KILLED": 13,
+      "NUM_DEATHS": 2,
+      "ASSISTS": 7,
+      "TOTAL_DAMAGE_DEALT_TO_CHAMPIONS": 23000,
+      "GOLD_EARNED": 11800,
+      "MINIONS_KILLED": 180,
+      "NEUTRAL_MINIONS_KILLED": 12
+     }
+    },
+    {
+     "puuid": "puuid-9",
+     "riotIdGameName": "구름다리",
+     "riotIdTagLine": "KR1",
+     "championName": "Rell",
+     "summonerName": "",
+     "items": [
+      3071,
+      3047,
+      0,
+      0,
+      0,
+      0,
+      3364
+     ],
+     "stats": {
+      "CHAMPIONS_KILLED": 14,
+      "NUM_DEATHS": 2,
+      "ASSISTS": 7,
+      "TOTAL_DAMAGE_DEALT_TO_CHAMPIONS": 24000,
+      "GOLD_EARNED": 11900,
+      "MINIONS_KILLED": 180,
+      "NEUTRAL_MINIONS_KILLED": 12
+     }
+    }
+   ]
+  }
+ ]
+}
