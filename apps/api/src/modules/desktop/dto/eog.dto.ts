@@ -12,6 +12,7 @@ import {
   Min,
   ValidateNested,
 } from "class-validator";
+import { KeepRaw } from "../../../common/keep-raw.decorator";
 
 /** 결과창 선수 한 줄 — 앱(nexus-lcu EogPlayer)과 같은 모양 */
 export class EogPlayerDto {
@@ -29,7 +30,10 @@ export class EogPlayerDto {
 }
 
 export class EogTeamDto {
-  @IsBoolean() isWinning!: boolean;
+  // 전역 변환이 "false" 를 true 로 바꾸지 않게 원래 값 그대로 검사한다(패배 팀이 승리로 뒤집히는 일 방지)
+  @KeepRaw()
+  @IsBoolean()
+  isWinning!: boolean;
   @IsArray()
   @ArrayMaxSize(5)
   @ValidateNested({ each: true })
