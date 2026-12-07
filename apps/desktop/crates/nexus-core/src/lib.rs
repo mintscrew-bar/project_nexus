@@ -48,11 +48,23 @@ pub fn deep_link_path(url: &Url) -> Option<String> {
         .query_pairs()
         .find(|(k, _)| k == "path")
         .map(|(_, v)| v.into_owned())?;
-    // `//evil.com` 같은 다른 사이트 주소를 막는다
-    if !path.starts_with('/') || path.starts_with("//") || path.starts_with("/\\") {
+    // 제어 문자(탭·줄바꿈 — 주소 해석에서 지워진다)·역슬래시는 받지 않는다
+    if path.chars().any(|c| c.is_control() || c == '\\') {
         return None;
     }
+    // 문자열 모양이 아니라 실제로 이어 붙인 결과가 같은 출처인지로 판정한다
+    let probe = Url::parse("https://nexus.invalid").ok()?;
+    join_site_path(&probe, &path)?;
     Some(path)
+}
+
+/// 사이트 안 경로를 이어 붙인다. 결과가 사이트 출처를 벗어나면(`//evil.com` 등) None.
+pub fn join_site_path(site: &Url, path: &str) -> Option<Url> {
+    if !path.starts_with('/') || path.chars().any(|c| c.is_control() || c == '\\') {
+        return None;
+    }
+    let joined = site.join(path).ok()?;
+    (joined.origin() == site.origin()).then_some(joined)
 }
 
 /// `GET /api/desktop/me` 결과

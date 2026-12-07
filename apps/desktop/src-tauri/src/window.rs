@@ -27,7 +27,8 @@ pub fn show_main(app: &AppHandle) {
 
 /// 사이트 안 경로(`/lol/rooms/abc`)로 연다 — nexus:// 링크
 pub fn open_path(app: &AppHandle, path: &str) {
-    let Ok(url) = site_url().join(path) else {
+    // 이어 붙인 결과가 사이트 출처일 때만 연다
+    let Some(url) = nexus_core::join_site_path(&site_url(), path) else {
         return;
     };
     if let Some(window) = app.get_webview_window(MAIN) {

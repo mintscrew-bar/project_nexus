@@ -86,3 +86,32 @@ fn riot_installs_lists_league_dirs() {
     );
     assert!(league_dirs_from_riot_installs("not json").is_empty());
 }
+
+#[test]
+fn deep_link_rejects_tricky_paths() {
+    let p = |u: &str| deep_link_path(&Url::parse(u).unwrap());
+    // 탭·줄바꿈은 주소 해석에서 지워져 //evil.com 이 된다
+    assert_eq!(p("nexus://open?path=/%09/evil.com"), None);
+    assert_eq!(p("nexus://open?path=/%0A/evil.com"), None);
+    assert_eq!(p("nexus://open?path=/%5Cevil.com"), None);
+    assert_eq!(p("nexus://open?path=/lol%5Crooms"), None);
+    assert_eq!(p("nexus://open?path=/%2F%2Fevil.com"), None);
+    // 평범한 경로·쿼리는 그대로
+    assert_eq!(
+        p("nexus://open?path=/lol/rooms/a-b_c?tab=1").as_deref(),
+        Some("/lol/rooms/a-b_c?tab=1")
+    );
+}
+
+#[test]
+fn site_path_join_stays_on_site() {
+    let site = Url::parse("https://labs-nexus.com").unwrap();
+    assert_eq!(
+        join_site_path(&site, "/lol/rooms/1")
+            .map(|u| u.to_string())
+            .as_deref(),
+        Some("https://labs-nexus.com/lol/rooms/1")
+    );
+    assert_eq!(join_site_path(&site, "//evil.com/x"), None);
+    assert_eq!(join_site_path(&site, "/\t/evil.com"), None);
+}
