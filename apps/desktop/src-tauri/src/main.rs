@@ -6,6 +6,7 @@
 
 mod bridge;
 mod device_key;
+mod eog_sender;
 mod lcu_client;
 mod recorder;
 mod tray;
@@ -107,6 +108,8 @@ fn main() {
             };
 
             lcu_client::spawn(lcu_tx.clone(), recorder);
+            // 사설방 게임이 끝나면 결과창을 넥서스로(방송용 임시 결과)
+            eog_sender::spawn(handle.clone(), lcu_rx.clone());
             tray::watch_status(handle.clone(), lcu_rx.clone());
             device_key::spawn_periodic_check(handle.clone());
 
