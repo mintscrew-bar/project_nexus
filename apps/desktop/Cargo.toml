@@ -4,7 +4,9 @@
 # - src-tauri         : 타우리 앱 (윈도우 CI 에서만 빌드)
 [workspace]
 resolver = "2"
-members = ["crates/nexus-lcu"]
+members = ["crates/nexus-lcu", "crates/nexus-core", "src-tauri"]
+# 리눅스(운영 호스트)에서는 타우리 크레이트를 빌드하지 않는다 — 기본은 순수 크레이트 둘만
+default-members = ["crates/nexus-lcu", "crates/nexus-core"]
 
 [workspace.package]
 edition = "2021"
