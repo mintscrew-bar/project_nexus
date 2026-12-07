@@ -15,6 +15,7 @@ import { useFriendStore } from "@/stores/friend-store";
 import { NEXUS_DISCORD_INVITE_URL } from "@/lib/constants";
 import { GameSwitcher } from "@/components/layout/GameSwitcher";
 import { BgmToggle } from "@/components/bgm/BgmToggle";
+import { DesktopLcuStatus } from "./DesktopLcuStatus";
 import { NotificationBell } from "@/components/NotificationBell";
 import { MedalChip } from "@/components/cosmetics/MedalChip";
 import { gamePath, useNavigationGame } from "@/hooks/useCurrentGame";
@@ -164,6 +165,8 @@ export function Header() {
           폰(640px 미만)에서는 헤더 자리를 아끼려고 햄버거 메뉴 안으로 옮긴다.
         */}
         <BgmToggle className="hidden sm:block" />
+        {/* 데스크톱 앱 안에서만 — 롤 클라이언트 연결 상태 */}
+        <DesktopLcuStatus />
         {/* 가진 메달 — 늘 보이게. 새로 받으면 「+N」이 떠오르고, 오늘 출석 전이면 점이 뜬다 */}
         {clientIsAuthenticated && <MedalChip />}
         {/* 친구 목록 버튼: 마운트 후에만 표시하여 뱃지 카운트 hydration 불일치 방지 */}

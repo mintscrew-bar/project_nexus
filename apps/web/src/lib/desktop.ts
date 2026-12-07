@@ -1,0 +1,38 @@
+/**
+ * 넥서스 데스크톱 앱 다리 (docs/features/2026-12-07-nexus-desktop-design.md 2절).
+ *
+ * 앱 본체가 넥서스 출처(https://labs-nexus.com)에서만 `window.nexusDesktop` 을 넣어 준다.
+ * 브라우저에서는 이 객체가 없고, 여기 함수들은 전부 아무 일도 하지 않는다.
+ * 롤 클라이언트를 직접 부르는 통로는 일부러 없다 — 본체가 정리한 상태만 받는다.
+ */
+
+export type LcuConnection = "searching" | "connected" | "disconnected";
+
+export interface DesktopStatus {
+  /** PC 열쇠를 받아 두었는지 */
+  paired: boolean;
+  /** 롤 클라이언트 연결 */
+  lcu: LcuConnection;
+  /** 롤 게임 흐름 단계(None·Lobby·ChampSelect·InProgress …). 클라이언트가 없으면 null */
+  phase: string | null;
+}
+
+export interface NexusDesktopBridge {
+  version(): Promise<string>;
+  status(): Promise<DesktopStatus>;
+  /** 상태가 바뀔 때마다 부른다. 돌려받은 함수로 구독을 끊는다 */
+  onStatus(cb: (s: DesktopStatus) => void): () => void;
+  pair(key: string): Promise<void>;
+  unpair(): Promise<void>;
+  openExternal(url: string): Promise<void>;
+  setAutostart(on: boolean): Promise<void>;
+  getAutostart(): Promise<boolean>;
+}
+
+/** 앱 안이면 다리, 브라우저(또는 서버 렌더)면 null */
+export function getDesktopBridge(): NexusDesktopBridge | null {
+  if (typeof window === "undefined") return null;
+  const bridge = (window as Window & { nexusDesktop?: NexusDesktopBridge })
+    .nexusDesktop;
+  return bridge ?? null;
+}

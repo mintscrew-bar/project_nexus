@@ -8,6 +8,7 @@ import { PageViewTracker } from "@/components/analytics/PageViewTracker";
 import { AdSenseScript } from "@/components/ads/AdSenseScript";
 import { GAMES, GAME_TITLES } from "@nexus/types";
 import { withoutGamePrefix } from "@/lib/game-links";
+import { useDesktopBridge } from "@/hooks/useDesktopBridge";
 
 /** 게임 프리픽스 아래로 옮겨간 비공개 화면 (`/lol/auction`, `/pubg/draft` …) */
 const GAME_SCOPED_PRIVATE = ["profile", "role-selection", "draft", "auction"];
@@ -41,6 +42,10 @@ function matchesRoutePrefix(pathname: string, prefixes: string[]) {
 
 export function ThirdPartyScripts() {
   const pathname = usePathname();
+  // 데스크톱 앱 안에서는 애드센스를 넣지 않는다 — 애드센스 정책이 데스크톱 앱 안 게재를 금지한다.
+  // 판별 전(첫 렌더)에도 넣지 않아야 앱에서 한 번이라도 스크립트가 실리지 않는다.
+  const { ready: desktopChecked, bridge: desktopBridge } = useDesktopBridge();
+  const showAds = desktopChecked && !desktopBridge;
   const isPrivateRoute =
     matchesRoutePrefix(pathname, PRIVATE_ROUTE_PREFIXES) ||
     PRIVATE_ROUTE_PATTERNS.some((pattern) =>
@@ -65,7 +70,7 @@ export function ThirdPartyScripts() {
 
   return (
     <>
-      <AdSenseScript />
+      {showAds && <AdSenseScript />}
       <GoogleAnalytics />
       <Suspense fallback={null}>
         <PageViewTracker />

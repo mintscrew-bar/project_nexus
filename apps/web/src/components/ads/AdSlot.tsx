@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import { ADSENSE_CLIENT, ADSENSE_SLOTS, type AdSlotKey } from "@/lib/adsense";
+import { useDesktopBridge } from "@/hooks/useDesktopBridge";
 
 const ADSENSE_SCRIPT_ID = "adsense-loader";
 
@@ -62,7 +63,10 @@ export function AdSlot({
   showPlaceholder = false,
 }: AdSlotProps) {
   const insRef = useRef<HTMLModElement>(null);
-  const slot = ADSENSE_SLOTS[slotKey];
+  // 데스크톱 앱 안에서는 광고 칸을 자리째 숨긴다(애드센스 정책). 판별 전에도 요청하지 않는다
+  const { ready: desktopChecked, bridge: desktopBridge } = useDesktopBridge();
+  const slot =
+    desktopChecked && !desktopBridge ? ADSENSE_SLOTS[slotKey] : "";
 
   useEffect(() => {
     const el = insRef.current;
@@ -110,6 +114,8 @@ export function AdSlot({
 
     return () => observer.disconnect();
   }, [slot]);
+
+  if (desktopBridge) return null;
 
   // 슬롯 ID 미설정 — 안전 모드: 아무것도 렌더하지 않음
   if (!slot) {

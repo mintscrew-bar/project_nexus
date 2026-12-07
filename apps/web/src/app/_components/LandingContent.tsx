@@ -20,6 +20,7 @@ import { Logo } from "@/components/Logo";
 import { LandingBodyScroll } from "./LandingBodyScroll";
 import { UserMenu } from "@/components/UserMenu";
 import { BgmToggle } from "@/components/bgm/BgmToggle";
+import { DesktopLcuStatus } from "@/components/layout/DesktopLcuStatus";
 import { AdSlotCard } from "@/components/ads/AdSlot";
 import { LandingMobileNav } from "./LandingMobileNav";
 import { LiveStreamersSection } from "@/components/home/LiveStreamersSection";
@@ -1183,6 +1184,8 @@ function LandingHeader() {
             프로필은 게임을 이름으로 고르게 한다.
           */}
           {/* 랜딩에서도 배경음악이 나오므로 끄는 버튼을 같이 둔다 */}
+          {/* 데스크톱 앱 안에서만 — 롤 클라이언트 연결 상태 */}
+          <DesktopLcuStatus />
           <BgmToggle />
           <UserMenu />
         </div>
