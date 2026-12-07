@@ -1,0 +1,44 @@
+// 넥서스 데스크톱 앱 다리 — 앱 본체가 모든 페이지에 넣지만, 넥서스 출처에서만 다리를 연다.
+// 사이트 쪽 형태: apps/web/src/lib/desktop.ts 의 NexusDesktopBridge.
+// 롤 클라이언트를 직접 부르는 통로는 없다 — 본체가 정리한 상태만 준다.
+(function () {
+  var SITE_ORIGIN = "__NEXUS_SITE_ORIGIN__";
+  if (location.origin !== SITE_ORIGIN) return;
+  var internals = window.__TAURI_INTERNALS__;
+  if (!internals || window.nexusDesktop) return;
+  var invoke = function (cmd, args) {
+    return internals.invoke(cmd, args || {});
+  };
+  var bridge = {
+    version: function () { return invoke("desktop_version"); },
+    status: function () { return invoke("desktop_status"); },
+    // 상태 알림 — 2초마다 물어보고 바뀌었을 때만 부른다(이벤트 내부 API 에 기대지 않으려고)
+    onStatus: function (cb) {
+      var last = null;
+      var alive = true;
+      var tick = function () {
+        if (!alive) return;
+        invoke("desktop_status")
+          .then(function (s) {
+            var key = JSON.stringify(s);
+            if (alive && key !== last) {
+              last = key;
+              cb(s);
+            }
+          })
+          .catch(function () {})
+          .finally(function () {
+            if (alive) setTimeout(tick, 2000);
+          });
+      };
+      tick();
+      return function () { alive = false; };
+    },
+    pair: function (key) { return invoke("desktop_pair", { key: key }); },
+    unpair: function () { return invoke("desktop_unpair"); },
+    openExternal: function (url) { return invoke("desktop_open_external", { url: url }); },
+    setAutostart: function (on) { return invoke("desktop_set_autostart", { on: on }); },
+    getAutostart: function () { return invoke("desktop_get_autostart"); },
+  };
+  Object.defineProperty(window, "nexusDesktop", { value: Object.freeze(bridge), writable: false });
+})();

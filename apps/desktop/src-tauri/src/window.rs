@@ -46,6 +46,8 @@ fn create(app: &AppHandle, start: Url) {
         .title("Nexus")
         .inner_size(1280.0, 800.0)
         .min_inner_size(1024.0, 640.0)
+        // 넥서스 출처에서만 window.nexusDesktop 을 연다(스크립트 안에서 출처 확인)
+        .initialization_script(&crate::bridge::init_script())
         .on_navigation(move |url| match classify_navigation(url, &site) {
             NavTarget::InApp => true,
             NavTarget::External => {

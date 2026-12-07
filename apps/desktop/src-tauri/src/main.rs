@@ -4,12 +4,15 @@
 //! - 본체: 롤 클라이언트(LCU)를 읽어 상태를 쌓는다(읽기만).
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod bridge;
+mod device_key;
 mod lcu_client;
 mod recorder;
 mod tray;
 mod window;
 
 use nexus_lcu::LcuState;
+use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 use tauri::{Manager, RunEvent};
 use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
@@ -24,6 +27,8 @@ pub struct AppState {
     pub recorder: Arc<recorder::Recorder>,
     pub lcu: watch::Receiver<LcuState>,
     pub tray: Mutex<Option<tray::TrayItems>>,
+    /// PC 열쇠를 갖고 있는지 — 시작 시 보관함, 이후 열쇠 확인 결과로 갱신
+    pub paired: AtomicBool,
 }
 
 fn main() {
@@ -40,6 +45,15 @@ fn main() {
             Some(vec![HIDDEN_ARG]),
         ))
         .plugin(tauri_plugin_opener::init())
+        .invoke_handler(tauri::generate_handler![
+            bridge::desktop_version,
+            bridge::desktop_status,
+            bridge::desktop_pair,
+            bridge::desktop_unpair,
+            bridge::desktop_open_external,
+            bridge::desktop_set_autostart,
+            bridge::desktop_get_autostart,
+        ])
         .setup(move |app| {
             let handle = app.handle().clone();
             let data_dir = app.path().app_data_dir()?;
@@ -49,6 +63,7 @@ fn main() {
                 recorder: recorder.clone(),
                 lcu: lcu_rx.clone(),
                 tray: Mutex::new(None),
+                paired: AtomicBool::new(device_key::load().is_some()),
             });
 
             let items = tray::build(app)?;
@@ -85,6 +100,7 @@ fn main() {
 
             lcu_client::spawn(lcu_tx.clone(), recorder);
             tray::watch_status(handle.clone(), lcu_rx.clone());
+            device_key::spawn_periodic_check(handle.clone());
 
             let hidden = std::env::args().any(|a| a == HIDDEN_ARG);
             if !hidden && !opened_by_link {
