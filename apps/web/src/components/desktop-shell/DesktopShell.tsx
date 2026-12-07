@@ -4,6 +4,7 @@ import { Suspense, useEffect } from "react";
 import { useFriendStore } from "@/stores/friend-store";
 import { DesktopTitleBar } from "./DesktopTitleBar";
 import { DesktopNav } from "./DesktopNav";
+import { useDesktopAutoRoute } from "./useDesktopAutoRoute";
 
 /** 친구창 열림 상태 — 다음 화면·다음 실행에도 이어진다 */
 const SOCIAL_OPEN_KEY = "nexus.desktop.socialOpen";
@@ -46,9 +47,32 @@ export function DesktopShell() {
     });
   }, []);
 
+  // 게임이 끝나면 결과 화면으로(입력 중이면 알림만)
+  const autoRoute = useDesktopAutoRoute();
+
   return (
     <>
       <DesktopTitleBar />
+      {autoRoute.notice && (
+        <div className="fixed left-1/2 top-12 z-[61] flex -translate-x-1/2 items-center gap-2 rounded-full bg-bg-elevated px-3 py-1.5 text-xs font-bold shadow-xl">
+          게임이 끝났어요
+          <button
+            type="button"
+            onClick={autoRoute.open}
+            className="rounded-full bg-accent-primary px-2.5 py-1 text-white"
+          >
+            결과 보기
+          </button>
+          <button
+            type="button"
+            onClick={autoRoute.dismiss}
+            className="px-1 text-text-muted"
+            aria-label="알림 닫기"
+          >
+            ✕
+          </button>
+        </div>
+      )}
       <Suspense fallback={null}>
         <DesktopNav />
       </Suspense>

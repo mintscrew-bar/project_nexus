@@ -5,6 +5,8 @@ import { DesktopDeviceGuard } from "./desktop-device.guard";
 import { DesktopEogService } from "./desktop-eog.service";
 import { DesktopHomeService } from "./desktop-home.service";
 import { MatchModule } from "../match/match.module";
+import { BroadcastModule } from "../broadcast/broadcast.module";
+import { DesktopResultService } from "./desktop-result.service";
 
 /**
  * 넥서스 데스크톱 앱 (docs/features/2026-12-07-nexus-desktop-design.md).
@@ -12,13 +14,14 @@ import { MatchModule } from "../match/match.module";
  */
 @Module({
   // 결과창이 오면 오버레이에 알리려고 MatchGateway 를 쓴다
-  imports: [MatchModule],
+  imports: [MatchModule, BroadcastModule],
   controllers: [DesktopController],
   providers: [
     DesktopService,
     DesktopDeviceGuard,
     DesktopEogService,
     DesktopHomeService,
+    DesktopResultService,
   ],
   exports: [DesktopService, DesktopDeviceGuard],
 })

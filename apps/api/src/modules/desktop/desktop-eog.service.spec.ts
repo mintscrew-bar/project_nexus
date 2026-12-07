@@ -202,6 +202,8 @@ describe("DesktopEogService", () => {
       gameDuration: 1436,
     });
     expect(data.provisionalReceivedAt).toEqual(new Date(NOW));
+    // 결과창 1번 팀(블루 진영 아님)이 이겼으므로 승리 진영은 레드
+    expect(data.provisionalResult.winnerSide).toBe("red");
     // 공식 칸은 건드리지 않는다
     expect(Object.keys(data).sort()).toEqual([
       "provisionalReceivedAt",

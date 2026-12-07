@@ -754,6 +754,17 @@ export interface DesktopActiveRoom {
   hostName: string | null;
 }
 
+/** 데스크톱 앱 게임 종료 결과 — result 는 방송 결과 장면과 같은 모양(임시면 provisional) */
+export interface DesktopLastResult {
+  matchId: string;
+  roomName: string | null;
+  completedAt: string | null;
+  winnerSide: "blue" | "red" | null;
+  blueName: string | null;
+  redName: string | null;
+  result: any;
+}
+
 /** 넥서스 데스크톱 앱 PC 열쇠 — 발급(앱 안 로그인 시)·목록·끊기 */
 export const desktopApi = {
   issueDevice: async (input: {
@@ -771,6 +782,11 @@ export const desktopApi = {
   home: async (): Promise<{ activeRoom: DesktopActiveRoom | null }> => {
     const response = await apiClient.get("/desktop/home");
     return response.data;
+  },
+  /** 게임 종료 결과 화면 — 내 가장 최근 판 결과(없으면 null) */
+  lastResult: async (): Promise<DesktopLastResult | null> => {
+    const response = await apiClient.get("/desktop/last-result");
+    return response.data || null;
   },
   revokeDevice: async (id: string): Promise<{ ok: true }> => {
     const response = await apiClient.delete(

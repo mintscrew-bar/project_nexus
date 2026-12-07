@@ -17,6 +17,7 @@ import { IssueDesktopDeviceDto } from "./dto/issue-device.dto";
 import { EogDto } from "./dto/eog.dto";
 import { DesktopEogService } from "./desktop-eog.service";
 import { DesktopHomeService } from "./desktop-home.service";
+import { DesktopResultService } from "./desktop-result.service";
 import { Throttle } from "@nestjs/throttler";
 
 /**
@@ -29,6 +30,7 @@ export class DesktopController {
     private readonly prisma: PrismaService,
     private readonly eogService: DesktopEogService,
     private readonly homeService: DesktopHomeService,
+    private readonly resultService: DesktopResultService,
   ) {}
 
   /** 앱 안에서 로그인하면 사이트가 부른다. 열쇠 원문은 이 응답에만 실린다 */
@@ -88,5 +90,12 @@ export class DesktopController {
   @UseGuards(JwtAuthGuard)
   home(@CurrentUser("sub") userId: string) {
     return this.homeService.home(userId);
+  }
+
+  /** 게임 종료 결과 화면 — 내 가장 최근 판 결과(없으면 null) */
+  @Get("last-result")
+  @UseGuards(JwtAuthGuard)
+  lastResult(@CurrentUser("sub") userId: string) {
+    return this.resultService.lastResult(userId);
   }
 }

@@ -343,6 +343,8 @@ export class DesktopEogService {
       receivedAt: receivedAt.toISOString(),
       riotMatchId: null,
       gameDuration: eog.gameLengthSeconds,
+      // 승패 입력 전에도 결과 화면이 승리 진영을 알 수 있게
+      winnerSide: blueTeam.isWinning ? "blue" : "red",
       mvp: pick(mvpUserId),
       ace: pick(aceUserId),
       blue: side(blueTeam),

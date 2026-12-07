@@ -1,0 +1,40 @@
+import { Test } from "@nestjs/testing";
+import { DesktopController } from "./desktop.controller";
+import { DesktopService } from "./desktop.service";
+import { DesktopDeviceGuard } from "./desktop-device.guard";
+import { DesktopEogService } from "./desktop-eog.service";
+import { DesktopHomeService } from "./desktop-home.service";
+import { DesktopResultService } from "./desktop-result.service";
+import { PrismaService } from "../prisma/prisma.service";
+import { MatchGateway } from "../match/match.gateway";
+import { BroadcastService } from "../broadcast/broadcast.service";
+
+/** 컨트롤러가 쓰는 서비스가 모두 주입되는지 — 모듈 등록 누락을 잡는다 */
+describe("DesktopModule 구성", () => {
+  it("컨트롤러가 만들어진다", async () => {
+    const { DesktopModule } = await import("./desktop.module");
+    const providers = Reflect.getMetadata(
+      "providers",
+      DesktopModule,
+    ) as unknown[];
+    for (const needed of [
+      DesktopService,
+      DesktopDeviceGuard,
+      DesktopEogService,
+      DesktopHomeService,
+      DesktopResultService,
+    ]) {
+      expect(providers).toContain(needed);
+    }
+    const moduleRef = await Test.createTestingModule({
+      controllers: [DesktopController],
+      providers: [
+        ...(providers as any[]),
+        { provide: PrismaService, useValue: {} },
+        { provide: MatchGateway, useValue: {} },
+        { provide: BroadcastService, useValue: {} },
+      ],
+    }).compile();
+    expect(moduleRef.get(DesktopController)).toBeDefined();
+  });
+});

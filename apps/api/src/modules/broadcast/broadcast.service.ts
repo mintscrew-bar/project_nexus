@@ -588,7 +588,8 @@ export class BroadcastService {
    * MVP·ACE 는 기록으로 자동 결정된 값(match/auto-mvp.util)이고, 팀 합계는 진영 기준으로 담는다.
    * 골드 차이 그래프는 오버레이가 riotMatchId 로 공개 타임라인을 직접 받는다.
    */
-  private async riotResult(
+  /** 결과 장면 기록 요약 — 데스크톱 앱 결과 화면도 같은 모양을 쓴다 */
+  async riotResult(
     matchId: string,
     blueTeamId: string | null,
     redTeamId: string | null,
