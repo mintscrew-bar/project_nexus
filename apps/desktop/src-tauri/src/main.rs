@@ -109,9 +109,9 @@ fn main() {
             lcu_client::spawn(lcu_tx.clone(), recorder);
             tray::watch_status(handle.clone(), lcu_rx.clone());
             device_key::spawn_periodic_check(handle.clone());
-            updater::spawn(handle.clone());
 
             let hidden = std::env::args().any(|a| a == HIDDEN_ARG);
+            updater::spawn(handle.clone(), hidden);
             if !hidden && !opened_by_link {
                 window::show_main(&handle);
             }

@@ -47,8 +47,10 @@ pub fn build(app: &App) -> tauri::Result<TrayItems> {
                     .unwrap_or(false);
                 state.recorder.set_enabled(checked);
             }
-            "update" => crate::updater::install_pending(app),
-            "quit" => app.exit(0),
+            "update" => {
+                crate::updater::install_pending(app, true);
+            }
+            "quit" => crate::updater::quit(app),
             _ => {}
         })
         .on_tray_icon_event(|tray, event| {

@@ -119,6 +119,29 @@ pub fn handle_me_response(status: u16) -> KeyCheck {
     }
 }
 
+/// 업데이트를 받아 둔 뒤 어느 때인지
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UpdateTrigger {
+    /// 트레이 「종료」
+    Quit,
+    /// 윈도우 자동 시작으로 창 없이 켜진 직후
+    HiddenStartup,
+    /// 쓰는 중(창을 열고 켰거나 주기 확인)
+    Periodic,
+}
+
+/// 받아 둔 업데이트를 지금 설치할지 — 밴픽·게임 중에는 앱을 내리지 않는다
+pub fn should_install_update_now(trigger: UpdateTrigger, gameflow_phase: Option<&str>) -> bool {
+    match trigger {
+        UpdateTrigger::Quit => true,
+        UpdateTrigger::HiddenStartup => !matches!(
+            gameflow_phase,
+            Some("ChampSelect" | "GameStart" | "InProgress" | "Reconnect")
+        ),
+        UpdateTrigger::Periodic => false,
+    }
+}
+
 /// `GET /api/desktop/me` 응답에서 열쇠 주인 계정 id
 pub fn me_user_id(body: &str) -> Option<String> {
     serde_json::from_str::<serde_json::Value>(body)
