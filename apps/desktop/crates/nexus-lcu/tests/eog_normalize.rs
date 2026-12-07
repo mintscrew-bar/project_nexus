@@ -29,6 +29,31 @@ fn normalizes_custom_eog() {
 }
 
 #[test]
+fn normalizes_extra_stats() {
+    let r = normalize_eog(&fixture()).unwrap();
+    let p = &r.teams[0].players[0];
+    assert_eq!(p.champion_level, Some(16));
+    assert_eq!(p.spells, vec![4, 12]);
+    assert_eq!(p.position.as_deref(), Some("TOP"));
+    assert_eq!(p.damage_taken, Some(21000));
+    assert_eq!(p.vision_score, Some(25));
+    assert_eq!(p.wards_placed, Some(9));
+    assert_eq!(p.wards_killed, Some(3));
+    assert_eq!(p.largest_multi_kill, Some(2));
+    assert_eq!(p.items, vec![3071, 3047, 0, 0, 0, 0, 3364]);
+    // 결과창에 없는 값은 0 이 아니라 없음 — 화면이 엉터리 0 을 찍지 않게
+    let q = &r.teams[0].players[1];
+    assert_eq!(q.champion_level, None);
+    assert_eq!(q.vision_score, None);
+    assert!(q.spells.is_empty());
+    assert_eq!(q.position, None, "NONE 은 라인 없음");
+    let v = serde_json::to_value(&r).unwrap();
+    assert_eq!(v["teams"][0]["players"][0]["championLevel"], 16);
+    assert_eq!(v["teams"][0]["players"][0]["damageTaken"], 21000);
+    assert!(v["teams"][0]["players"][1]["visionScore"].is_null());
+}
+
+#[test]
 fn normalizes_only_custom_eog() {
     let mut ranked = fixture();
     ranked["gameType"] = "MATCHED_GAME".into();

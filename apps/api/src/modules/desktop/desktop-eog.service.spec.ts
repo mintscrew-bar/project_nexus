@@ -211,6 +211,69 @@ describe("DesktopEogService", () => {
     ]);
   });
 
+  it("결과창의 세부 기록(레벨·주문·아이템·받은 피해·시야·와드·멀티킬·라인)을 싣는다", async () => {
+    const { prisma, service } = make([candidate()]);
+    const e = eog();
+    Object.assign(e.teams[1].players[0], {
+      championLevel: 17,
+      spells: [4, 14],
+      items: [3071, 3047, 0, 0, 0, 0, 3364],
+      position: "TOP",
+      damageTaken: 23000,
+      visionScore: 31,
+      wardsPlaced: 11,
+      wardsKilled: 4,
+      largestMultiKill: 3,
+    });
+    await service.record("u0", e, NOW);
+    const r = written(prisma).data.provisionalResult;
+    expect(r.blue.players[0]).toMatchObject({
+      userId: "u5",
+      championLevel: 17,
+      spells: [4, 14],
+      items: [3071, 3047, 0, 0, 0, 0, 3364],
+      position: "TOP",
+      damageTaken: 23000,
+      visionScore: 31,
+      wardsPlaced: 11,
+      wardsKilled: 4,
+      largestMultiKill: 3,
+    });
+    // 옛 앱(세부 기록 없음)이 보낸 선수는 0 이 아니라 없음
+    expect(r.blue.players[1]).toMatchObject({
+      championLevel: null,
+      spells: [],
+      damageTaken: null,
+      visionScore: null,
+      largestMultiKill: null,
+      position: null,
+    });
+    // 결과창엔 팀 오브젝트가 없다 — 0 으로 찍지 않고 없음
+    expect(r.blue).toMatchObject({
+      towers: null,
+      dragons: null,
+      barons: null,
+      heralds: null,
+    });
+  });
+
+  it("라인 이름을 공식 기록과 맞추고(MIDDLE→MID 등) 탑→서폿 순으로", async () => {
+    const { prisma, service } = make([candidate()]);
+    const e = eog();
+    const lanes = ["UTILITY", "MIDDLE", "TOP", "BOTTOM", "JUNGLE"];
+    e.teams[1].players.forEach((p: any, i) => (p.position = lanes[i]));
+    await service.record("u0", e, NOW);
+    const blue = written(prisma).data.provisionalResult.blue.players;
+    expect(blue.map((p: any) => p.position)).toEqual([
+      "TOP",
+      "JUNGLE",
+      "MID",
+      "ADC",
+      "SUPPORT",
+    ]);
+    expect(blue[0].userId).toBe("u7");
+  });
+
   it("MVP·ACE — 이긴 팀 1위·진 팀 1위", async () => {
     const { prisma, service } = make([candidate()]);
     await service.record("u0", eog(), NOW);

@@ -301,6 +301,21 @@ const mockBoardPlayers = (
     damage,
     gold,
     cs,
+    // 세부 기록 — 레벨·주문·아이템·받은 피해·시야·와드·멀티킬
+    championLevel: 13 + ((i * 3 + kills) % 6),
+    spells: [4, [12, 11, 14, 7, 3][i]],
+    items: [
+      [3071, 3047, 6630, 3053, 0, 0, 3340],
+      [6692, 3111, 3071, 0, 0, 0, 3364],
+      [6655, 3020, 4645, 3089, 3157, 0, 3340],
+      [6672, 3006, 3031, 3094, 3036, 0, 3363],
+      [3190, 3117, 3109, 2065, 0, 0, 3364],
+    ][i],
+    damageTaken: 9000 + i * 2300 + deaths * 1200,
+    visionScore: [22, 38, 27, 19, 71][i],
+    wardsPlaced: [7, 12, 9, 8, 31][i],
+    wardsKilled: [2, 6, 3, 2, 9][i],
+    largestMultiKill: kills >= 10 ? 3 : kills >= 5 ? 2 : 1,
   }));
 
 /**
@@ -788,6 +803,79 @@ export const SNAP: Record<string, any> = {
       },
     },
   },
+  // 데스크톱 앱 결과창으로 만든 임시 결과 — 골드 그래프·오브젝트 없음
+  matchDoneProvisional: {
+    ...common("IN_PROGRESS"),
+    match: {
+      id: "m1",
+      status: "IN_PROGRESS",
+      round: 1,
+      bracketRound: "결승",
+      matchNumber: 1,
+      winnerId: "teamA",
+      blueSideTeamId: "teamA",
+      blue: TEAM_BLUE,
+      red: TEAM_RED,
+      riot: {
+        provisional: true,
+        source: "client",
+        riotMatchId: null,
+        gameDuration: 1712,
+        mvp: {
+          userId: "u2",
+          username: "정글러킹",
+          championName: "Ahri",
+          kills: 11,
+          deaths: 2,
+          assists: 9,
+          damage: 32140,
+        },
+        ace: {
+          userId: "u6",
+          username: "갱킹장인",
+          championName: "LeeSin",
+          kills: 6,
+          deaths: 5,
+          assists: 7,
+          damage: 18620,
+        },
+        blue: {
+          kills: 27,
+          gold: 64300,
+          towers: null,
+          dragons: null,
+          barons: null,
+          heralds: null,
+          riotTeamId: null,
+          puuids: [],
+          players: mockBoardPlayers(TEAM_BLUE.members, [
+            ["Aatrox", 4, 3, 6, 18200, 12100, 198],
+            ["LeeSin", 5, 2, 11, 14300, 11400, 162],
+            ["Ahri", 11, 2, 9, 32140, 15200, 241],
+            ["Jinx", 6, 4, 8, 26800, 14800, 256],
+            ["Thresh", 1, 3, 19, 7100, 9800, 38],
+          ]),
+        },
+        red: {
+          kills: 14,
+          gold: 52100,
+          towers: null,
+          dragons: null,
+          barons: null,
+          heralds: null,
+          riotTeamId: null,
+          puuids: [],
+          players: mockBoardPlayers(TEAM_RED.members, [
+            ["Darius", 3, 6, 4, 15200, 10100, 176],
+            ["LeeSin", 6, 5, 7, 18620, 10600, 141],
+            ["Syndra", 3, 5, 5, 21400, 11200, 214],
+            ["Kaisa", 2, 6, 4, 16800, 11300, 228],
+            ["Lulu", 0, 5, 9, 5900, 8900, 31],
+          ]),
+        },
+      },
+    },
+  },
   idle: {
     idle: true,
     scene: "room",
@@ -1139,6 +1227,7 @@ export const SCENES: { key: string; label: string }[] = [
   { key: "lineup", label: "라인업 패널" },
   { key: "match", label: "경기 중계" },
   { key: "matchDone", label: "경기 결과" },
+  { key: "matchDoneProvisional", label: "경기 결과(임시)" },
   { key: "sideSwap", label: "진영 교대" },
   { key: "rpsThrow", label: "가위바위보(제출)" },
   { key: "rpsReveal", label: "가위바위보(공개)" },
@@ -1266,6 +1355,12 @@ export const PREVIEW_TRANSITIONS: Record<
     eyebrow: "RESULT CONFIRMED",
     tone: "result",
   },
+  matchDoneProvisional: {
+    label: "RESULT",
+    subLabel: "경기 결과",
+    eyebrow: "RESULT CONFIRMED",
+    tone: "result",
+  },
   idle: {
     label: "STANDBY",
     subLabel: "방송 대기",
@@ -1312,7 +1407,10 @@ export function PreviewStage({
           (sceneKey === "break" ? SNAP.waiting : SNAP.auction));
   // 목업 스냅샷에 방송인 설정을 얹는다 — 장면들이 snapshot.settings 를 읽는다
   const snapshot = settings ? { ...baseSnapshot, settings } : baseSnapshot;
-  const isMatch = sceneKey === "match" || sceneKey === "matchDone";
+  const isMatch =
+    sceneKey === "match" ||
+    sceneKey === "matchDone" ||
+    sceneKey === "matchDoneProvisional";
   const auctionLive: BroadcastAuctionData = {
     ...(sceneKey === "auctionMulti" ? MOCK_AUCTION_MULTI : MOCK_AUCTION_LIVE),
     auctionState: {
@@ -1348,7 +1446,7 @@ export function PreviewStage({
       snapshot={withSettings(SNAP.waiting)}
       rps={mockRps(sceneKey)}
     />
-  ) : sceneKey === "matchDone" ? (
+  ) : sceneKey === "matchDone" || sceneKey === "matchDoneProvisional" ? (
     <MatchResultScene snapshot={snapshot} />
   ) : sceneKey.startsWith("bracket") ? (
     <BracketScene snapshot={snapshot} />

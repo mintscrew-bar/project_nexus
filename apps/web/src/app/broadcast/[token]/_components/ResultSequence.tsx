@@ -6,6 +6,16 @@ import { statsApi } from "@/lib/api-client";
 import { TeamGoldChart } from "@/components/matches/internal-match/TeamGoldChart";
 import { getRoleIcon } from "@/lib/role-icon";
 import {
+  getItemIcon,
+  getSummonerSpellIcon,
+} from "@/components/matches/match-utils";
+import {
+  compareRows,
+  kFmt,
+  multiKillLabel,
+  teamSum,
+} from "@/lib/match-result-stats";
+import {
   playerDisplayName,
   sideColor,
   teamDisplayName,
@@ -378,23 +388,45 @@ function FlowStage({ match }: { match: any }) {
   // 미리보기는 외부 API 없이도 실제 그래프 컴포넌트를 검증할 수 있게 목업 타임라인을 싣는다.
   // 운영 스냅샷에는 이 필드가 없으므로 riotMatchId 조회 결과만 사용한다.
   const timeline = fetchedTimeline ?? riot?.timeline;
-  const rows: {
-    label: string;
-    b: number;
-    r: number;
-    fmt?: (n: number) => string;
-  }[] = [
-    { label: "킬", b: riot.blue.kills, r: riot.red.kills },
-    {
-      label: "골드",
-      b: riot.blue.gold,
-      r: riot.red.gold,
-      fmt: (n) => `${(n / 1000).toFixed(1)}k`,
-    },
-    { label: "포탑", b: riot.blue.towers, r: riot.red.towers },
-    { label: "드래곤", b: riot.blue.dragons, r: riot.red.dragons },
-    { label: "내셔 남작", b: riot.blue.barons, r: riot.red.barons },
-  ];
+  // 아래 줄 — 오브젝트는 기록이 있을 때만(임시 결과엔 없다)
+  const rows = compareRows([
+    ["킬", riot.blue.kills, riot.red.kills],
+    ["골드", riot.blue.gold, riot.red.gold, kFmt],
+    ["포탑", riot.blue.towers, riot.red.towers],
+    ["드래곤", riot.blue.dragons, riot.red.dragons],
+    ["내셔 남작", riot.blue.barons, riot.red.barons],
+  ]);
+  // 골드 그래프가 없는 임시 결과 — 그래프 자리에 팀 비교 막대
+  const compare = compareRows([
+    [
+      "피해량",
+      teamSum(riot.blue.players, "damage"),
+      teamSum(riot.red.players, "damage"),
+      kFmt,
+    ],
+    [
+      "받은 피해",
+      teamSum(riot.blue.players, "damageTaken"),
+      teamSum(riot.red.players, "damageTaken"),
+      kFmt,
+    ],
+    ["CS", teamSum(riot.blue.players, "cs"), teamSum(riot.red.players, "cs")],
+    [
+      "시야 점수",
+      teamSum(riot.blue.players, "visionScore"),
+      teamSum(riot.red.players, "visionScore"),
+    ],
+    [
+      "와드 설치",
+      teamSum(riot.blue.players, "wardsPlaced"),
+      teamSum(riot.red.players, "wardsPlaced"),
+    ],
+    [
+      "와드 제거",
+      teamSum(riot.blue.players, "wardsKilled"),
+      teamSum(riot.red.players, "wardsKilled"),
+    ],
+  ]);
 
   return (
     <div className="flex h-full flex-col px-24 pb-32 pt-20">
@@ -447,13 +479,20 @@ function FlowStage({ match }: { match: any }) {
               },
             ]}
           />
-        ) : (
+        ) : riot?.riotMatchId ? (
           <div className="flex h-full items-center justify-center text-2xl font-black text-white/30">
-            {riot?.riotMatchId ? "골드 그래프 불러오는 중" : "골드 그래프 없음"}
+            골드 그래프 불러오는 중
           </div>
+        ) : (
+          <TeamCompare rows={compare} blue={blue} red={red} />
         )}
       </div>
-      <div className="mt-6 grid grid-cols-5 gap-4">
+      <div
+        className="mt-6 grid gap-4"
+        style={{
+          gridTemplateColumns: `repeat(${rows.length}, minmax(0, 1fr))`,
+        }}
+      >
         {rows.map((row, i) => {
           const total = row.b + row.r;
           const bluePct = total > 0 ? (row.b / total) * 100 : 50;
@@ -499,6 +538,76 @@ function FlowStage({ match }: { match: any }) {
 }
 
 /** 3·4. MVP / ACE — 챔피언 일러스트를 깔고 큰 글자로 비춘다 */
+/** 팀 비교 막대(골드 그래프가 없는 임시 결과의 흐름 장면) — 가운데서 양쪽으로 */
+function TeamCompare({
+  rows,
+  blue,
+  red,
+}: {
+  rows: { label: string; b: number; r: number; fmt?: (n: number) => string }[];
+  blue: string;
+  red: string;
+}) {
+  if (rows.length === 0) return <div />;
+  return (
+    <div className="flex flex-col justify-center gap-5">
+      {rows.map((row, i) => {
+        const max = Math.max(1, row.b, row.r);
+        const delay = 300 + i * 140;
+        return (
+          <div
+            key={row.label}
+            className="grid grid-cols-[minmax(0,1fr)_200px_minmax(0,1fr)] items-center gap-6"
+            style={{ animation: `rs-rise 500ms ease-out ${delay}ms both` }}
+          >
+            <div className="flex items-center justify-end gap-4">
+              <span
+                className="text-[34px] font-black tabular-nums"
+                style={{
+                  color: row.b >= row.r ? blue : "rgba(255,255,255,0.6)",
+                }}
+              >
+                <Count value={row.b} delay={delay} format={row.fmt} />
+              </span>
+              <div className="flex h-4 w-[55%] justify-end overflow-hidden rounded-full bg-white/10">
+                <div
+                  className="origin-right rounded-full"
+                  style={{
+                    width: `${(row.b / max) * 100}%`,
+                    background: blue,
+                    animation: `rs-line 800ms ease-out ${delay}ms both`,
+                  }}
+                />
+              </div>
+            </div>
+            <p className={`text-center ${LABEL}`}>{row.label}</p>
+            <div className="flex items-center gap-4">
+              <div className="flex h-4 w-[55%] overflow-hidden rounded-full bg-white/10">
+                <div
+                  className="origin-left rounded-full"
+                  style={{
+                    width: `${(row.r / max) * 100}%`,
+                    background: red,
+                    animation: `rs-line 800ms ease-out ${delay}ms both`,
+                  }}
+                />
+              </div>
+              <span
+                className="text-[34px] font-black tabular-nums"
+                style={{
+                  color: row.r >= row.b ? red : "rgba(255,255,255,0.6)",
+                }}
+              >
+                <Count value={row.r} delay={delay} format={row.fmt} />
+              </span>
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 function SpotlightStage({
   label,
   caption,
@@ -826,14 +935,67 @@ function LanePlayer({
   const left = side === "left";
   const damagePct = (player.damage / maxDamage) * 100;
 
+  const multi = multiKillLabel(player.largestMultiKill);
+  const items: number[] = Array.isArray(player.items)
+    ? player.items.slice(0, 7)
+    : [];
+  const spells: number[] = Array.isArray(player.spells)
+    ? player.spells.slice(0, 2)
+    : [];
   const icon = (
-    // eslint-disable-next-line @next/next/no-img-element
-    <img
-      src={`/icons/champions/${player.championName}.png`}
-      alt=""
-      className="h-16 w-16 shrink-0 rounded-lg"
-    />
+    <div
+      className={`flex shrink-0 items-center gap-1.5 ${left ? "" : "flex-row-reverse"}`}
+    >
+      <span className="relative">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src={`/icons/champions/${player.championName}.png`}
+          alt=""
+          className="h-16 w-16 rounded-lg"
+        />
+        {player.championLevel != null && (
+          <span className="absolute -bottom-1.5 left-1/2 -translate-x-1/2 rounded bg-black/85 px-1.5 text-sm font-black leading-5 tabular-nums text-white">
+            {player.championLevel}
+          </span>
+        )}
+      </span>
+      {spells.length > 0 && (
+        <span className="flex flex-col gap-1">
+          {spells.map((s, j) => (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              key={j}
+              src={getSummonerSpellIcon(s)}
+              alt=""
+              className="h-[28px] w-[28px] rounded"
+            />
+          ))}
+        </span>
+      )}
+    </div>
   );
+  // 아이템 줄 — 장신구는 끝에 둥글게
+  const itemRow =
+    items.length > 0 ? (
+      <div className={`mt-1.5 flex gap-1 ${left ? "" : "flex-row-reverse"}`}>
+        {items.map((id, j) =>
+          id > 0 ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              key={j}
+              src={getItemIcon(id)}
+              alt=""
+              className={`h-7 w-7 ${j === 6 ? "rounded-full" : "rounded"}`}
+            />
+          ) : (
+            <span
+              key={j}
+              className={`h-7 w-7 bg-white/10 ${j === 6 ? "rounded-full" : "rounded"}`}
+            />
+          ),
+        )}
+      </div>
+    ) : null;
   const name = (
     <p
       className={`flex min-w-0 items-center gap-2 text-[26px] font-black text-white ${
@@ -851,6 +1013,11 @@ function LanePlayer({
       {isAce && (
         <span className="shrink-0 rounded bg-[#A78BFA] px-2 py-0.5 text-sm font-black text-black">
           ACE
+        </span>
+      )}
+      {multi && (
+        <span className="shrink-0 rounded bg-white/15 px-2 py-0.5 text-sm font-black text-white">
+          {multi}
         </span>
       )}
     </p>
@@ -878,7 +1045,11 @@ function LanePlayer({
           left ? "text-right" : "text-left"
         }`}
       >
-        피해 {player.damage.toLocaleString()} · CS {player.cs}
+        피해 {player.damage.toLocaleString()}
+        <span className="block text-white/55">
+          CS {player.cs}
+          {player.visionScore != null ? ` · 시야 ${player.visionScore}` : ""}
+        </span>
       </p>
     </div>
   );
@@ -890,7 +1061,10 @@ function LanePlayer({
       } ${left ? "" : "flex-row-reverse"}`}
     >
       {icon}
-      <div className="min-w-0 flex-1">{name}</div>
+      <div className="min-w-0 flex-1">
+        {name}
+        {itemRow}
+      </div>
       {kda}
       {damage}
     </div>

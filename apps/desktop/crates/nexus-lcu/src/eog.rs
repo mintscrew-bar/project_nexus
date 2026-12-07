@@ -20,6 +20,19 @@ pub struct EogPlayer {
     /// 미니언 + 정글 몬스터
     pub cs: u32,
     pub items: Vec<u32>,
+    // ── 결과창에 있으면 싣는 값(없으면 None — 화면이 엉터리 0 을 찍지 않게) ──
+    /// 챔피언 레벨
+    pub champion_level: Option<u32>,
+    /// 소환사 주문 두 개(번호)
+    pub spells: Vec<u32>,
+    /// 라인(TOP·JUNGLE·MIDDLE·BOTTOM·UTILITY) — 사설방은 비어 있을 수 있다
+    pub position: Option<String>,
+    pub damage_taken: Option<u64>,
+    pub vision_score: Option<u32>,
+    pub wards_placed: Option<u32>,
+    pub wards_killed: Option<u32>,
+    /// 최대 연속 처치(2=더블 … 5=펜타)
+    pub largest_multi_kill: Option<u32>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -42,6 +55,19 @@ fn stat(stats: Option<&Value>, key: &str) -> u64 {
         .and_then(|s| s.get(key))
         .and_then(Value::as_u64)
         .unwrap_or(0)
+}
+
+/// 결과창에 그 값이 있을 때만
+fn opt_stat(stats: Option<&Value>, key: &str) -> Option<u64> {
+    stats.and_then(|s| s.get(key)).and_then(Value::as_u64)
+}
+
+/// 라인 — 감지 라인 우선, 없으면 고른 라인. 빈 값·NONE·INVALID 는 없음
+fn position(p: &Value) -> Option<String> {
+    ["detectedTeamPosition", "selectedPosition"]
+        .iter()
+        .filter_map(|k| text(p.get(*k)))
+        .find(|s| !matches!(s.as_str(), "NONE" | "INVALID"))
 }
 
 fn text(v: Option<&Value>) -> Option<String> {
@@ -101,6 +127,24 @@ pub fn normalize_eog(block: &Value) -> Option<EogResult> {
                                             .collect()
                                     })
                                     .unwrap_or_default(),
+                                champion_level: opt_stat(stats, "LEVEL")
+                                    .and_then(|v| u32::try_from(v).ok()),
+                                spells: ["spell1Id", "spell2Id"]
+                                    .iter()
+                                    .filter_map(|k| p.get(*k).and_then(Value::as_u64))
+                                    .filter_map(|v| u32::try_from(v).ok())
+                                    .filter(|v| *v > 0)
+                                    .collect(),
+                                position: position(p),
+                                damage_taken: opt_stat(stats, "TOTAL_DAMAGE_TAKEN"),
+                                vision_score: opt_stat(stats, "VISION_SCORE")
+                                    .and_then(|v| u32::try_from(v).ok()),
+                                wards_placed: opt_stat(stats, "WARD_PLACED")
+                                    .and_then(|v| u32::try_from(v).ok()),
+                                wards_killed: opt_stat(stats, "WARD_KILLED")
+                                    .and_then(|v| u32::try_from(v).ok()),
+                                largest_multi_kill: opt_stat(stats, "LARGEST_MULTI_KILL")
+                                    .and_then(|v| u32::try_from(v).ok()),
                             }
                         })
                         .collect()

@@ -33,8 +33,17 @@
       "TOTAL_DAMAGE_DEALT_TO_CHAMPIONS": 15000,
       "GOLD_EARNED": 11000,
       "MINIONS_KILLED": 180,
-      "NEUTRAL_MINIONS_KILLED": 12
-     }
+      "NEUTRAL_MINIONS_KILLED": 12,
+      "LEVEL": 16,
+      "TOTAL_DAMAGE_TAKEN": 21000,
+      "VISION_SCORE": 25,
+      "WARD_PLACED": 9,
+      "WARD_KILLED": 3,
+      "LARGEST_MULTI_KILL": 2
+     },
+     "spell1Id": 4,
+     "spell2Id": 12,
+     "detectedTeamPosition": "TOP"
     },
     {
      "puuid": "puuid-1",
@@ -59,7 +68,8 @@
       "GOLD_EARNED": 11100,
       "MINIONS_KILLED": 180,
       "NEUTRAL_MINIONS_KILLED": 12
-     }
+     },
+     "selectedPosition": "NONE"
     },
     {
      "puuid": "puuid-2",

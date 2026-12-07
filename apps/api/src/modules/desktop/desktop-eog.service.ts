@@ -44,6 +44,25 @@ interface StoredProvisional {
  * `Match.provisionalResult` 에 둔다. **공식 기록(승패·MVP·전적·메달)은 건드리지 않는다** —
  * 위조돼도 방송에 잠깐 잘못 보일 뿐이다. Riot 기록이 들어오면 그쪽이 우선한다.
  */
+/** 롤 결과창 라인 이름 → 공식 기록(MatchParticipant.position) 이름 */
+const LANE: Record<string, string> = {
+  TOP: "TOP",
+  JUNGLE: "JUNGLE",
+  MIDDLE: "MID",
+  MID: "MID",
+  BOTTOM: "ADC",
+  ADC: "ADC",
+  UTILITY: "SUPPORT",
+  SUPPORT: "SUPPORT",
+};
+const LANE_ORDER = ["TOP", "JUNGLE", "MID", "ADC", "SUPPORT"];
+const normalizeLane = (position?: string | null) =>
+  (position && LANE[position.toUpperCase()]) || null;
+const laneOrder = (position: string | null) => {
+  const i = LANE_ORDER.indexOf(position ?? "");
+  return i === -1 ? 9 : i;
+};
+
 @Injectable()
 export class DesktopEogService {
   private readonly logger = new Logger(DesktopEogService.name);
@@ -281,24 +300,37 @@ export class DesktopEogService {
         username: r?.username || p.gameName || null,
         gameName: p.gameName ?? null,
         championName: p.championName,
-        position: null,
         kills: p.kills,
         deaths: p.deaths,
         assists: p.assists,
         damage: p.damageToChampions,
         gold: p.goldEarned,
         cs: p.cs,
+        // 세부 기록 — 옛 앱·결과창에 없는 값은 null(화면이 0 을 찍지 않게)
+        championLevel: p.championLevel ?? null,
+        spells: p.spells ?? [],
+        items: p.items,
+        position: normalizeLane(p.position),
+        damageTaken: p.damageTaken ?? null,
+        visionScore: p.visionScore ?? null,
+        wardsPlaced: p.wardsPlaced ?? null,
+        wardsKilled: p.wardsKilled ?? null,
+        largestMultiKill: p.largestMultiKill ?? null,
       };
     };
     const side = (team: EogDto["teams"][number]) => {
-      const players = team.players.map(line);
+      // 라인을 알면 공식 기록처럼 탑→서폿 순(모르면 결과창 순서 그대로)
+      const players = team.players
+        .map(line)
+        .sort((a, b) => laneOrder(a.position) - laneOrder(b.position));
       return {
         kills: players.reduce((sum, p) => sum + p.kills, 0),
         gold: players.reduce((sum, p) => sum + p.gold, 0),
-        towers: 0,
-        dragons: 0,
-        barons: 0,
-        heralds: 0,
+        // 결과창엔 팀 오브젝트가 없다 — 0 이 아니라 없음(Riot 기록이 들어오면 채워진다)
+        towers: null,
+        dragons: null,
+        barons: null,
+        heralds: null,
         riotTeamId: null,
         puuids: team.players.flatMap((p) => (p.puuid ? [p.puuid] : [])),
         players,

@@ -27,6 +27,19 @@ export class EogPlayerDto {
   @IsInt() @Min(0) @Max(200_000) goldEarned!: number;
   @IsInt() @Min(0) @Max(3_000) cs!: number;
   @IsArray() @ArrayMaxSize(7) @IsInt({ each: true }) items!: number[];
+  // ── 세부 기록 — 0.1.2 앱부터. 옛 앱은 안 보내고, 결과창에 없는 값은 null ──
+  @IsOptional() @IsInt() @Min(1) @Max(30) championLevel?: number | null;
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(2)
+  @IsInt({ each: true })
+  spells?: number[];
+  @IsOptional() @IsString() @MaxLength(16) position?: string | null;
+  @IsOptional() @IsInt() @Min(0) @Max(2_000_000) damageTaken?: number | null;
+  @IsOptional() @IsInt() @Min(0) @Max(1_000) visionScore?: number | null;
+  @IsOptional() @IsInt() @Min(0) @Max(500) wardsPlaced?: number | null;
+  @IsOptional() @IsInt() @Min(0) @Max(500) wardsKilled?: number | null;
+  @IsOptional() @IsInt() @Min(0) @Max(5) largestMultiKill?: number | null;
 }
 
 export class EogTeamDto {

@@ -22,6 +22,21 @@ describe("BroadcastService 결과 요약·선수 배지", () => {
       position: userId === "a" ? "MID" : "TOP",
       user: { username: userId },
       riotIdSnapshot: null,
+      champLevel: 18,
+      summoner1Id: 4,
+      summoner2Id: 7,
+      item0: 3031,
+      item1: 3006,
+      item2: 0,
+      item3: 0,
+      item4: 0,
+      item5: 0,
+      item6: 3363,
+      totalDamageTaken: 15000,
+      visionScore: 40,
+      wardsPlaced: 12,
+      wardsKilled: 5,
+      largestMultiKill: 2,
     });
     const service = make({
       match: {
@@ -70,6 +85,17 @@ describe("BroadcastService 결과 요약·선수 배지", () => {
     // 스코어보드 — 라인 순서(탑 먼저), CS 는 미니언+정글
     expect(result.blue.players.map((p: any) => p.userId)).toEqual(["b", "a"]);
     expect(result.blue.players[0]).toMatchObject({ cs: 160, gold: 9000 });
+    // 세부 기록 — 앱 결과창 임시 결과와 같은 이름
+    expect(result.blue.players[0]).toMatchObject({
+      championLevel: 18,
+      spells: [4, 7],
+      items: [3031, 3006, 0, 0, 0, 0, 3363],
+      damageTaken: 15000,
+      visionScore: 40,
+      wardsPlaced: 12,
+      wardsKilled: 5,
+      largestMultiKill: 2,
+    });
   });
 
   it("수집되지 않은 판은 null", async () => {
