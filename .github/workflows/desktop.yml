@@ -1,0 +1,110 @@
+name: Desktop
+
+# 넥서스 데스크톱 앱(apps/desktop) — 사이트 CI·버전 자동 범프와 따로 돈다.
+# - 브랜치 푸시·PR(apps/desktop 변경): 순수 크레이트 테스트(리눅스) + 윈도우 컴파일 확인
+# - desktop-v* 태그: 윈도우 설치 파일·업데이트 정보(latest.json)를 GitHub Release 로 배포
+on:
+  push:
+    branches: ["**"]
+    tags: ["desktop-v*"]
+    # 태그 푸시에는 경로 조건이 적용되지 않는다(GitHub 규칙)
+    paths:
+      - "apps/desktop/**"
+      - ".github/workflows/desktop.yml"
+  pull_request:
+    paths:
+      - "apps/desktop/**"
+      - ".github/workflows/desktop.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  core-tests:
+    name: 순수 크레이트 테스트
+    if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/desktop
+    steps:
+      - uses: actions/checkout@v6
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/desktop
+      - name: 형식
+        run: cargo fmt --all --check
+      - name: clippy (nexus-lcu, nexus-core)
+        run: cargo clippy -p nexus-lcu -p nexus-core --all-targets -- -D warnings
+      - name: 테스트
+        run: cargo test -p nexus-lcu -p nexus-core
+
+  windows-build:
+    name: 윈도우 컴파일 확인
+    if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: apps/desktop
+    steps:
+      - uses: actions/checkout@v6
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/desktop
+      - name: 빌드
+        run: cargo build -p nexus-desktop
+      - name: clippy (앱)
+        run: cargo clippy -p nexus-desktop -- -D warnings
+
+  release:
+    name: 설치 파일 배포
+    if: ${{ startsWith(github.ref, 'refs/tags/desktop-v') }}
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/desktop
+      # 앱 버전은 태그에서 — desktop-v0.2.0 → 0.2.0
+      - name: 태그 버전을 설정에 적기
+        shell: bash
+        run: |
+          VERSION="${GITHUB_REF_NAME#desktop-v}"
+          node -e "const f='apps/desktop/src-tauri/tauri.conf.json';const c=JSON.parse(require('fs').readFileSync(f));c.version=process.argv[1];require('fs').writeFileSync(f,JSON.stringify(c,null,2)+'\n')" "$VERSION"
+      - name: 빌드·Release 올리기
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        with:
+          projectPath: apps/desktop/src-tauri
+          tauriScript: npx --yes @tauri-apps/cli@2
+          tagName: ${{ github.ref_name }}
+          releaseName: "넥서스 데스크톱 ${{ github.ref_name }}"
+          releaseBody: "넥서스 데스크톱 앱 설치 파일. 받기: https://labs-nexus.com/download"
+          releaseDraft: false
+          prerelease: false
+          includeUpdaterJson: true
+          updaterJsonPreferNsis: true
+      # 다운로드 페이지는 버전 없는 이름(releases/latest/download/Nexus_x64-setup.exe)을 가리킨다
+      - name: 버전 없는 이름으로 설치 파일 한 벌 더 올리기
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          SETUP=$(ls apps/desktop/target/release/bundle/nsis/*-setup.exe | head -1)
+          cp "$SETUP" Nexus_x64-setup.exe
+          gh release upload "$GITHUB_REF_NAME" Nexus_x64-setup.exe --clobber

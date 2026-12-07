@@ -9,6 +9,7 @@ mod device_key;
 mod lcu_client;
 mod recorder;
 mod tray;
+mod updater;
 mod window;
 
 use nexus_lcu::LcuState;
@@ -29,6 +30,8 @@ pub struct AppState {
     pub tray: Mutex<Option<tray::TrayItems>>,
     /// PC 열쇠를 갖고 있는지 — 시작 시 보관함, 이후 열쇠 확인 결과로 갱신
     pub paired: AtomicBool,
+    /// 받아 두고 아직 설치하지 않은 업데이트
+    pub pending_update: Mutex<Option<updater::PendingUpdate>>,
 }
 
 fn main() {
@@ -45,6 +48,7 @@ fn main() {
             Some(vec![HIDDEN_ARG]),
         ))
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .invoke_handler(tauri::generate_handler![
             bridge::desktop_version,
             bridge::desktop_status,
@@ -64,6 +68,7 @@ fn main() {
                 lcu: lcu_rx.clone(),
                 tray: Mutex::new(None),
                 paired: AtomicBool::new(device_key::load().is_some()),
+                pending_update: Mutex::new(None),
             });
 
             let items = tray::build(app)?;
@@ -101,6 +106,7 @@ fn main() {
             lcu_client::spawn(lcu_tx.clone(), recorder);
             tray::watch_status(handle.clone(), lcu_rx.clone());
             device_key::spawn_periodic_check(handle.clone());
+            updater::spawn(handle.clone());
 
             let hidden = std::env::args().any(|a| a == HIDDEN_ARG);
             if !hidden && !opened_by_link {

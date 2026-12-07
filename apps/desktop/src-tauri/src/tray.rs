@@ -10,6 +10,8 @@ use tokio::sync::watch;
 pub struct TrayItems {
     pub status: MenuItem<Wry>,
     pub record: CheckMenuItem<Wry>,
+    /// 새 버전을 받아 두면 켜진다
+    pub update: MenuItem<Wry>,
 }
 
 pub fn build(app: &App) -> tauri::Result<TrayItems> {
@@ -23,9 +25,10 @@ pub fn build(app: &App) -> tauri::Result<TrayItems> {
     )?;
     let record =
         CheckMenuItem::with_id(app, "record", "밴픽 기록 남기기", true, false, None::<&str>)?;
+    let update = MenuItem::with_id(app, "update", "최신 버전", false, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "종료", true, None::<&str>)?;
     let separator = PredefinedMenuItem::separator(app)?;
-    let menu = Menu::with_items(app, &[&open, &status, &separator, &record, &quit])?;
+    let menu = Menu::with_items(app, &[&open, &status, &separator, &record, &update, &quit])?;
 
     let mut builder = TrayIconBuilder::with_id("main")
         .tooltip("Nexus")
@@ -44,6 +47,7 @@ pub fn build(app: &App) -> tauri::Result<TrayItems> {
                     .unwrap_or(false);
                 state.recorder.set_enabled(checked);
             }
+            "update" => crate::updater::install_pending(app),
             "quit" => app.exit(0),
             _ => {}
         })
@@ -62,7 +66,11 @@ pub fn build(app: &App) -> tauri::Result<TrayItems> {
     }
     builder.build(app)?;
 
-    Ok(TrayItems { status, record })
+    Ok(TrayItems {
+        status,
+        record,
+        update,
+    })
 }
 
 fn status_label(state: &LcuState) -> &'static str {
