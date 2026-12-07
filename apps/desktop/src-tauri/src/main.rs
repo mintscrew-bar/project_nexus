@@ -97,7 +97,7 @@ fn main() {
                 Ok(Some(urls)) => urls
                     .iter()
                     .filter_map(nexus_core::deep_link_path)
-                    .last()
+                    .next_back()
                     .map(|path| window::open_path(&handle, &path))
                     .is_some(),
                 _ => false,

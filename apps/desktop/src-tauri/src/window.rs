@@ -63,7 +63,7 @@ fn create(app: &AppHandle, start: Url) {
         .inner_size(1280.0, 800.0)
         .min_inner_size(1024.0, 640.0)
         // 넥서스 출처에서만 window.nexusDesktop 을 연다(스크립트 안에서 출처 확인)
-        .initialization_script(&crate::bridge::init_script())
+        .initialization_script(crate::bridge::init_script())
         .on_navigation(move |url| route(&opener, url, &site))
         // target=_blank·window.open 도 같은 규칙 — 새 창은 절대 만들지 않는다.
         // 앱 안 주소면 본창에서 열고, 바깥 주소는 브라우저, 이상한 주소는 막는다.
