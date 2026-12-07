@@ -66,12 +66,17 @@ pub fn desktop_status(
 ) -> Result<DesktopStatus, String> {
     from_site(&webview, &request)?;
     let state = app.state::<AppState>();
-    let lcu = state.lcu.borrow();
+    // 잠금·빌림은 값을 꺼낸 뒤 바로 놓는다(반환식 안 임시값이 state 보다 오래 살지 않게)
+    let paired_user_id = state.paired_user.lock().unwrap().clone();
+    let (lcu, phase) = {
+        let lcu = state.lcu.borrow();
+        (lcu.connection, lcu.phase.clone())
+    };
     Ok(DesktopStatus {
         paired: state.paired.load(Ordering::SeqCst),
-        paired_user_id: state.paired_user.lock().unwrap().clone(),
-        lcu: lcu.connection,
-        phase: lcu.phase.clone(),
+        paired_user_id,
+        lcu,
+        phase,
     })
 }
 
