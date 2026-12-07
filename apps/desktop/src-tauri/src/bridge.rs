@@ -39,8 +39,11 @@ fn from_site(webview: &WebviewWindow, request: &Request<'_>) -> Result<(), Strin
 }
 
 #[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct DesktopStatus {
     paired: bool,
+    /// 열쇠 주인 계정 id(서버 확인값) — 사이트가 지금 계정과 비교한다
+    paired_user_id: Option<String>,
     lcu: LcuConnection,
     phase: Option<String>,
 }
@@ -66,6 +69,7 @@ pub fn desktop_status(
     let lcu = state.lcu.borrow();
     Ok(DesktopStatus {
         paired: state.paired.load(Ordering::SeqCst),
+        paired_user_id: state.paired_user.lock().unwrap().clone(),
         lcu: lcu.connection,
         phase: lcu.phase.clone(),
     })
@@ -85,22 +89,27 @@ pub async fn desktop_pair(
     if !device_key::save(&key) {
         return Err("PC 열쇠를 저장하지 못했습니다".into());
     }
-    app.state::<AppState>().paired.store(true, Ordering::SeqCst);
+    let state = app.state::<AppState>();
+    state.paired.store(true, Ordering::SeqCst);
+    // 새 열쇠의 주인은 확인 전까지 모른다
+    *state.paired_user.lock().unwrap() = None;
     device_key::check(&app).await;
     Ok(())
 }
 
 #[tauri::command]
-pub fn desktop_unpair(
+pub async fn desktop_unpair(
     app: AppHandle,
     webview: WebviewWindow,
     request: Request<'_>,
 ) -> Result<(), String> {
     from_site(&webview, &request)?;
+    // 서버에서 이 열쇠를 먼저 폐기하고(실패해도 진행) 이 PC 에서 지운다
+    device_key::revoke_on_server().await;
     device_key::clear();
-    app.state::<AppState>()
-        .paired
-        .store(false, Ordering::SeqCst);
+    let state = app.state::<AppState>();
+    state.paired.store(false, Ordering::SeqCst);
+    *state.paired_user.lock().unwrap() = None;
     Ok(())
 }
 

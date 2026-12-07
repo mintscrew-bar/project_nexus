@@ -74,6 +74,18 @@ export class DesktopService {
   }
 
   /**
+   * 열쇠 주인 기기 자신을 끊는다 — 앱 본체가 짝을 풀 때 부른다(가드가 열쇠를 이미 확인).
+   * 사이트에 누가 로그인해 있든 상관없이 이 PC 열쇠를 폐기할 수 있다.
+   */
+  async revokeSelf(deviceId: string) {
+    await this.prisma.desktopDevice.update({
+      where: { id: deviceId },
+      data: { revokedAt: new Date() },
+    });
+    return { ok: true };
+  }
+
+  /**
    * 열쇠 원문 → 기기. 모르는 열쇠·끊긴 열쇠는 null.
    * 통과하면 마지막 접속을 갱신한다(1분 안의 재방문은 생략해 쓰기를 줄인다).
    */

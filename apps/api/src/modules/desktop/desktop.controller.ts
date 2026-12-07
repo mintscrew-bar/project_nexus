@@ -58,4 +58,11 @@ export class DesktopController {
     });
     return { deviceId: id, userId, username: user?.username ?? null };
   }
+
+  /** 앱 본체가 짝을 풀 때 — 이 열쇠를 스스로 폐기한다 */
+  @Delete("me")
+  @UseGuards(DesktopDeviceGuard)
+  revokeMe(@Req() req: { desktopDevice: { id: string; userId: string } }) {
+    return this.desktopService.revokeSelf(req.desktopDevice.id);
+  }
 }

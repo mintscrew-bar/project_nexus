@@ -6,7 +6,11 @@
  * 계정이 바뀌면 이전 열쇠를 끊고 새로 맺는다.
  */
 import { desktopApi } from "./api-client";
-import { getDesktopBridge, type NexusDesktopBridge } from "./desktop";
+import {
+  getDesktopBridge,
+  type DesktopStatus,
+  type NexusDesktopBridge,
+} from "./desktop";
 
 /** 이 PC 가 받은 기기 id — 로그아웃·계정 바꿈 때 서버에서 끊을 대상 */
 export const DESKTOP_DEVICE_ID_KEY = "nexus.desktop.deviceId";
@@ -37,16 +41,24 @@ function clearStored() {
   } catch {}
 }
 
-/** 짝을 (다시) 맺어야 하는지 — 짝이 없거나 다른 계정이 맺어 둔 PC */
-export function needsPairing(paired: boolean, userId: string): boolean {
-  if (!paired) return true;
-  const pairedUser = readStored(DESKTOP_USER_ID_KEY);
+/**
+ * 짝을 (다시) 맺어야 하는지 — 짝이 없거나 다른 계정이 맺어 둔 PC.
+ * 누구와 짝인지는 본체가 서버에 확인한 값(pairedUserId)을 먼저 본다. 사이트 저장소는
+ * 지워질 수 있어서(앱 데이터 삭제 등) 본체가 아직 확인 전일 때만 참고한다.
+ */
+export function needsPairing(
+  status: Pick<DesktopStatus, "paired" | "pairedUserId">,
+  userId: string,
+): boolean {
+  if (!status.paired) return true;
+  const pairedUser = status.pairedUserId ?? readStored(DESKTOP_USER_ID_KEY);
   return pairedUser !== null && pairedUser !== userId;
 }
 
 /**
- * 이전 짝을 정리한다. 서버 끊기는 실패해도 넘어가고(서버 불통·이미 끊김),
- * 앱 본체의 열쇠 지우기와 저장값 삭제는 반드시 한다.
+ * 이전 짝을 정리한다. 열쇠 폐기는 본체가 unpair 때 그 열쇠로 직접 한다(누가 로그인해 있든 됨).
+ * 여기서 로그인 토큰으로 한 번 더 끊는 건 로그아웃처럼 주인 토큰이 살아 있을 때를 위한 보조다.
+ * 서버 끊기는 실패해도 넘어가고, 앱 본체의 열쇠 지우기와 저장값 삭제는 반드시 한다.
  */
 async function releasePairing(bridge: NexusDesktopBridge) {
   const oldDeviceId = readStored(DESKTOP_DEVICE_ID_KEY);
@@ -64,10 +76,10 @@ async function releasePairing(bridge: NexusDesktopBridge) {
  */
 export async function ensurePaired(bridge: NexusDesktopBridge, userId: string) {
   if (pairingSuspended) return;
-  const { paired } = await bridge.status();
-  if (pairingSuspended || !needsPairing(paired, userId)) return;
+  const status = await bridge.status();
+  if (pairingSuspended || !needsPairing(status, userId)) return;
 
-  if (paired) await releasePairing(bridge);
+  if (status.paired) await releasePairing(bridge);
   const appVersion = await bridge.version().catch(() => "unknown");
   const issued = await desktopApi.issueDevice({
     name: DEVICE_NAME,

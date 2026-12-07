@@ -30,6 +30,8 @@ pub struct AppState {
     pub tray: Mutex<Option<tray::TrayItems>>,
     /// PC 열쇠를 갖고 있는지 — 시작 시 보관함, 이후 열쇠 확인 결과로 갱신
     pub paired: AtomicBool,
+    /// 열쇠 주인 계정 id — /desktop/me 로 확인한 값(확인 전이면 None)
+    pub paired_user: Mutex<Option<String>>,
     /// 받아 두고 아직 설치하지 않은 업데이트
     pub pending_update: Mutex<Option<updater::PendingUpdate>>,
 }
@@ -69,6 +71,7 @@ fn main() {
                 tray: Mutex::new(None),
                 paired: AtomicBool::new(device_key::load().is_some()),
                 pending_update: Mutex::new(None),
+                paired_user: Mutex::new(None),
             });
 
             let items = tray::build(app)?;

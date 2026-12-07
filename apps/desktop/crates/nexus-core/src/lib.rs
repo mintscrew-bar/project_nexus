@@ -119,6 +119,15 @@ pub fn handle_me_response(status: u16) -> KeyCheck {
     }
 }
 
+/// `GET /api/desktop/me` 응답에서 열쇠 주인 계정 id
+pub fn me_user_id(body: &str) -> Option<String> {
+    serde_json::from_str::<serde_json::Value>(body)
+        .ok()?
+        .get("userId")?
+        .as_str()
+        .map(str::to_string)
+}
+
 /// `C:\ProgramData\Riot Games\RiotClientInstalls.json` 에서 롤 설치 폴더들(lockfile 위치 후보)
 pub fn league_dirs_from_riot_installs(json: &str) -> Vec<String> {
     let Ok(value) = serde_json::from_str::<serde_json::Value>(json) else {

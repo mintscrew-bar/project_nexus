@@ -161,3 +161,13 @@ fn popup_policy() {
     assert_eq!(p("https://chzzk.naver.com/live/abc"), PopupAction::External);
     assert_eq!(p("javascript:alert(1)"), PopupAction::Deny);
 }
+
+#[test]
+fn me_body_gives_owner_user_id() {
+    assert_eq!(
+        me_user_id(r#"{"deviceId":"d1","userId":"u1","username":"x"}"#).as_deref(),
+        Some("u1")
+    );
+    assert_eq!(me_user_id(r#"{"deviceId":"d1"}"#), None);
+    assert_eq!(me_user_id("not json"), None);
+}

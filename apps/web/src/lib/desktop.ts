@@ -11,6 +11,8 @@ export type LcuConnection = "searching" | "connected" | "disconnected";
 export interface DesktopStatus {
   /** PC 열쇠를 받아 두었는지 */
   paired: boolean;
+  /** 열쇠 주인 계정 id — 본체가 서버에 확인한 값. 확인 전이면 null */
+  pairedUserId: string | null;
   /** 롤 클라이언트 연결 */
   lcu: LcuConnection;
   /** 롤 게임 흐름 단계(None·Lobby·ChampSelect·InProgress …). 클라이언트가 없으면 null */

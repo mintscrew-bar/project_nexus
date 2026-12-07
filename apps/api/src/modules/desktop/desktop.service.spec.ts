@@ -135,4 +135,14 @@ describe("DesktopService", () => {
       }),
     );
   });
+
+  it("revokeSelf — 열쇠 주인 기기 자신을 끊는다(앱 본체가 계정과 상관없이 부른다)", async () => {
+    const prisma = makePrisma();
+    const service = new DesktopService(prisma as never);
+    await expect(service.revokeSelf("dev-1")).resolves.toEqual({ ok: true });
+    expect(prisma.desktopDevice.update).toHaveBeenCalledWith({
+      where: { id: "dev-1" },
+      data: { revokedAt: expect.any(Date) },
+    });
+  });
 });

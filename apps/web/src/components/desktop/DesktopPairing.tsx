@@ -16,6 +16,8 @@ export function DesktopPairing() {
   const inFlight = useRef(false);
 
   const paired = status?.paired;
+  // 본체가 열쇠 주인을 확인하면 다시 판단한다(사이트 저장소가 지워진 경우)
+  const pairedUserId = status?.pairedUserId;
   useEffect(() => {
     if (!bridge || paired === undefined || !userId || inFlight.current) return;
     inFlight.current = true;
@@ -29,7 +31,7 @@ export function DesktopPairing() {
       .finally(() => {
         inFlight.current = false;
       });
-  }, [bridge, paired, userId]);
+  }, [bridge, paired, pairedUserId, userId]);
 
   return null;
 }
