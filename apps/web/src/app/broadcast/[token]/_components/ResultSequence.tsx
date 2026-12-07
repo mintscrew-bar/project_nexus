@@ -12,6 +12,7 @@ import {
   useBroadcastLook,
 } from "./look";
 import { useResetOn } from "@/hooks/useResetOn";
+import { resultTimeline, type ResultStage } from "./result-timeline";
 
 /**
  * 경기 결과 — 타이포그래피 영상처럼 순서대로 재생한다(Riot 기록이 수집된 판).
@@ -26,14 +27,7 @@ import { useResetOn } from "@/hooks/useResetOn";
  * 글자는 오히려 싸 보여서 쓰지 않는다. 강조는 꾸밈이 아니라 대비(크기·색·밝기)로 준다.
  */
 
-type Stage = "win" | "flow" | "mvp" | "ace" | "board";
-const TIMELINE: { stage: Stage; at: number }[] = [
-  { stage: "win", at: 0 },
-  { stage: "flow", at: 3000 },
-  { stage: "mvp", at: 7800 },
-  { stage: "ace", at: 10800 },
-  { stage: "board", at: 13800 },
-];
+type Stage = ResultStage;
 
 const CSS = `
 @keyframes rs-reveal { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
@@ -178,13 +172,15 @@ export function ResultSequence({
     `${match.id}:${animate}`,
   );
 
+  // 데스크톱 앱 결과창으로 만든 임시 결과면 게임 흐름(골드 그래프) 단계를 건너뛴다
+  const provisional = match.riot?.provisional === true;
   useEffect(() => {
     if (!animate) return;
-    const timers = TIMELINE.slice(1).map(({ stage: next, at }) =>
-      setTimeout(() => setStage(next), at),
-    );
+    const timers = resultTimeline(provisional)
+      .slice(1)
+      .map(({ stage: next, at }) => setTimeout(() => setStage(next), at));
     return () => timers.forEach(clearTimeout);
-  }, [match.id, animate, setStage]);
+  }, [match.id, animate, provisional, setStage]);
 
   const winnerIsRed = winner?.id === match.red?.id;
   const winColor = winnerIsRed
