@@ -14,6 +14,9 @@ import { PrismaService } from "../prisma/prisma.service";
 import { DesktopService } from "./desktop.service";
 import { DesktopDeviceGuard } from "./desktop-device.guard";
 import { IssueDesktopDeviceDto } from "./dto/issue-device.dto";
+import { EogDto } from "./dto/eog.dto";
+import { DesktopEogService } from "./desktop-eog.service";
+import { Throttle } from "@nestjs/throttler";
 
 /**
  * 넥서스 데스크톱 앱 — PC 열쇠 발급·목록·끊기(사이트 로그인)와 열쇠 확인(앱 본체).
@@ -23,6 +26,7 @@ export class DesktopController {
   constructor(
     private readonly desktopService: DesktopService,
     private readonly prisma: PrismaService,
+    private readonly eogService: DesktopEogService,
   ) {}
 
   /** 앱 안에서 로그인하면 사이트가 부른다. 열쇠 원문은 이 응답에만 실린다 */
@@ -64,5 +68,16 @@ export class DesktopController {
   @UseGuards(DesktopDeviceGuard)
   revokeMe(@Req() req: { desktopDevice: { id: string; userId: string } }) {
     return this.desktopService.revokeSelf(req.desktopDevice.id);
+  }
+
+  /** 게임 종료 결과창 — 방송용 임시 결과(공식 기록과 무관). 사설방 게임만 온다 */
+  @Post("eog")
+  @UseGuards(DesktopDeviceGuard)
+  @Throttle({ default: { limit: 30, ttl: 60000 } })
+  recordEog(
+    @Req() req: { desktopDevice: { id: string; userId: string } },
+    @Body() body: EogDto,
+  ) {
+    return this.eogService.record(req.desktopDevice.userId, body);
   }
 }

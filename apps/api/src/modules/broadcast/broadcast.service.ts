@@ -595,6 +595,8 @@ export class BroadcastService {
       where: { id: matchId },
       select: {
         dataCollected: true,
+        // 데스크톱 앱 결과창으로 만든 방송용 임시 결과 — Riot 기록 수집 전에만 쓴다
+        provisionalResult: true,
         riotMatchId: true,
         gameDuration: true,
         mvpUserId: true,
@@ -629,7 +631,15 @@ export class BroadcastService {
         },
       },
     });
-    if (!match?.dataCollected || match.participants.length === 0) return null;
+    if (!match) return null;
+    if (!match.dataCollected || match.participants.length === 0) {
+      // Riot 기록은 게임 뒤 몇 분 걸린다 — 그 사이엔 앱이 보낸 결과창(임시 결과)으로 결과 장면을 재생한다
+      const provisional = match.provisionalResult as Record<
+        string,
+        unknown
+      > | null;
+      return provisional?.provisional === true ? provisional : null;
+    }
 
     const side = (teamId: string | null) => {
       const members = match.participants.filter(
@@ -1113,8 +1123,18 @@ export class BroadcastService {
         latestCompleted.completedAt.getTime();
 
     if (latestCompleted?.completedAt && !focusPickedAfterResult) {
-      const resultUntil =
-        latestCompleted.completedAt.getTime() + RESULT_SCENE_MS;
+      // 데스크톱 앱 결과창(임시 결과)이 결과 장면이 지난 뒤 도착했으면 그 시각부터 다시 보여 준다.
+      // 다음 경기가 이미 시작됐으면(그 뒤에 시작한 진행 중 경기) 지난 판으로 돌아가지 않는다.
+      const completedMs = latestCompleted.completedAt.getTime();
+      const provisionalMs =
+        latestCompleted.provisionalReceivedAt?.getTime() ?? 0;
+      const nextMatchStarted =
+        !!liveMatch?.startedAt && liveMatch.startedAt.getTime() > completedMs;
+      const resultFrom =
+        provisionalMs > completedMs + RESULT_SCENE_MS && !nextMatchStarted
+          ? provisionalMs
+          : completedMs;
+      const resultUntil = resultFrom + RESULT_SCENE_MS;
       if (now <= resultUntil) {
         return { scene: "result", nextChangeAt: resultUntil };
       }
@@ -1309,7 +1329,13 @@ export class BroadcastService {
     return this.prisma.match.findFirst({
       where: { roomId, status: "COMPLETED", completedAt: { not: null } },
       orderBy: { completedAt: "desc" },
-      select: { id: true, completedAt: true, seriesId: true, gameNumber: true },
+      select: {
+        id: true,
+        completedAt: true,
+        seriesId: true,
+        gameNumber: true,
+        provisionalReceivedAt: true,
+      },
     });
   }
 

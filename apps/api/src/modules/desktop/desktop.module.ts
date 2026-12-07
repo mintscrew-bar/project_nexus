@@ -2,14 +2,18 @@ import { Module } from "@nestjs/common";
 import { DesktopController } from "./desktop.controller";
 import { DesktopService } from "./desktop.service";
 import { DesktopDeviceGuard } from "./desktop-device.guard";
+import { DesktopEogService } from "./desktop-eog.service";
+import { MatchModule } from "../match/match.module";
 
 /**
  * 넥서스 데스크톱 앱 (docs/features/2026-12-07-nexus-desktop-design.md).
  * 1단계는 PC 열쇠만. 가드는 3·4단계 엔드포인트가 쓰도록 내보낸다.
  */
 @Module({
+  // 결과창이 오면 오버레이에 알리려고 MatchGateway 를 쓴다
+  imports: [MatchModule],
   controllers: [DesktopController],
-  providers: [DesktopService, DesktopDeviceGuard],
+  providers: [DesktopService, DesktopDeviceGuard, DesktopEogService],
   exports: [DesktopService, DesktopDeviceGuard],
 })
 export class DesktopModule {}
