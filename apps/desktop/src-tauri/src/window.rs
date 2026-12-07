@@ -23,7 +23,14 @@ pub fn show_main(app: &AppHandle) {
         let _ = window.set_focus();
         return;
     }
-    create(app, site_url());
+    create(app, desktop_entry("/desktop"));
+}
+
+/// 앱 모드 입구 — 서버가 앱 모드 쿠키를 심고 `next` 로 보낸다(첫 화면부터 앱 틀)
+pub fn desktop_entry(next: &str) -> Url {
+    let mut url = site_url().join("/desktop/enter").expect("앱 입구 주소");
+    url.query_pairs_mut().append_pair("next", next);
+    url
 }
 
 /// 사이트 안 경로(`/lol/rooms/abc`)로 연다 — nexus:// 링크
@@ -39,7 +46,12 @@ pub fn open_path(app: &AppHandle, path: &str) {
         let _ = window.set_focus();
         return;
     }
-    create(app, url);
+    // 경로와 쿼리를 그대로 넘긴다(?tab= 같은 값이 빠지지 않게)
+    let next = match url.query() {
+        Some(q) => format!("{}?{q}", url.path()),
+        None => url.path().to_string(),
+    };
+    create(app, desktop_entry(&next));
 }
 
 /// 이동 규칙대로 처리하고, 앱 창이 직접 이동해도 되면 true
@@ -75,6 +87,8 @@ fn build_site_window(app: &AppHandle, label: &str, start: Url, size: (f64, f64))
     let popup_app = app.clone();
     let builder = WebviewWindowBuilder::new(app, label, WebviewUrl::External(start))
         .title("Nexus")
+        // 기본 제목 표시줄 없음 — 앱 모드 사이트가 넥서스식 제목 표시줄을 그린다(다리 창 명령)
+        .decorations(false)
         .inner_size(size.0, size.1)
         .min_inner_size(1024.0, 640.0)
         // 넥서스 출처에서만 window.nexusDesktop 을 연다(스크립트 안에서 출처 확인)

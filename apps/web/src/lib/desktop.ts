@@ -29,6 +29,14 @@ export interface NexusDesktopBridge {
   openExternal(url: string): Promise<void>;
   setAutostart(on: boolean): Promise<void>;
   getAutostart(): Promise<boolean>;
+  /** 앱 틀 제목 표시줄 — 기본 제목 표시줄이 없어서 사이트가 창을 조작한다 */
+  windowMinimize(): Promise<void>;
+  /** 최대화 ↔ 원래 크기, 바뀐 뒤 최대화 여부 */
+  windowToggleMaximize(): Promise<boolean>;
+  /** 창 닫기 — 본창은 트레이로 숨는다 */
+  windowClose(): Promise<void>;
+  /** 제목 표시줄을 누른 채 끌어 창 옮기기 */
+  windowStartDrag(): Promise<void>;
 }
 
 /** 앱 안이면 다리, 브라우저(또는 서버 렌더)면 null */

@@ -161,3 +161,44 @@ pub fn desktop_get_autostart(
     from_site(&webview, &request)?;
     app.autolaunch().is_enabled().map_err(|e| e.to_string())
 }
+
+// ── 앱 틀(제목 표시줄) 창 조작 — 부른 창 기준 ──
+
+#[tauri::command]
+pub fn desktop_window_minimize(webview: WebviewWindow, request: Request<'_>) -> Result<(), String> {
+    from_site(&webview, &request)?;
+    webview.minimize().map_err(|e| e.to_string())
+}
+
+/// 최대화 ↔ 원래 크기. 바뀐 뒤 최대화 상태를 돌려준다
+#[tauri::command]
+pub fn desktop_window_toggle_maximize(
+    webview: WebviewWindow,
+    request: Request<'_>,
+) -> Result<bool, String> {
+    from_site(&webview, &request)?;
+    let maximized = webview.is_maximized().map_err(|e| e.to_string())?;
+    if maximized {
+        webview.unmaximize().map_err(|e| e.to_string())?;
+    } else {
+        webview.maximize().map_err(|e| e.to_string())?;
+    }
+    Ok(!maximized)
+}
+
+/// 제목 표시줄 ✕ — 기본 창 닫기와 같다(본창은 없애고 트레이에 남음, 보조 창은 그냥 닫힘)
+#[tauri::command]
+pub fn desktop_window_close(webview: WebviewWindow, request: Request<'_>) -> Result<(), String> {
+    from_site(&webview, &request)?;
+    webview.close().map_err(|e| e.to_string())
+}
+
+/// 제목 표시줄을 누른 채 끌면 창이 움직인다
+#[tauri::command]
+pub fn desktop_window_start_drag(
+    webview: WebviewWindow,
+    request: Request<'_>,
+) -> Result<(), String> {
+    from_site(&webview, &request)?;
+    webview.start_dragging().map_err(|e| e.to_string())
+}

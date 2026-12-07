@@ -39,6 +39,11 @@
     openExternal: function (url) { return invoke("desktop_open_external", { url: url }); },
     setAutostart: function (on) { return invoke("desktop_set_autostart", { on: on }); },
     getAutostart: function () { return invoke("desktop_get_autostart"); },
+    // 앱 틀(제목 표시줄) — 기본 제목 표시줄을 끄고 사이트가 그린다
+    windowMinimize: function () { return invoke("desktop_window_minimize"); },
+    windowToggleMaximize: function () { return invoke("desktop_window_toggle_maximize"); },
+    windowClose: function () { return invoke("desktop_window_close"); },
+    windowStartDrag: function () { return invoke("desktop_window_start_drag"); },
   };
   Object.defineProperty(window, "nexusDesktop", { value: Object.freeze(bridge), writable: false });
 })();

@@ -60,6 +60,10 @@ fn main() {
             bridge::desktop_open_external,
             bridge::desktop_set_autostart,
             bridge::desktop_get_autostart,
+            bridge::desktop_window_minimize,
+            bridge::desktop_window_toggle_maximize,
+            bridge::desktop_window_close,
+            bridge::desktop_window_start_drag,
         ])
         .setup(move |app| {
             let handle = app.handle().clone();
