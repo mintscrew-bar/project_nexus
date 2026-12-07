@@ -31,6 +31,9 @@ import {
   type PubgPlatform,
 } from "@nexus/types";
 import { useInfiniteQuery } from "@tanstack/react-query";
+import { useDesktopMode } from "@/hooks/useDesktopMode";
+import { DesktopRoomCard } from "@/components/desktop-shell/DesktopRoomCard";
+import { getRoomEntry } from "@/components/domain/room-entry";
 
 export type StatusFilter = "ALL" | "WAITING" | "IN_PROGRESS" | "COMPLETED";
 type ModeFilter =
@@ -272,6 +275,9 @@ export function RoomList({
     };
   }, [authLoading, isAuthenticated, loadRooms]);
 
+  // 데스크톱 앱이면 앱 카드(눌러서 들어가기)로
+  const desktop = useDesktopMode();
+
   const handleRoomClick = (roomId: string) => {
     if (!isAuthenticated) {
       const redirect = encodeURIComponent(
@@ -482,6 +488,24 @@ export function RoomList({
             className="py-16 md:py-24"
           />
         )
+      ) : desktop ? (
+        // 데스크톱 앱 — 두 줄 카드, 내가 참가 중인 방을 맨 앞에
+        <div className="grid grid-cols-2 gap-3 animate-fade-in">
+          {[...visibleRooms]
+            .sort(
+              (a, b) =>
+                Number(getRoomEntry(b, currentUserId).isParticipant) -
+                Number(getRoomEntry(a, currentUserId).isParticipant),
+            )
+            .map((room) => (
+              <DesktopRoomCard
+                key={room.id}
+                room={room}
+                currentUserId={currentUserId}
+                onClick={() => handleRoomClick(room.id)}
+              />
+            ))}
+        </div>
       ) : (
         <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,22rem),1fr))] gap-6 animate-fade-in">
           {visibleRooms.map((room) => (

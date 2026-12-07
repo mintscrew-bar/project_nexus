@@ -17,6 +17,7 @@ import {
   Users,
 } from "lucide-react";
 import { PUBG_PLATFORM_LABELS, getPubgGameMode } from "@nexus/types";
+import { getRoomEntry, roomModeLabel } from "./room-entry";
 
 interface Room {
   id: string;
@@ -75,20 +76,7 @@ function HostLiveBadge({ channelUrl }: { channelUrl: string }) {
   );
 }
 
-const getModeLabel = (mode: string): string => {
-  switch (mode) {
-    case "AUCTION":
-      return "경매";
-    case "SNAKE_DRAFT":
-      return "스네이크 드래프트";
-    case "AUTO_BALANCE":
-      return "자동 밸런스";
-    case "MANUAL_TEAM":
-      return "자유 팀 선택";
-    default:
-      return mode;
-  }
-};
+const getModeLabel = roomModeLabel;
 
 const getStatusBadge = (status: string) => {
   switch (status) {
@@ -123,22 +111,17 @@ export const RoomCard: React.FC<RoomCardProps> = ({
   onClick,
   className,
 }) => {
-  const currentPlayers = (room.participants ?? []).filter(
-    (participant: any) => participant.role !== "SPECTATOR",
-  ).length;
-  const isFull = currentPlayers >= room.maxParticipants;
-  const isParticipant =
-    !!currentUserId &&
-    (room.participants ?? []).some((p: any) => p.userId === currentUserId);
-  const canJoinAsPlayer = room.status === "WAITING" && !isFull;
-  const canWatch =
-    room.status === "WAITING" && isFull && room.allowSpectators !== false;
-  const canJoin = canJoinAsPlayer || canWatch;
-  const canEnter = canJoin || isParticipant;
-  const occupancy = Math.max(
-    0,
-    Math.min(100, (currentPlayers / Math.max(room.maxParticipants, 1)) * 100),
-  );
+  // 들어갈 수 있는지 판단은 데스크톱 앱 카드와 같이 쓴다(room-entry.ts)
+  const {
+    currentPlayers,
+    isFull,
+    isParticipant,
+    canEnter,
+    enterAs,
+    occupancy,
+  } = getRoomEntry(room, currentUserId);
+  const canJoinAsPlayer = enterAs === "join";
+  const canWatch = enterAs === "watch";
 
   return (
     <Card
