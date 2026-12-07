@@ -96,6 +96,48 @@ describe("DesktopResultService", () => {
     const liveWhere = prisma.match.findMany.mock.calls.find(
       (c: any) => c[0].where.status === "IN_PROGRESS",
     )[0].where;
-    expect(liveWhere.provisionalReceivedAt).toEqual({ not: null });
+    expect(liveWhere.provisionalReceivedAt).toEqual({
+      gte: new Date(NOW - 30 * 60_000),
+    });
+  });
+
+  it("진행 중 경기도 결과창이 30분 안에 온 것만", async () => {
+    const { prisma, service } = make([]);
+    await service.lastResult("u1", NOW);
+    const liveWhere = prisma.match.findMany.mock.calls.find(
+      (c: any) => c[0].where.status === "IN_PROGRESS",
+    )[0].where;
+    expect(liveWhere.provisionalReceivedAt).toEqual({
+      gte: new Date(NOW - 30 * 60_000),
+    });
+  });
+
+  it("진행 중 판과 끝난 판 중 더 최근 것을 고른다", async () => {
+    const old = completed({
+      id: "old-live",
+      status: "IN_PROGRESS",
+      completedAt: null,
+      winnerId: null,
+      provisionalReceivedAt: new Date(NOW - 25 * 60_000),
+    });
+    const fresh = completed({
+      id: "fresh-done",
+      completedAt: new Date(NOW - 60_000),
+    });
+    const { service } = make([fresh], [old]);
+    await expect(service.lastResult("u1", NOW)).resolves.toMatchObject({
+      matchId: "fresh-done",
+    });
+  });
+
+  it("Riot 기록이 들어온 뒤에는 Riot 요약이 임시 결과보다 우선", async () => {
+    const { service, broadcast } = make(
+      [completed({ dataCollected: true })],
+      [],
+      { riotMatchId: "KR_9", blue: { kills: 30 }, red: { kills: 12 } },
+    );
+    const r = await service.lastResult("u1", NOW);
+    expect(broadcast.riotResult).toHaveBeenCalled();
+    expect(r?.result).toMatchObject({ riotMatchId: "KR_9" });
   });
 });

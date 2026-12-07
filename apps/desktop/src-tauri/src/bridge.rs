@@ -9,12 +9,14 @@ use tauri::{AppHandle, Manager, WebviewWindow};
 use tauri_plugin_autostart::ManagerExt;
 use tauri_plugin_opener::OpenerExt;
 
-/// 페이지에 넣을 다리 스크립트 — 사이트 출처를 박아 넣는다
-pub fn init_script() -> String {
-    include_str!("bridge-init.js").replace(
-        "__NEXUS_SITE_ORIGIN__",
-        &window::site_url().origin().ascii_serialization(),
-    )
+/// 페이지에 넣을 다리 스크립트 — 사이트 출처와 본창 여부(앱 틀을 그릴지)를 박아 넣는다
+pub fn init_script(frame: bool) -> String {
+    include_str!("bridge-init.js")
+        .replace(
+            "__NEXUS_SITE_ORIGIN__",
+            &window::site_url().origin().ascii_serialization(),
+        )
+        .replace("__NEXUS_FRAME__", if frame { "true" } else { "false" })
 }
 
 /// 부른 쪽이 넥서스 사이트인지.
@@ -46,6 +48,8 @@ pub struct DesktopStatus {
     paired_user_id: Option<String>,
     lcu: LcuConnection,
     phase: Option<String>,
+    /// 마지막 사설방 결과창의 게임 번호 — 사이트가 바뀜을 보고 결과 화면으로 넘긴다
+    last_eog_game_id: Option<i64>,
 }
 
 #[tauri::command]
@@ -68,15 +72,20 @@ pub fn desktop_status(
     let state = app.state::<AppState>();
     // 잠금·빌림은 값을 꺼낸 뒤 바로 놓는다(반환식 안 임시값이 state 보다 오래 살지 않게)
     let paired_user_id = state.paired_user.lock().unwrap().clone();
-    let (lcu, phase) = {
+    let (lcu, phase, last_eog_game_id) = {
         let lcu = state.lcu.borrow();
-        (lcu.connection, lcu.phase.clone())
+        (
+            lcu.connection,
+            lcu.phase.clone(),
+            lcu.eog.as_ref().map(|e| e.game_id),
+        )
     };
     Ok(DesktopStatus {
         paired: state.paired.load(Ordering::SeqCst),
         paired_user_id,
         lcu,
         phase,
+        last_eog_game_id,
     })
 }
 
@@ -201,4 +210,16 @@ pub fn desktop_window_start_drag(
 ) -> Result<(), String> {
     from_site(&webview, &request)?;
     webview.start_dragging().map_err(|e| e.to_string())
+}
+
+/// 기본(윈도우) 테두리 켜고 끄기 — 본창은 기본 테두리로 시작하고, 사이트 앱 틀이 그려지면 숨긴다.
+/// 사이트가 안 뜨는 상황(서버 오류·오프라인)에서도 창을 옮기고 닫을 수 있게.
+#[tauri::command]
+pub fn desktop_window_set_native_frame(
+    webview: WebviewWindow,
+    request: Request<'_>,
+    show: bool,
+) -> Result<(), String> {
+    from_site(&webview, &request)?;
+    webview.set_decorations(show).map_err(|e| e.to_string())
 }

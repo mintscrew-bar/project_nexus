@@ -3,6 +3,8 @@
 // 롤 클라이언트를 직접 부르는 통로는 없다 — 본체가 정리한 상태만 준다.
 (function () {
   var SITE_ORIGIN = "__NEXUS_SITE_ORIGIN__";
+  // 본창이면 true — 앱 틀(제목 표시줄·메뉴)을 그린다. 보조 창(방송 조작 패널 등)은 기본 테두리를 쓰는 평범한 사이트 창
+  var FRAME = __NEXUS_FRAME__;
   if (location.origin !== SITE_ORIGIN) return;
   // 앱 표시 — 문서가 만들어지는 즉시 붙여, 사이트 머리글·바닥글을 첫 화면부터 CSS 로 숨긴다(번쩍임 방지).
   // 앱 틀 자체는 사이트가 하이드레이션 뒤 그린다.
@@ -10,9 +12,9 @@
     var el = document.documentElement;
     if (el && !el.classList.contains("nexus-desktop")) el.classList.add("nexus-desktop");
   };
-  markDesktop();
+  if (FRAME) markDesktop();
   // 문서가 막 생긴 순간엔 <html> 이 아직 없을 수 있다 — 생기면 바로 붙인다
-  if (!document.documentElement && typeof MutationObserver !== "undefined") {
+  if (FRAME && !document.documentElement && typeof MutationObserver !== "undefined") {
     var htmlWatch = new MutationObserver(function () {
       if (document.documentElement) {
         markDesktop();
@@ -61,6 +63,8 @@
     windowToggleMaximize: function () { return invoke("desktop_window_toggle_maximize"); },
     windowClose: function () { return invoke("desktop_window_close"); },
     windowStartDrag: function () { return invoke("desktop_window_start_drag"); },
+    // 앱 틀이 그려지면 기본 테두리를 숨기고, 앱 틀이 없는 화면이면 다시 보인다
+    windowSetNativeFrame: function (show) { return invoke("desktop_window_set_native_frame", { show: show }); },
   };
   Object.defineProperty(window, "nexusDesktop", { value: Object.freeze(bridge), writable: false });
 })();

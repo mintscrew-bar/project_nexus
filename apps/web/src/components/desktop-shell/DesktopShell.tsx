@@ -2,6 +2,8 @@
 
 import { Suspense, useEffect } from "react";
 import { useFriendStore } from "@/stores/friend-store";
+import { useAuthStore } from "@/stores/auth-store";
+import { getDesktopBridge } from "@/lib/desktop";
 import { DesktopTitleBar } from "./DesktopTitleBar";
 import { DesktopNav } from "./DesktopNav";
 import { useDesktopAutoRoute } from "./useDesktopAutoRoute";
@@ -24,10 +26,12 @@ function readSocialOpen(): boolean {
   }
 }
 
+/** 친구창 자리 — 로그인했고 열려 있을 때만(로그아웃이면 친구창이 없어 빈 칸이 된다) */
 function applySocialWidth(open: boolean) {
+  const loggedIn = useAuthStore.getState().isAuthenticated;
   document.documentElement.style.setProperty(
     "--nx-social",
-    open ? `${SOCIAL_WIDTH}px` : "0px",
+    open && loggedIn ? `${SOCIAL_WIDTH}px` : "0px",
   );
 }
 
@@ -38,13 +42,32 @@ export function DesktopShell() {
     const open = readSocialOpen();
     useFriendStore.setState({ isOpen: open });
     applySocialWidth(open);
-    return useFriendStore.subscribe((state, prev) => {
+    const offFriends = useFriendStore.subscribe((state, prev) => {
       if (state.isOpen === prev.isOpen) return;
       try {
         localStorage.setItem(SOCIAL_OPEN_KEY, state.isOpen ? "1" : "0");
       } catch {}
       applySocialWidth(state.isOpen);
     });
+    // 로그인·로그아웃이 바뀌면 친구창 자리도 다시
+    const offAuth = useAuthStore.subscribe((state, prev) => {
+      if (state.isAuthenticated !== prev.isAuthenticated) {
+        applySocialWidth(useFriendStore.getState().isOpen);
+      }
+    });
+    return () => {
+      offFriends();
+      offAuth();
+    };
+  }, []);
+
+  // 앱 틀을 그렸으니 기본(윈도우) 테두리를 숨기고, 앱 틀이 사라지면(앱 틀 없는 화면) 다시 보인다
+  useEffect(() => {
+    const bridge = getDesktopBridge();
+    void bridge?.windowSetNativeFrame(false);
+    return () => {
+      void bridge?.windowSetNativeFrame(true);
+    };
   }, []);
 
   // 게임이 끝나면 결과 화면으로(입력 중이면 알림만)

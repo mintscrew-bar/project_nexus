@@ -77,12 +77,12 @@ fn build_site_window(app: &AppHandle, label: &str, start: Url, size: (f64, f64))
     let popup_app = app.clone();
     let builder = WebviewWindowBuilder::new(app, label, WebviewUrl::External(start))
         .title("Nexus")
-        // 기본 제목 표시줄 없음 — 앱 모드 사이트가 넥서스식 제목 표시줄을 그린다(다리 창 명령)
-        .decorations(false)
+        // 기본 테두리로 시작한다 — 본창은 사이트 앱 틀이 그려지면 숨기고(다리), 보조 창은 그대로 쓴다.
+        // 사이트가 안 떠도(서버 오류·오프라인) 창을 옮기고 닫을 수 있다
         .inner_size(size.0, size.1)
         .min_inner_size(1024.0, 640.0)
         // 넥서스 출처에서만 window.nexusDesktop 을 연다(스크립트 안에서 출처 확인)
-        .initialization_script(crate::bridge::init_script())
+        .initialization_script(crate::bridge::init_script(label == MAIN))
         .on_navigation(move |url| route(&opener, url, &site))
         // target=_blank·window.open — 바깥 주소는 브라우저, 앱 안 주소는 같은 규칙의 창을 하나 더,
         // 이상한 주소는 막는다. 웹뷰가 규칙 없이 직접 새 창을 만들게 두지 않는다.

@@ -26,6 +26,7 @@ import { withoutGamePrefix } from "@/lib/game-links";
 import { useIsClient } from "@/hooks/useIsClient";
 import { DesktopPairing } from "@/components/desktop/DesktopPairing";
 import { DesktopShell } from "@/components/desktop-shell/DesktopShell";
+import { DesktopNoFrame } from "@/components/desktop-shell/DesktopNoFrame";
 import { useDesktopMode } from "@/hooks/useDesktopMode";
 
 export function AppShell({ children }: { children: React.ReactNode }) {
@@ -200,6 +201,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         {/* 데스크톱 앱 안이면 이 PC 를 로그인 계정과 짝 맺기 (화면 없음) */}
         {!isBroadcastRoute && <DesktopPairing />}
         {!isBroadcastRoute && desktop && <DesktopShell />}
+        {isBroadcastRoute && desktop && <DesktopNoFrame />}
       </>
     );
   }

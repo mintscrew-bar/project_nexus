@@ -5,6 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { GAMES } from "@nexus/types";
 import { cn } from "@/lib/utils";
 import { desktopApi } from "@/lib/api-client";
+import { useAuthStore } from "@/stores/auth-store";
 import {
   ROOM_STEP_COUNT,
   roomStatusLabel,
@@ -13,9 +14,12 @@ import {
 
 /** 참가 중인 방 — 누르면 로비로 돌아간다. 참가 중인 방이 없으면 그리지 않는다 */
 export function ActiveRoomCard() {
+  // 로그아웃이면 묻지 않는다(30초마다 401 이 나지 않게)
+  const loggedIn = useAuthStore((s) => s.isAuthenticated);
   const { data } = useQuery({
     queryKey: ["desktop", "home"],
     queryFn: desktopApi.home,
+    enabled: loggedIn,
     refetchInterval: 30_000,
   });
   const room = data?.activeRoom;

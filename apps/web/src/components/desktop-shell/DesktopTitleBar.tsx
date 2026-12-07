@@ -4,6 +4,7 @@ import { Minus, Square, Users, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useDesktopBridge } from "@/hooks/useDesktopBridge";
 import { useFriendStore } from "@/stores/friend-store";
+import { useAuthStore } from "@/stores/auth-store";
 import { lcuStatusLabel } from "./lcu-status-label";
 
 const TONE_DOT: Record<"ok" | "wait" | "live", string> = {
@@ -21,6 +22,8 @@ export function DesktopTitleBar() {
   const label = lcuStatusLabel(status);
   const socialOpen = useFriendStore((s) => s.isOpen);
   const toggleSocial = useFriendStore((s) => s.togglePanel);
+  // 로그아웃이면 친구창이 없다 — 버튼도 숨긴다
+  const loggedIn = useAuthStore((s) => s.isAuthenticated);
 
   // 버튼이 아닌 빈 곳을 눌렀을 때만 창을 끈다
   const isDragArea = (target: EventTarget) =>
@@ -49,18 +52,20 @@ export function DesktopTitleBar() {
       </span>
 
       <div className="ml-auto flex h-10 items-stretch">
-        <button
-          type="button"
-          aria-label="친구창"
-          aria-pressed={socialOpen}
-          onClick={toggleSocial}
-          className={cn(
-            "grid w-11 place-items-center transition-colors hover:bg-bg-tertiary",
-            socialOpen ? "text-accent-primary" : "text-text-secondary",
-          )}
-        >
-          <Users className="h-4 w-4" />
-        </button>
+        {loggedIn && (
+          <button
+            type="button"
+            aria-label="친구창"
+            aria-pressed={socialOpen}
+            onClick={toggleSocial}
+            className={cn(
+              "grid w-11 place-items-center transition-colors hover:bg-bg-tertiary",
+              socialOpen ? "text-accent-primary" : "text-text-secondary",
+            )}
+          >
+            <Users className="h-4 w-4" />
+          </button>
+        )}
         <button
           type="button"
           aria-label="최소화"

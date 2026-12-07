@@ -34,6 +34,7 @@ export class DesktopResultService {
       teamBName: true,
       dataCollected: true,
       provisionalResult: true,
+      provisionalReceivedAt: true,
     } as const;
     const [done, live] = await Promise.all([
       this.prisma.match.findMany({
@@ -54,8 +55,8 @@ export class DesktopResultService {
       this.prisma.match.findMany({
         where: {
           status: MatchStatus.IN_PROGRESS,
-          // 임시 결과가 붙은 판만(결과창이 도착한 시각이 있음)
-          provisionalReceivedAt: { not: null },
+          // 결과창이 30분 안에 도착한 판만(승패 입력 없이 버려진 판이 계속 뜨지 않게)
+          provisionalReceivedAt: { gte: new Date(now - RESULT_WINDOW_MS) },
           OR: [
             { room: { hostId: userId } },
             { teamA: { members: { some: { userId } } } },
@@ -68,8 +69,14 @@ export class DesktopResultService {
       }),
     ]);
 
-    // 진행 중인 판(방금 끝나 승패 입력 전)이 있으면 그게 가장 최근
-    const match = live[0] ?? done[0];
+    // 진행 중 판(결과창 도착 시각)과 끝난 판(완료 시각) 중 더 최근 것
+    const at = (m: {
+      completedAt: Date | null;
+      provisionalReceivedAt: Date | null;
+    }) => (m.completedAt ?? m.provisionalReceivedAt)?.getTime() ?? 0;
+    const match = [live[0], done[0]]
+      .filter((m): m is NonNullable<typeof m> => !!m)
+      .sort((a, b) => at(b) - at(a))[0];
     if (!match) return null;
 
     const blueId = match.blueSideTeamId ?? match.teamAId;
@@ -81,11 +88,9 @@ export class DesktopResultService {
 
     const provisional = match.provisionalResult as
       ({ winnerSide?: "blue" | "red" } & Record<string, unknown>) | null;
+    // 방송 결과 장면과 같은 우선순위 — Riot 기록이 있으면 그것, 없으면 임시 결과
     const result =
-      provisional ??
-      (match.dataCollected
-        ? await this.broadcast.riotResult(match.id, blueId, redId)
-        : null);
+      (await this.broadcast.riotResult(match.id, blueId, redId)) ?? provisional;
     if (!result) return null;
 
     const winnerSide: "blue" | "red" | null = match.winnerId

@@ -22,10 +22,11 @@ export default function DesktopResultPage() {
   const router = useRouter();
   const { ready, bridge } = useDesktopBridge();
   const me = useAuthStore((s) => s.user?.id);
+  const loggedIn = useAuthStore((s) => s.isAuthenticated);
   const { data, isLoading } = useQuery({
     queryKey: ["desktop", "last-result"],
     queryFn: desktopApi.lastResult,
-    enabled: !!bridge,
+    enabled: !!bridge && loggedIn,
     refetchInterval: 15_000,
   });
 

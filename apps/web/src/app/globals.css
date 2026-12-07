@@ -2001,6 +2001,19 @@ html.cfx-off .nfx-root {
 .nexus-desktop .min-h-dvh {
   min-height: calc(100dvh - 40px);
 }
+/* 앱 틀이 없는 화면(방송 오버레이·방송 조작) — 여백 없음 */
+.nexus-desktop.nx-no-frame body {
+  padding: 0;
+}
+/* 좁은 창 — 친구창은 본문을 밀지 않고 위에 겹쳐 뜬다(본문 폭을 지킨다) */
+@media (max-width: 1399px) {
+  .nexus-desktop body {
+    padding-right: 0;
+  }
+  .nexus-desktop [data-desktop-social] {
+    box-shadow: -16px 0 40px rgb(0 0 0 / 0.45);
+  }
+}
 /* 본문은 왼쪽 위가 둥근 패널 — 메뉴·제목 표시줄(가장 어두운 바탕)과 나뉜다 */
 .nexus-desktop [data-app-shell] {
   border-top-left-radius: 16px;

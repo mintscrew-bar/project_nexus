@@ -64,6 +64,7 @@ fn main() {
             bridge::desktop_window_toggle_maximize,
             bridge::desktop_window_close,
             bridge::desktop_window_start_drag,
+            bridge::desktop_window_set_native_frame,
         ])
         .setup(move |app| {
             let handle = app.handle().clone();
