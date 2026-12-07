@@ -111,6 +111,8 @@ model User {
   reportsReceived                UserReport[]          @relation("ReportedUser")
   settings                       UserSettings?
   streamerProfiles               StreamerProfile[]
+  /// 넥서스 데스크톱 앱이 깔린 PC 들 (2026-12-08)
+  desktopDevices                 DesktopDevice[]
   streamerLinks                  StreamerLink[]
   /// 스트리머 페이지 설정·공지 (/streamers/:id)
   streamerPage                   StreamerPage?
@@ -2467,4 +2469,23 @@ model ShopDiscount {
 
   @@index([startsAt, endsAt])
   @@map("shop_discounts")
+}
+
+/// 넥서스 데스크톱 앱이 깔린 PC 하나의 열쇠 (2026-12-08).
+/// 앱 본체가 창 없이도 서버와 이야기하려고 쓴다(밴픽 송출·판 기록). 원문은 발급 때만 돌려주고 저장은 해시.
+/// 유저가 지워지면 열쇠도 의미가 없어 Cascade.
+model DesktopDevice {
+  id         String    @id @default(cuid())
+  userId     String
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name       String
+  keyHash    String    @unique
+  appVersion String?
+  createdAt  DateTime  @default(now())
+  lastSeenAt DateTime?
+  /// 끊은 시각. 있으면 열쇠가 더는 통하지 않는다
+  revokedAt  DateTime?
+
+  @@index([userId])
+  @@map("desktop_devices")
 }

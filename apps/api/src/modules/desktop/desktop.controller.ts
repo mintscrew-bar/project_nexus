@@ -1,0 +1,61 @@
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Param,
+  Post,
+  Req,
+  UseGuards,
+} from "@nestjs/common";
+import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard";
+import { CurrentUser } from "../auth/decorators/current-user.decorator";
+import { PrismaService } from "../prisma/prisma.service";
+import { DesktopService } from "./desktop.service";
+import { DesktopDeviceGuard } from "./desktop-device.guard";
+import { IssueDesktopDeviceDto } from "./dto/issue-device.dto";
+
+/**
+ * 넥서스 데스크톱 앱 — PC 열쇠 발급·목록·끊기(사이트 로그인)와 열쇠 확인(앱 본체).
+ */
+@Controller("desktop")
+export class DesktopController {
+  constructor(
+    private readonly desktopService: DesktopService,
+    private readonly prisma: PrismaService,
+  ) {}
+
+  /** 앱 안에서 로그인하면 사이트가 부른다. 열쇠 원문은 이 응답에만 실린다 */
+  @Post("devices")
+  @UseGuards(JwtAuthGuard)
+  issueDevice(
+    @CurrentUser("sub") userId: string,
+    @Body() body: IssueDesktopDeviceDto,
+  ) {
+    return this.desktopService.issueDevice(userId, body);
+  }
+
+  @Get("devices")
+  @UseGuards(JwtAuthGuard)
+  listDevices(@CurrentUser("sub") userId: string) {
+    return this.desktopService.listDevices(userId);
+  }
+
+  @Delete("devices/:id")
+  @UseGuards(JwtAuthGuard)
+  revokeDevice(@CurrentUser("sub") userId: string, @Param("id") id: string) {
+    return this.desktopService.revokeDevice(userId, id);
+  }
+
+  /** 앱 본체가 열쇠가 아직 살아 있는지 확인한다(시작·짝 맺기 직후·30분마다) */
+  @Get("me")
+  @UseGuards(DesktopDeviceGuard)
+  async me(@Req() req: { desktopDevice: { id: string; userId: string } }) {
+    const { id, userId } = req.desktopDevice;
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { username: true },
+    });
+    return { deviceId: id, userId, username: user?.username ?? null };
+  }
+}
