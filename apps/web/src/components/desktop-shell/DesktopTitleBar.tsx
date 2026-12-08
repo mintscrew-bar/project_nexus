@@ -30,6 +30,8 @@ export function DesktopTitleBar() {
   const updateVersion = updateNoticeVersion(status, !!bridge?.installUpdate);
   const [restarting, setRestarting] = useState(false);
 
+  // 고정 크기 앱(0.1.5+)은 롤 클라이언트처럼 최대화가 없다 — 크기는 설정에서 세 가지 중에 고른다
+  const fixedSize = !!bridge?.windowSize;
   // 버튼이 아닌 빈 곳을 눌렀을 때만 창을 끈다
   const isDragArea = (target: EventTarget) =>
     !(target as HTMLElement).closest("button, a");
@@ -43,7 +45,8 @@ export function DesktopTitleBar() {
           void bridge?.windowStartDrag();
       }}
       onDoubleClick={(e) => {
-        if (isDragArea(e.target)) void bridge?.windowToggleMaximize();
+        if (!fixedSize && isDragArea(e.target))
+          void bridge?.windowToggleMaximize();
       }}
     >
       {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -99,14 +102,16 @@ export function DesktopTitleBar() {
         >
           <Minus className="h-4 w-4" />
         </button>
-        <button
-          type="button"
-          aria-label="최대화"
-          onClick={() => void bridge?.windowToggleMaximize()}
-          className="grid w-[46px] place-items-center text-text-secondary transition-colors hover:bg-bg-tertiary"
-        >
-          <Square className="h-3.5 w-3.5" />
-        </button>
+        {!fixedSize && (
+          <button
+            type="button"
+            aria-label="최대화"
+            onClick={() => void bridge?.windowToggleMaximize()}
+            className="grid w-[46px] place-items-center text-text-secondary transition-colors hover:bg-bg-tertiary"
+          >
+            <Square className="h-3.5 w-3.5" />
+          </button>
+        )}
         <button
           type="button"
           aria-label="닫기"

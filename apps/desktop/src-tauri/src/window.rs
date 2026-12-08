@@ -2,7 +2,7 @@
 
 use nexus_core::{classify_navigation, popup_action, NavTarget, PopupAction};
 use std::sync::atomic::{AtomicU32, Ordering};
-use tauri::webview::NewWindowResponse;
+use tauri::webview::{NewWindowResponse, PageLoadEvent};
 use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder};
 use tauri_plugin_opener::OpenerExt;
 use url::Url;
@@ -60,17 +60,26 @@ fn route(app: &AppHandle, url: &Url, site: &Url) -> bool {
 static NEXT_SECONDARY: AtomicU32 = AtomicU32::new(1);
 
 fn create(app: &AppHandle, start: Url) {
-    build_site_window(app, MAIN, start, (1280.0, 800.0));
+    // 본창은 롤 클라이언트처럼 고정 크기 셋 중 하나 — 만든 뒤 저장한 크기로 맞춘다(window_size)
+    if let Some(window) = build_site_window(app, MAIN, start, (1280.0, 720.0)) {
+        crate::window_size::apply_saved(app, &window);
+    }
 }
 
 /// 넥서스 새 창 요청(방송 조작 패널·target=_blank) — 지금 화면을 덮지 않고 같은 규칙의 창을 하나 더
 fn create_secondary(app: &AppHandle, start: Url) {
     let label = format!("site-{}", NEXT_SECONDARY.fetch_add(1, Ordering::SeqCst));
-    build_site_window(app, &label, start, (1240.0, 860.0));
+    let _ = build_site_window(app, &label, start, (1240.0, 860.0));
 }
 
 /// 사이트 창 — 본창·보조 창 공통. 다리 스크립트·이동 규칙·새 창 규칙이 같다.
-fn build_site_window(app: &AppHandle, label: &str, start: Url, size: (f64, f64)) {
+fn build_site_window(
+    app: &AppHandle,
+    label: &str,
+    start: Url,
+    size: (f64, f64),
+) -> Option<tauri::WebviewWindow> {
+    let is_main = label == MAIN;
     let site = site_url();
     let opener = app.clone();
     let popup_site = site.clone();
@@ -80,10 +89,25 @@ fn build_site_window(app: &AppHandle, label: &str, start: Url, size: (f64, f64))
         // 기본 테두리로 시작한다 — 본창은 사이트 앱 틀이 그려지면 숨기고(다리), 보조 창은 그대로 쓴다.
         // 사이트가 안 떠도(서버 오류·오프라인) 창을 옮기고 닫을 수 있다
         .inner_size(size.0, size.1)
-        .min_inner_size(1024.0, 640.0)
+        // 본창은 크기를 끌어 바꾸지 않는다(설정에서 세 가지 중 고른다, 최대화 없음 — 롤 클라이언트처럼).
+        // 보조 창(방송 조작 등)은 평범한 창
+        .resizable(!is_main)
+        .maximizable(!is_main)
+        .min_inner_size(1024.0, if is_main { 576.0 } else { 640.0 })
         // 넥서스 출처에서만 window.nexusDesktop 을 연다(스크립트 안에서 출처 확인)
         .initialization_script(crate::bridge::init_script(label == MAIN))
         .on_navigation(move |url| route(&opener, url, &site))
+        // 페이지를 새로 열 때마다 본창 확대 배율을 다시 건다(사이트는 늘 1280×720 기준으로 그린다)
+        .on_page_load(move |webview, payload| {
+            if is_main
+                && matches!(
+                    payload.event(),
+                    PageLoadEvent::Started | PageLoadEvent::Finished
+                )
+            {
+                let _ = webview.set_zoom(crate::window_size::current().zoom());
+            }
+        })
         // target=_blank·window.open — 바깥 주소는 브라우저, 앱 안 주소는 같은 규칙의 창을 하나 더,
         // 이상한 주소는 막는다. 웹뷰가 규칙 없이 직접 새 창을 만들게 두지 않는다.
         .on_new_window(move |url, _features| {
@@ -105,7 +129,11 @@ fn build_site_window(app: &AppHandle, label: &str, start: Url, size: (f64, f64))
     let builder = builder.additional_browser_args(
         "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --autoplay-policy=no-user-gesture-required",
     );
-    if let Err(error) = builder.build() {
-        eprintln!("[nexus] 창을 열지 못했습니다: {error}");
+    match builder.build() {
+        Ok(window) => Some(window),
+        Err(error) => {
+            eprintln!("[nexus] 창을 열지 못했습니다: {error}");
+            None
+        }
     }
 }

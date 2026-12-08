@@ -23,6 +23,12 @@ export interface DesktopStatus {
   pendingUpdate?: string | null;
 }
 
+export interface DesktopWindowSizeInfo {
+  /** 지금 크기 id ("1280x720") */
+  current: string;
+  options: { id: string; width: number; height: number; fits: boolean }[];
+}
+
 export interface NexusDesktopBridge {
   version(): Promise<string>;
   status(): Promise<DesktopStatus>;
@@ -45,6 +51,13 @@ export interface NexusDesktopBridge {
   windowSetNativeFrame(show: boolean): Promise<void>;
   /** 받아 둔 새 버전을 설치하고 다시 켠다(0.1.3+, 밴픽·게임 중이면 거절) */
   installUpdate?(): Promise<void>;
+  /**
+   * 본창 크기 — 롤 클라이언트처럼 1024×576 · 1280×720 · 1600×900 중 하나(0.1.5+).
+   * 이게 있으면 고정 크기 앱: 최대화가 없고, 화면은 늘 1280×720 기준으로 그려져 통째로 확대·축소된다.
+   */
+  windowSize?(): Promise<DesktopWindowSizeInfo>;
+  /** 본창 크기 바꾸기 — 이 화면에 안 들어가는 크기면 거절 */
+  windowSetSize?(id: string): Promise<void>;
 }
 
 /** 앱 안이면 다리, 브라우저(또는 서버 렌더)면 null */

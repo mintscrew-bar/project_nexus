@@ -14,6 +14,7 @@ mod recorder;
 mod tray;
 mod updater;
 mod window;
+mod window_size;
 
 use nexus_lcu::LcuState;
 use std::sync::atomic::AtomicBool;
@@ -68,6 +69,8 @@ fn main() {
             bridge::desktop_window_start_drag,
             bridge::desktop_window_set_native_frame,
             bridge::desktop_install_update,
+            bridge::desktop_window_size,
+            bridge::desktop_window_set_size,
         ])
         .setup(move |app| {
             let handle = app.handle().clone();

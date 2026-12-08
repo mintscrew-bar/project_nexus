@@ -282,3 +282,39 @@ fn presence_due_sends_on_change_and_heartbeat() {
     // 활동 없음이 이어지면 보내지 않는다
     assert!(!presence_due(&None, &None, Duration::from_secs(600), hb));
 }
+
+// 창 크기 — 롤 클라이언트처럼 16:9 세 가지, 화면은 1280×720 기준으로 통째로 확대·축소
+#[test]
+fn window_presets_like_lol_client() {
+    assert_eq!(WindowSize::ALL.len(), 3);
+    assert_eq!(WindowSize::Small.logical(), (1024.0, 576.0));
+    assert_eq!(WindowSize::Medium.logical(), (1280.0, 720.0));
+    assert_eq!(WindowSize::Large.logical(), (1600.0, 900.0));
+    // 사이트는 언제나 1280×720 으로 그린다 — 작은 창 0.8배, 큰 창 1.25배
+    assert_eq!(WindowSize::Small.zoom(), 0.8);
+    assert_eq!(WindowSize::Medium.zoom(), 1.0);
+    assert_eq!(WindowSize::Large.zoom(), 1.25);
+    assert_eq!(WindowSize::parse("1600x900"), Some(WindowSize::Large));
+    assert_eq!(WindowSize::parse(" 1024x576\n"), Some(WindowSize::Small));
+    assert_eq!(WindowSize::parse("800x600"), None);
+    assert_eq!(WindowSize::Large.id(), "1600x900");
+}
+
+#[test]
+fn window_size_fits_work_area() {
+    // 1920×1080 화면 125% 배율 → 작업 영역 약 1536×824(논리) — 1600×900 은 안 들어간다
+    assert!(WindowSize::Medium.fits(1536.0, 824.0));
+    assert!(!WindowSize::Large.fits(1536.0, 824.0));
+    // 저장한 크기가 들어가면 그대로, 안 들어가면 들어가는 것 중 가장 큰 것, 아무것도 안 들어가면 가장 작은 것
+    assert_eq!(
+        choose_window_size(Some(WindowSize::Large), 1920.0, 1040.0),
+        WindowSize::Large
+    );
+    assert_eq!(
+        choose_window_size(Some(WindowSize::Large), 1536.0, 824.0),
+        WindowSize::Medium
+    );
+    assert_eq!(choose_window_size(None, 2560.0, 1400.0), WindowSize::Medium);
+    assert_eq!(choose_window_size(None, 1200.0, 700.0), WindowSize::Small);
+    assert_eq!(choose_window_size(None, 900.0, 500.0), WindowSize::Small);
+}
