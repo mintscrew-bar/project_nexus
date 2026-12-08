@@ -40,7 +40,7 @@ const PREVIEW_SCENES = [
   { key: "teamReveal", label: "팀 확정" },
   { key: "matchIntro", label: "경기 소개" },
   { key: "match", label: "경기 중" },
-  { key: "bracketSingle4", label: "대진표" },
+  { key: "bracketSingle", label: "대진표" },
   { key: "matchDone", label: "경기 결과" },
   { key: "idle", label: "방송 대기" },
   { key: "break", label: "휴식" },
@@ -500,7 +500,7 @@ export default function BroadcastSettingsEditor({
                   onChange={(v) => set("show", { ...draft.show, [key]: v })}
                 />
               ))}
-            {scene === "bracketSingle4" && (
+            {scene === "bracketSingle" && (
               <Choice
                 options={[
                   ["team", "팀 이름"],

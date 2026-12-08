@@ -17,6 +17,12 @@ import {
   useBroadcastLook,
 } from "./look";
 import { useResetOn } from "@/hooks/useResetOn";
+import {
+  BracketBoard,
+  BracketHeader,
+  focusOf,
+  layoutBracket,
+} from "./BracketBoard";
 
 /**
  * Nexus Broadcast HUD scenes.
@@ -1636,770 +1642,81 @@ export function RoleSelectionScene({ snapshot }: { snapshot: any }) {
   );
 }
 
-function bracketStatusOf(match: any) {
-  if (match?.status === "COMPLETED") {
-    return {
-      label: "FINAL",
-      color: "#FDE68A",
-      background: "rgba(253,230,138,0.1)",
-    };
+/** 대진표 부제 — 방 이름 · N팀 토너먼트 */
+function bracketSubtitle(snapshot: any, matches: any[]) {
+  const teamIds = new Set<string>();
+  for (const m of matches) {
+    if (m.blue?.id) teamIds.add(m.blue.id);
+    if (m.red?.id) teamIds.add(m.red.id);
   }
-  if (match?.blueSideTeamId) {
-    return {
-      label: "SIDE SET",
-      color: "#86EFAC",
-      background: "rgba(134,239,172,0.1)",
-    };
-  }
-  return {
-    label: "RPS WAIT",
-    color: "#F6C945",
-    background: "rgba(246,201,69,0.1)",
-  };
+  const teamCount = Math.max(snapshot?.teams?.length ?? 0, teamIds.size);
+  const isDouble = matches.some((m) => m.bracketType === "DOUBLE_ELIMINATION");
+  const kind = isDouble ? "더블 엘리미네이션" : "토너먼트";
+  return [snapshot?.room?.name, teamCount > 0 ? `${teamCount}팀 ${kind}` : kind]
+    .filter(Boolean)
+    .join(" · ");
 }
 
-function BracketMatchCard({
-  match,
-  accent,
-  focused,
-  compact = false,
-  dense = false,
-}: {
-  match: any;
-  accent: string;
-  focused: boolean;
-  compact?: boolean;
-  dense?: boolean;
-}) {
-  const look = useBroadcastLook();
-  const blue = match?.blue ?? null;
-  const red = match?.red ?? null;
-  const hasSides = !!match?.blueSideTeamId;
-  const winnerId = match?.winnerId;
-  const blueWin = winnerId && winnerId === blue?.id;
-  const redWin = winnerId && winnerId === red?.id;
-  const status = bracketStatusOf(match);
-
-  return (
-    <div className="relative min-w-0">
-      <div
-        className={
-          dense
-            ? "h-[84px] overflow-hidden border-y px-3 py-2"
-            : compact
-              ? "h-[108px] overflow-hidden border-y px-3.5 py-2.5"
-              : "h-[128px] overflow-hidden border-y px-4 py-3.5"
-        }
-        style={{
-          borderColor: focused ? accent : "rgba(255,255,255,0.22)",
-          background: focused
-            ? "linear-gradient(90deg, rgba(139,92,246,0.18), rgba(5,6,10,0.42))"
-            : "rgba(5,6,10,0.28)",
-        }}
-      >
-        <div
-          className={
-            dense
-              ? "mb-1.5 flex h-[14px] items-center justify-between gap-2"
-              : compact
-                ? "mb-2.5 flex items-center justify-between gap-2"
-                : "mb-3 flex items-center justify-between gap-3"
-          }
-        >
-          <span className="text-[11px] font-black uppercase tracking-[0.18em] text-white/44">
-            M{match?.matchNumber ?? "-"}
-          </span>
-          <span
-            className="text-[10px] font-black uppercase tracking-[0.08em]"
-            style={{
-              color: status.color,
-            }}
-          >
-            {status.label}
-          </span>
-        </div>
-
-        <div
-          className={
-            dense ? "grid gap-1" : compact ? "grid gap-2" : "grid gap-2.5"
-          }
-        >
-          <BracketTeamRow
-            team={blue}
-            side={hasSides ? "BLUE" : "A"}
-            color={look.blue}
-            win={!!blueWin}
-            pending={!blue || !hasSides}
-            dense={dense}
-          />
-          <BracketTeamRow
-            team={red}
-            side={hasSides ? "RED" : "B"}
-            color={look.red}
-            win={!!redWin}
-            pending={!red || !hasSides}
-            dense={dense}
-          />
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function BracketTeamRow({
-  team,
-  side,
-  color,
-  win,
-  pending,
-  dense = false,
-}: {
-  team: any;
-  side: string;
-  color: string;
-  win: boolean;
-  pending: boolean;
-  dense?: boolean;
-}) {
-  return (
-    <div
-      className={
-        dense
-          ? "grid h-[26px] grid-cols-[30px_minmax(0,1fr)_30px] items-center gap-1.5"
-          : "grid h-[30px] grid-cols-[36px_minmax(0,1fr)_36px] items-center gap-2"
-      }
-      style={{ opacity: team ? 1 : 0.38 }}
-    >
-      <span
-        className={
-          dense
-            ? "text-[11px] font-black uppercase tracking-[0.08em]"
-            : "text-[12px] font-black uppercase tracking-[0.08em]"
-        }
-        style={{ color: pending ? "rgba(255,255,255,0.38)" : color }}
-      >
-        {side}
-      </span>
-      <span
-        className={
-          dense
-            ? "truncate text-[15px] font-black leading-none text-white"
-            : "truncate text-[18px] font-black leading-none text-white"
-        }
-      >
-        <TeamName team={team} fallback="미정" />
-      </span>
-      {win && (
-        <span className="text-right text-[12px] font-black uppercase text-amber-300">
-          WIN
-        </span>
-      )}
-    </div>
-  );
-}
-
-const SECTION_LABELS: Record<string, string> = {
-  WB_R1: "UPPER R1",
-  WB_R2: "UPPER R2",
-  WB_F: "UPPER FINAL",
-  LB_R1: "LOWER R1",
-  LB_R2: "LOWER R2",
-  LB_SEMI: "LOWER SEMI",
-  LB_F: "LOWER FINAL",
-  GF: "GRAND FINALS",
-};
-
-type BracketLine = {
-  x1: number;
-  y1: number;
-  x2: number;
-  y2: number;
-  viaX?: number;
-};
-
-function sectionMatches(matches: any[], section: string) {
-  return matches
-    .filter((match) => (match.bracketSection ?? match.bracketRound) === section)
-    .sort((a, b) => Number(a.matchNumber ?? 0) - Number(b.matchNumber ?? 0));
-}
-
-function roundMatches(matches: any[], round: number) {
-  return matches
-    .filter((match) => Number(match.round ?? 1) === round)
-    .sort((a, b) => Number(a.matchNumber ?? 0) - Number(b.matchNumber ?? 0));
-}
-
-function BracketLines({ lines }: { lines: BracketLine[] }) {
-  return (
-    <svg
-      className="pointer-events-none absolute inset-0 h-full w-full"
-      viewBox="0 0 100 100"
-      preserveAspectRatio="none"
-      aria-hidden="true"
-    >
-      {lines.map((line, index) => (
-        <path
-          key={`${line.x1}-${line.y1}-${line.x2}-${line.y2}-${index}`}
-          d={
-            line.viaX == null
-              ? `M ${line.x1} ${line.y1} H ${line.x2} V ${line.y2}`
-              : `M ${line.x1} ${line.y1} H ${line.viaX} V ${line.y2} H ${line.x2}`
-          }
-          fill="none"
-          stroke="rgba(255,255,255,0.34)"
-          strokeWidth="2"
-          vectorEffect="non-scaling-stroke"
-        />
-      ))}
-    </svg>
-  );
-}
-
-function BracketSlot({
-  match,
-  accent,
-  focusMatchId,
-  x,
-  y,
-  width = 25,
-  dense = false,
-}: {
-  match?: any;
-  accent: string;
-  focusMatchId?: string | null;
-  x: number;
-  y: number;
-  width?: number;
-  dense?: boolean;
-}) {
-  return (
-    <div
-      className="absolute"
-      style={{
-        left: `${x}%`,
-        top: `${y}%`,
-        width: `${width}%`,
-        transform: "translateY(-50%)",
-      }}
-    >
-      {match ? (
-        <BracketMatchCard
-          match={match}
-          accent={accent}
-          focused={match.id === focusMatchId}
-          compact
-          dense={dense}
-        />
-      ) : (
-        <div
-          className={
-            dense
-              ? "flex h-[84px] items-center overflow-hidden border-y border-white/14 px-3 text-sm font-black text-white/26"
-              : "flex h-[108px] items-center border-y border-white/14 px-3 text-sm font-black text-white/26"
-          }
-        >
-          대기
-        </div>
-      )}
-    </div>
-  );
-}
-
-function BoardColumn({
-  title,
-  matches,
-  accent,
-  focusMatchId,
-  className = "",
-  dense = false,
-}: {
-  title: string;
-  matches: any[];
-  accent: string;
-  focusMatchId?: string | null;
-  className?: string;
-  dense?: boolean;
-}) {
-  return (
-    <section className={`min-w-0 ${className}`}>
-      <div className="mb-3 flex items-center justify-between border-b border-white/14 pb-2">
-        <p className="text-xs font-black uppercase tracking-[0.24em] text-white/50">
-          {title}
-        </p>
-        <span className="text-[10px] font-black text-white/24">
-          {matches.length || "-"}
-        </span>
-      </div>
-      <div className={`grid ${dense ? "gap-2" : "gap-3"}`}>
-        {matches.length > 0 ? (
-          matches.map((match) => (
-            <BracketMatchCard
-              key={match.id}
-              match={match}
-              accent={accent}
-              focused={match.id === focusMatchId}
-              compact
-              dense={dense}
-            />
-          ))
-        ) : (
-          <div
-            className={`flex items-center border-y border-white/14 px-3 text-sm font-black text-white/26 ${
-              dense ? "h-[84px]" : "h-[108px]"
-            }`}
-          >
-            대기
-          </div>
-        )}
-      </div>
-    </section>
-  );
-}
-
-function DoubleElimBoard({
-  matches,
-  accent,
-  focusMatchId,
-}: {
-  matches: any[];
-  accent: string;
-  focusMatchId?: string | null;
-}) {
-  // 섹션 순서는 고정하되, 실제 매치가 있는 섹션만 컬럼으로 그린다.
-  // (기존에는 3/4컬럼 고정이라 4팀 브래킷에서 빈 "대기" 컬럼이 남았다)
-  const upperOrder = ["WB_R1", "WB_R2", "WB_F"];
-  const lowerOrder = ["LB_R1", "LB_R2", "LB_SEMI", "LB_F"];
-  const upper = upperOrder.filter(
-    (section) => sectionMatches(matches, section).length > 0,
-  );
-  const lower = lowerOrder.filter(
-    (section) => sectionMatches(matches, section).length > 0,
-  );
-  const upperMaxMatches = Math.max(
-    1,
-    ...upper.map((section) => sectionMatches(matches, section).length),
-  );
-  const lowerMaxMatches = Math.max(
-    1,
-    ...lower.map((section) => sectionMatches(matches, section).length),
-  );
-  const denseColumns = Math.max(upperMaxMatches, lowerMaxMatches) >= 4;
-  const wbRoundOne = sectionMatches(matches, "WB_R1");
-  const wbRoundTwo = sectionMatches(matches, "WB_R2");
-  const upperFinal = sectionMatches(matches, "WB_F")[0] ?? null;
-  const lowerRoundOne = sectionMatches(matches, "LB_R1")[0] ?? null;
-  const lowerFinal = sectionMatches(matches, "LB_F")[0] ?? null;
-  const grandFinal = sectionMatches(matches, "GF")[0] ?? null;
-  // 고정 트리는 4팀 표준형(WB_R1 2 + WB_F + LB_R1 + LB_F + GF)에만 맞는 레이아웃이다.
-  // 그 외 팀 수는 섹션 컬럼 모드가 매치 수에 맞춰 그린다.
-  const canUseTree =
-    wbRoundOne.length === 2 &&
-    wbRoundTwo.length === 0 &&
-    sectionMatches(matches, "LB_R2").length === 0 &&
-    sectionMatches(matches, "LB_SEMI").length === 0 &&
-    matches.length <= 6 &&
-    Boolean(upperFinal || lowerFinal || grandFinal);
-  const upperFirst = wbRoundOne[0] ?? wbRoundTwo[0] ?? null;
-  const upperSecond = wbRoundOne[1] ?? wbRoundTwo[1] ?? null;
-  const champion =
-    grandFinal && grandFinal.winnerId === grandFinal.blue?.id
-      ? grandFinal.blue
-      : grandFinal && grandFinal.winnerId === grandFinal.red?.id
-        ? grandFinal.red
-        : null;
-
-  return (
-    <div
-      className="relative min-h-0 flex-1 overflow-hidden border border-white/10 px-8 py-7"
-      style={{
-        background:
-          "radial-gradient(circle at 18% 14%, rgba(139,92,246,0.18), transparent 34%), linear-gradient(135deg, rgba(20,12,34,0.92), rgba(4,5,10,0.96) 58%, rgba(20,12,34,0.84))",
-      }}
-    >
-      {canUseTree ? (
-        <>
-          <div className="absolute left-8 top-6 z-10 flex items-end gap-5">
-            <p className="text-[38px] font-black uppercase leading-none tracking-normal text-white">
-              Bracket Stage
-            </p>
-            <p className="mb-1 text-xs font-black uppercase tracking-[0.3em] text-white/34">
-              Double Elimination
-            </p>
-          </div>
-          <div className="absolute left-8 top-[13%] z-10">
-            <p className="text-sm font-black uppercase tracking-[0.18em] text-red-300">
-              Upper Bracket
-            </p>
-          </div>
-          <div className="absolute left-8 top-[57%] z-10">
-            <p className="text-sm font-black uppercase tracking-[0.18em] text-red-300">
-              Lower Bracket
-            </p>
-          </div>
-
-          <BracketLines
-            lines={[
-              { x1: 25, y1: 25, x2: 26, y2: 35 },
-              { x1: 25, y1: 45, x2: 26, y2: 35 },
-              { x1: 48, y1: 35, x2: 52, y2: 43, viaX: 50 },
-              { x1: 25, y1: 70, x2: 26, y2: 70 },
-              { x1: 48, y1: 70, x2: 52, y2: 57, viaX: 50 },
-              { x1: 74, y1: 50, x2: 75, y2: 50 },
-            ]}
-          />
-
-          <BracketSlot
-            match={upperFirst}
-            accent={accent}
-            focusMatchId={focusMatchId}
-            x={3}
-            y={25}
-            width={22}
-            dense
-          />
-          <BracketSlot
-            match={upperSecond}
-            accent={accent}
-            focusMatchId={focusMatchId}
-            x={3}
-            y={45}
-            width={22}
-            dense
-          />
-          <BracketSlot
-            match={upperFinal}
-            accent={accent}
-            focusMatchId={focusMatchId}
-            x={26}
-            y={35}
-            width={22}
-            dense
-          />
-          <BracketSlot
-            match={lowerRoundOne}
-            accent={accent}
-            focusMatchId={focusMatchId}
-            x={3}
-            y={70}
-            width={22}
-            dense
-          />
-          <BracketSlot
-            match={lowerFinal}
-            accent={accent}
-            focusMatchId={focusMatchId}
-            x={26}
-            y={70}
-            width={22}
-            dense
-          />
-          <BracketSlot
-            match={grandFinal}
-            accent={accent}
-            focusMatchId={focusMatchId}
-            x={52}
-            y={50}
-            width={22}
-            dense
-          />
-          <div className="absolute left-[75%] top-1/2 w-[19%] -translate-y-1/2 border border-red-400/50 bg-red-500/10 px-4 py-5 text-center">
-            <p className="text-sm font-black uppercase tracking-[0.2em] text-red-300">
-              Champion
-            </p>
-            <p className="mt-2 truncate text-xl font-black text-white">
-              <TeamName team={champion} fallback="승자" />
-            </p>
-          </div>
-        </>
-      ) : (
-        <>
-          <div className="pointer-events-none absolute inset-x-10 top-[46%] h-px bg-white/12" />
-          <div className="pointer-events-none absolute right-[365px] top-[28%] h-[36%] w-px bg-white/14" />
-          <div className="pointer-events-none absolute right-[320px] top-[46%] h-px w-12 bg-white/14" />
-
-          <div className="relative grid h-full grid-cols-[minmax(0,1fr)_330px] gap-10">
-            <div
-              className={`grid min-h-0 ${denseColumns ? "gap-5" : "gap-7"}`}
-              style={{
-                gridTemplateRows: denseColumns
-                  ? "auto auto"
-                  : `${upperMaxMatches}fr ${lowerMaxMatches}fr`,
-              }}
-            >
-              <div className="min-h-0">
-                <div className="mb-4 flex items-end justify-between">
-                  <p className="text-2xl font-black uppercase tracking-[0.06em] text-white/82">
-                    Upper
-                  </p>
-                  <p className="text-[11px] font-black uppercase tracking-[0.26em] text-white/28">
-                    Winner Bracket
-                  </p>
-                </div>
-                <div
-                  className="grid gap-5"
-                  style={{
-                    gridTemplateColumns: `repeat(${Math.max(upper.length, 1)}, minmax(0, 1fr))`,
-                  }}
-                >
-                  {upper.map((section) => (
-                    <BoardColumn
-                      key={section}
-                      title={SECTION_LABELS[section]}
-                      matches={sectionMatches(matches, section)}
-                      accent={accent}
-                      focusMatchId={focusMatchId}
-                      dense={denseColumns}
-                    />
-                  ))}
-                </div>
-              </div>
-
-              <div className="min-h-0">
-                <div className="mb-4 flex items-end justify-between">
-                  <p className="text-2xl font-black uppercase tracking-[0.06em] text-white/82">
-                    Lower
-                  </p>
-                  <p className="text-[11px] font-black uppercase tracking-[0.26em] text-white/28">
-                    Elimination Bracket
-                  </p>
-                </div>
-                <div
-                  className="grid gap-5"
-                  style={{
-                    gridTemplateColumns: `repeat(${Math.max(lower.length, 1)}, minmax(0, 1fr))`,
-                  }}
-                >
-                  {lower.map((section) => (
-                    <BoardColumn
-                      key={section}
-                      title={SECTION_LABELS[section]}
-                      matches={sectionMatches(matches, section)}
-                      accent={accent}
-                      focusMatchId={focusMatchId}
-                      dense={denseColumns}
-                    />
-                  ))}
-                </div>
-              </div>
-            </div>
-
-            <section className="flex min-h-0 flex-col justify-center">
-              <div className="mb-5 border-b border-white/14 pb-4">
-                <p className="text-3xl font-black uppercase tracking-[0.04em] text-white">
-                  Grand Finals
-                </p>
-                <p className="mt-2 text-xs font-black uppercase tracking-[0.28em] text-white/34">
-                  Final Stage
-                </p>
-              </div>
-              {grandFinal ? (
-                <BracketMatchCard
-                  match={grandFinal}
-                  accent={accent}
-                  focused={grandFinal.id === focusMatchId}
-                />
-              ) : (
-                <div className="grid gap-3">
-                  <div className="border border-white/10 px-4 py-4 text-base font-black text-white/42">
-                    승자조 경기 승자
-                  </div>
-                  <div className="border border-white/10 px-4 py-4 text-base font-black text-white/42">
-                    패자조 최종 승자
-                  </div>
-                </div>
-              )}
-            </section>
-          </div>
-        </>
-      )}
-    </div>
-  );
-}
-
-function SingleElimBoard({
-  matches,
-  accent,
-  focusMatchId,
-}: {
-  matches: any[];
-  accent: string;
-  focusMatchId?: string | null;
-}) {
-  const rounds = [...new Set(matches.map((match) => match.round ?? 1))].sort(
-    (a, b) => Number(a) - Number(b),
-  );
-  // 라운드별 실제 매치 — 트리는 이 데이터에서 위치를 계산한다.
-  // (기존에는 4강 고정 슬롯이라 팀 수가 다르면 빈 "대기" 칸이 생기거나 잘렸다)
-  const layoutRounds = rounds.map((round) =>
-    roundMatches(matches, Number(round)),
-  );
-  const canUseTree =
-    rounds.length >= 1 &&
-    rounds.length <= 3 &&
-    (layoutRounds[0]?.length ?? 0) <= 4 &&
-    matches.length <= 7;
-
-  if (canUseTree) {
-    // 라운드 수에 따른 컬럼 배치(%): 결승 컬럼은 넓게
-    const COLUMN_PRESETS: Record<number, { x: number; width: number }[]> = {
-      1: [{ x: 36, width: 28 }],
-      2: [
-        { x: 6, width: 27 },
-        { x: 60, width: 30 },
-      ],
-      3: [
-        { x: 2, width: 25 },
-        { x: 31, width: 25 },
-        { x: 67, width: 28 },
-      ],
-    };
-    const columns = COLUMN_PRESETS[rounds.length];
-    // 제목이 상단을 차지하므로 트리는 그 아래 세로 대역에 고르게 분포
-    const Y_TOP = 20;
-    const Y_BOTTOM = 92;
-    const yOf = (count: number, index: number) =>
-      Y_TOP + ((index + 0.5) / Math.max(count, 1)) * (Y_BOTTOM - Y_TOP);
-
-    // 인접 라운드 연결선: i번 매치 → 다음 라운드 floor(i/2)번 매치
-    const lines: BracketLine[] = [];
-    for (let r = 0; r + 1 < layoutRounds.length; r++) {
-      const from = columns[r];
-      const to = columns[r + 1];
-      const fromCount = layoutRounds[r].length;
-      const toCount = layoutRounds[r + 1].length;
-      if (toCount === 0) continue;
-      layoutRounds[r].forEach((_, i) => {
-        const target = Math.min(Math.floor(i / 2), toCount - 1);
-        lines.push({
-          x1: from.x + from.width,
-          y1: yOf(fromCount, i),
-          x2: to.x,
-          y2: yOf(toCount, target),
-          viaX: (from.x + from.width + to.x) / 2,
-        });
-      });
-    }
-
-    return (
-      <div
-        className="relative min-h-0 flex-1 overflow-hidden border border-white/10 px-8 py-7"
-        style={{
-          background:
-            "radial-gradient(circle at 18% 14%, rgba(139,92,246,0.18), transparent 34%), linear-gradient(135deg, rgba(20,12,34,0.9), rgba(4,5,10,0.96) 58%, rgba(18,12,30,0.82))",
-        }}
-      >
-        <div className="absolute left-8 top-7 z-10">
-          <p className="text-2xl font-black uppercase tracking-[0.06em] text-white/82">
-            Single Elimination
-          </p>
-          <p className="mt-1 text-[11px] font-black uppercase tracking-[0.26em] text-white/28">
-            Winners advance through the bracket
-          </p>
-        </div>
-        <div className="absolute right-8 top-7 z-10 text-right">
-          <p className="text-3xl font-black uppercase tracking-[0.04em] text-white">
-            Finals
-          </p>
-          <p className="mt-2 text-xs font-black uppercase tracking-[0.28em] text-white/34">
-            Final Stage
-          </p>
-        </div>
-
-        <BracketLines lines={lines} />
-
-        {layoutRounds.map((roundList, r) =>
-          roundList.map((match, i) => (
-            <BracketSlot
-              key={match.id}
-              match={match}
-              accent={accent}
-              focusMatchId={focusMatchId}
-              x={columns[r].x}
-              y={yOf(roundList.length, i)}
-              width={columns[r].width}
-            />
-          )),
-        )}
-      </div>
-    );
-  }
-
-  return (
-    <div
-      className="grid min-h-0 flex-1 gap-8 border border-white/10 bg-black/28 px-7 py-6"
-      style={{
-        gridTemplateColumns: `repeat(${rounds.length}, minmax(0, 1fr))`,
-      }}
-    >
-      {rounds.map((round) => {
-        const roundMatches = matches.filter(
-          (match) => (match.round ?? 1) === round,
-        );
-        const label =
-          roundMatches[0]?.bracketRound ??
-          (roundMatches.length === 1 ? "GRAND FINALS" : `ROUND ${round}`);
-        return (
-          <BoardColumn
-            key={round}
-            title={label}
-            matches={roundMatches}
-            accent={accent}
-            focusMatchId={focusMatchId}
-          />
-        );
-      })}
-    </div>
-  );
-}
-
+/** 방송 대진표 장면 — 시안 C1. 배경은 꾸미기 배경(StageFrame), 판은 BracketBoard */
 export function BracketScene({ snapshot }: { snapshot: any }) {
   const accent = accentOf(snapshot);
+  const { settings } = useBroadcastLook();
   const matches: any[] = snapshot?.matches ?? [];
   const focusMatchId = snapshot?.focusMatchId ?? null;
-  const isDoubleElim = matches.some(
-    (match) => match.bracketType === "DOUBLE_ELIMINATION",
-  );
+  const focus =
+    matches.length > 0 ? focusOf(layoutBracket(matches), focusMatchId) : null;
+  const teamName = (team: any) =>
+    team ? teamDisplayName(team, settings.teamLabel) || "미정" : "미정";
 
   return (
     <StageFrame accent={accent}>
-      <div className="flex h-full w-full flex-col px-16 py-16">
-        <div className="mb-8 flex items-end justify-between">
-          <div>
-            <HudLabel color={accent}>PLAYOFFS</HudLabel>
-            <h1 className="mt-2 text-[72px] font-black uppercase leading-none text-white">
-              Bracket
-            </h1>
-          </div>
-          <div className="text-right">
-            <p className="text-sm font-black uppercase tracking-[0.28em] text-white/34">
-              Side Selection
-            </p>
-            <p className="mt-2 text-2xl font-black text-white/58">
-              RPS 현황 포함
-            </p>
-          </div>
+      <BracketHeader
+        english={{
+          title: "BRACKET",
+          right:
+            focus?.match.status === "IN_PROGRESS"
+              ? "NOW PLAYING"
+              : "SELECTED MATCH",
+        }}
+        title="대진표"
+        sub={bracketSubtitle(snapshot, matches)}
+        right={
+          focus
+            ? {
+                label:
+                  focus.match.status === "IN_PROGRESS"
+                    ? "지금 경기"
+                    : "선택한 경기",
+                value: (
+                  <>
+                    {focus.label.ko}
+                    {focus.label.ko.endsWith("결승")
+                      ? ""
+                      : ` ${focus.index}경기`}
+                    {" · "}
+                    <i className="not-italic" style={{ color: accent }}>
+                      {teamName(focus.match.blue)} vs{" "}
+                      {teamName(focus.match.red)}
+                    </i>
+                  </>
+                ),
+              }
+            : null
+        }
+      />
+      {matches.length === 0 ? (
+        <div className="absolute inset-x-0 top-[370px] bottom-[150px] flex items-center justify-center">
+          <p className="text-3xl font-semibold text-white/40">
+            대진표가 아직 만들어지지 않았어요
+          </p>
         </div>
-
-        {matches.length === 0 ? (
-          <div className="flex flex-1 items-center justify-center border-y border-white/10">
-            <p className="text-3xl font-black text-white/32">
-              대진표가 아직 생성되지 않았습니다
-            </p>
-          </div>
-        ) : isDoubleElim ? (
-          <DoubleElimBoard
-            matches={matches}
-            accent={accent}
-            focusMatchId={focusMatchId}
-          />
-        ) : (
-          <SingleElimBoard
-            matches={matches}
-            accent={accent}
-            focusMatchId={focusMatchId}
-          />
-        )}
-      </div>
+      ) : (
+        <BracketBoard
+          matches={matches}
+          accent={accent}
+          focusMatchId={focusMatchId}
+        />
+      )}
     </StageFrame>
   );
 }
@@ -2407,10 +1724,8 @@ export function BracketScene({ snapshot }: { snapshot: any }) {
 /** 토너먼트 종료 후: 마지막 한 경기 대신 우승 팀과 완료된 전체 대진을 유지한다. */
 export function TournamentSummaryScene({ snapshot }: { snapshot: any }) {
   const accent = accentOf(snapshot);
+  const { settings } = useBroadcastLook();
   const matches: any[] = snapshot?.matches ?? [];
-  const isDoubleElim = matches.some(
-    (match) => match.bracketType === "DOUBLE_ELIMINATION",
-  );
   const completed = matches.filter((match) => match.winnerId);
   const finalMatch =
     completed.find((match) => match.bracketRound === "GF") ??
@@ -2428,49 +1743,34 @@ export function TournamentSummaryScene({ snapshot }: { snapshot: any }) {
 
   return (
     <StageFrame accent={accent}>
-      <div className="flex h-full w-full flex-col px-16 py-14">
-        <div className="mb-6 flex items-end justify-between gap-8">
-          <div>
-            <HudLabel color={accent}>TOURNAMENT COMPLETE</HudLabel>
-            <h1 className="mt-2 text-[64px] font-black uppercase leading-none text-white">
-              Final Standings
-            </h1>
-          </div>
-          <div className="min-w-[360px] border-y border-white/18 py-4 text-right">
-            <p className="text-sm font-black uppercase tracking-[0.28em] text-white/40">
-              Champion
-            </p>
-            <p
-              className="mt-2 truncate text-4xl font-black"
-              style={{ color: winner?.color ?? accent }}
-            >
-              <TeamName team={winner} fallback="결과 집계 중" />
-            </p>
-          </div>
+      <BracketHeader
+        english={{ title: "TOURNAMENT COMPLETE", right: "CHAMPION" }}
+        title="최종 결과"
+        sub={bracketSubtitle(snapshot, matches)}
+        right={{
+          label: "우승",
+          value: (
+            <i className="not-italic" style={{ color: accent }}>
+              {winner
+                ? teamDisplayName(winner, settings.teamLabel) || "우승 팀"
+                : "결과 집계 중"}
+            </i>
+          ),
+        }}
+      />
+      {matches.length === 0 ? (
+        <div className="absolute inset-x-0 top-[370px] bottom-[150px] flex items-center justify-center">
+          <p className="text-3xl font-semibold text-white/40">
+            완료된 대진이 없어요
+          </p>
         </div>
-
-        <div className="min-h-0 flex-1">
-          {matches.length === 0 ? (
-            <div className="flex h-full items-center justify-center border-y border-white/10">
-              <p className="text-3xl font-black text-white/32">
-                완료된 대진이 없습니다
-              </p>
-            </div>
-          ) : isDoubleElim ? (
-            <DoubleElimBoard
-              matches={matches}
-              accent={accent}
-              focusMatchId={finalMatch?.id ?? null}
-            />
-          ) : (
-            <SingleElimBoard
-              matches={matches}
-              accent={accent}
-              focusMatchId={finalMatch?.id ?? null}
-            />
-          )}
-        </div>
-      </div>
+      ) : (
+        <BracketBoard
+          matches={matches}
+          accent={accent}
+          focusMatchId={finalMatch?.id ?? null}
+        />
+      )}
     </StageFrame>
   );
 }
