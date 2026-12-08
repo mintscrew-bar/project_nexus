@@ -4,10 +4,13 @@ import { useState } from "react";
 import { useTheme } from "next-themes";
 import { useAuthStore } from "@/stores/auth-store";
 import { userApi } from "@/lib/api-client";
-import { getStoredThemePreference, isPersistedTheme } from "@/hooks/usePersistentTheme";
+import {
+  getStoredThemePreference,
+  isPersistedTheme,
+} from "@/hooks/usePersistentTheme";
 import { Modal, Button, LoadingSpinner, StatusSelector } from "@/components/ui";
 import { useToast } from "@/components/ui/Toast";
-import { usePresence } from "@/hooks/usePresence";
+import { usePresenceStore } from "@/stores/presence-store";
 import { User, Bell, Shield, Palette } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { useQueryDataSetter } from "@/hooks/useQuerySetter";
@@ -40,7 +43,9 @@ const DEFAULT_SETTINGS: UserSettings = {
 
 export function UserSettingsModal({ isOpen, onClose }: UserSettingsModalProps) {
   const { user, isAuthenticated } = useAuthStore();
-  const { myStatus, setStatus } = usePresence();
+  // 연결은 PresenceConnector 한 곳에서 — 여기서는 값만 읽는다(창이 닫힐 때 공유 소켓을 끊지 않게)
+  const myStatus = usePresenceStore((s) => s.myStatus);
+  const setStatus = usePresenceStore((s) => s.setStatus);
   const { setTheme: setNextTheme } = useTheme();
   const { addToast } = useToast();
   const [activeTab, setActiveTab] = useState<SettingsTab>("profile");
@@ -80,7 +85,10 @@ export function UserSettingsModal({ isOpen, onClose }: UserSettingsModalProps) {
   );
   const settingsLoading = settingsQuery.isPending;
 
-  const handleSettingChange = async (key: keyof UserSettings, value: boolean | string) => {
+  const handleSettingChange = async (
+    key: keyof UserSettings,
+    value: boolean | string,
+  ) => {
     const prevSettings = { ...settings };
     const newSettings = { ...settings, [key]: value };
     setSettings(newSettings);
@@ -148,11 +156,15 @@ export function UserSettingsModal({ isOpen, onClose }: UserSettingsModalProps) {
             <>
               {activeTab === "profile" && (
                 <div className="space-y-4">
-                  <h3 className="text-lg font-semibold text-text-primary mb-4">온라인 상태</h3>
+                  <h3 className="text-lg font-semibold text-text-primary mb-4">
+                    온라인 상태
+                  </h3>
                   <div className="flex items-center justify-between py-3 border-b border-bg-tertiary">
                     <div>
                       <p className="font-medium text-text-primary">현재 상태</p>
-                      <p className="text-sm text-text-secondary">다른 사용자에게 표시되는 상태</p>
+                      <p className="text-sm text-text-secondary">
+                        다른 사용자에게 표시되는 상태
+                      </p>
                     </div>
                     <StatusSelector
                       currentStatus={myStatus}
@@ -164,40 +176,69 @@ export function UserSettingsModal({ isOpen, onClose }: UserSettingsModalProps) {
 
               {activeTab === "notifications" && (
                 <div className="space-y-4">
-                  <h3 className="text-lg font-semibold text-text-primary mb-4">알림 설정</h3>
+                  <h3 className="text-lg font-semibold text-text-primary mb-4">
+                    알림 설정
+                  </h3>
                   <div className="flex items-center justify-between py-3 border-b border-bg-tertiary">
                     <div>
-                      <p className="font-medium text-text-primary">매치 시작 알림</p>
-                      <p className="text-sm text-text-secondary">매치가 시작될 때 알림</p>
+                      <p className="font-medium text-text-primary">
+                        매치 시작 알림
+                      </p>
+                      <p className="text-sm text-text-secondary">
+                        매치가 시작될 때 알림
+                      </p>
                     </div>
                     <input
                       type="checkbox"
                       checked={settings.notifyMatchStart}
-                      onChange={(e) => handleSettingChange("notifyMatchStart", e.target.checked)}
+                      onChange={(e) =>
+                        handleSettingChange(
+                          "notifyMatchStart",
+                          e.target.checked,
+                        )
+                      }
                       className="w-5 h-5 accent-accent-primary cursor-pointer"
                     />
                   </div>
                   <div className="flex items-center justify-between py-3 border-b border-bg-tertiary">
                     <div>
-                      <p className="font-medium text-text-primary">매치 결과 알림</p>
-                      <p className="text-sm text-text-secondary">매치 결과 등록 시 알림</p>
+                      <p className="font-medium text-text-primary">
+                        매치 결과 알림
+                      </p>
+                      <p className="text-sm text-text-secondary">
+                        매치 결과 등록 시 알림
+                      </p>
                     </div>
                     <input
                       type="checkbox"
                       checked={settings.notifyMatchResult}
-                      onChange={(e) => handleSettingChange("notifyMatchResult", e.target.checked)}
+                      onChange={(e) =>
+                        handleSettingChange(
+                          "notifyMatchResult",
+                          e.target.checked,
+                        )
+                      }
                       className="w-5 h-5 accent-accent-primary cursor-pointer"
                     />
                   </div>
                   <div className="flex items-center justify-between py-3">
                     <div>
-                      <p className="font-medium text-text-primary">클랜 활동 알림</p>
-                      <p className="text-sm text-text-secondary">클랜 관련 활동 알림</p>
+                      <p className="font-medium text-text-primary">
+                        클랜 활동 알림
+                      </p>
+                      <p className="text-sm text-text-secondary">
+                        클랜 관련 활동 알림
+                      </p>
                     </div>
                     <input
                       type="checkbox"
                       checked={settings.notifyClanActivity}
-                      onChange={(e) => handleSettingChange("notifyClanActivity", e.target.checked)}
+                      onChange={(e) =>
+                        handleSettingChange(
+                          "notifyClanActivity",
+                          e.target.checked,
+                        )
+                      }
                       className="w-5 h-5 accent-accent-primary cursor-pointer"
                     />
                   </div>
@@ -206,28 +247,48 @@ export function UserSettingsModal({ isOpen, onClose }: UserSettingsModalProps) {
 
               {activeTab === "privacy" && (
                 <div className="space-y-4">
-                  <h3 className="text-lg font-semibold text-text-primary mb-4">개인정보 설정</h3>
+                  <h3 className="text-lg font-semibold text-text-primary mb-4">
+                    개인정보 설정
+                  </h3>
                   <div className="flex items-center justify-between py-3 border-b border-bg-tertiary">
                     <div>
-                      <p className="font-medium text-text-primary">온라인 상태 표시</p>
-                      <p className="text-sm text-text-secondary">접속 상태 공개 여부</p>
+                      <p className="font-medium text-text-primary">
+                        온라인 상태 표시
+                      </p>
+                      <p className="text-sm text-text-secondary">
+                        접속 상태 공개 여부
+                      </p>
                     </div>
                     <input
                       type="checkbox"
                       checked={settings.showOnlineStatus}
-                      onChange={(e) => handleSettingChange("showOnlineStatus", e.target.checked)}
+                      onChange={(e) =>
+                        handleSettingChange(
+                          "showOnlineStatus",
+                          e.target.checked,
+                        )
+                      }
                       className="w-5 h-5 accent-accent-primary cursor-pointer"
                     />
                   </div>
                   <div className="flex items-center justify-between py-3">
                     <div>
-                      <p className="font-medium text-text-primary">친구 요청 허용</p>
-                      <p className="text-sm text-text-secondary">친구 요청 수신 여부</p>
+                      <p className="font-medium text-text-primary">
+                        친구 요청 허용
+                      </p>
+                      <p className="text-sm text-text-secondary">
+                        친구 요청 수신 여부
+                      </p>
                     </div>
                     <input
                       type="checkbox"
                       checked={settings.allowFriendRequests}
-                      onChange={(e) => handleSettingChange("allowFriendRequests", e.target.checked)}
+                      onChange={(e) =>
+                        handleSettingChange(
+                          "allowFriendRequests",
+                          e.target.checked,
+                        )
+                      }
                       className="w-5 h-5 accent-accent-primary cursor-pointer"
                     />
                   </div>
@@ -236,7 +297,9 @@ export function UserSettingsModal({ isOpen, onClose }: UserSettingsModalProps) {
 
               {activeTab === "appearance" && (
                 <div className="space-y-4">
-                  <h3 className="text-lg font-semibold text-text-primary mb-4">테마 설정</h3>
+                  <h3 className="text-lg font-semibold text-text-primary mb-4">
+                    테마 설정
+                  </h3>
                   <div className="grid grid-cols-3 gap-3">
                     <button
                       onClick={() => handleSettingChange("theme", "dark")}
