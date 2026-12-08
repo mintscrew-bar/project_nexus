@@ -9,7 +9,9 @@ const BUILD_RS: &str = include_str!("../../../src-tauri/build.rs");
 const SITE_JSON: &str = include_str!("../../../src-tauri/capabilities/site.json");
 
 fn handler_commands() -> BTreeSet<String> {
-    let start = MAIN_RS.find("generate_handler![").expect("generate_handler 없음");
+    let start = MAIN_RS
+        .find("generate_handler![")
+        .expect("generate_handler 없음");
     let end = start + MAIN_RS[start..].find(']').unwrap();
     MAIN_RS[start..end]
         .split(|c: char| c == ',' || c.is_whitespace())
@@ -43,8 +45,16 @@ fn allowed_commands() -> BTreeSet<String> {
 fn every_site_command_is_registered_and_allowed() {
     let handlers = handler_commands();
     assert!(handlers.len() >= 10, "명령 목록을 못 읽음: {handlers:?}");
-    assert_eq!(handlers, manifest_commands(), "build.rs 앱 매니페스트와 다름");
-    assert_eq!(handlers, allowed_commands(), "capabilities/site.json 허용 목록과 다름");
+    assert_eq!(
+        handlers,
+        manifest_commands(),
+        "build.rs 앱 매니페스트와 다름"
+    );
+    assert_eq!(
+        handlers,
+        allowed_commands(),
+        "capabilities/site.json 허용 목록과 다름"
+    );
 }
 
 #[test]
