@@ -211,3 +211,17 @@ pub fn lol_activity(gameflow_phase: Option<&str>, is_custom: bool) -> Option<Lol
         custom: is_custom,
     })
 }
+
+/// 친구창 롤 활동을 지금 보낼지 — 활동이 바뀌었으면 바로, 같은 활동이 이어지면 `heartbeat` 마다.
+/// 활동 없음이 이어지면 보내지 않는다(서버는 3분 넘게 소식이 없으면 활동을 지운다).
+pub fn presence_due(
+    now: &Option<LolActivity>,
+    last_sent: &Option<LolActivity>,
+    since_sent: std::time::Duration,
+    heartbeat: std::time::Duration,
+) -> bool {
+    if now != last_sent {
+        return true;
+    }
+    now.is_some() && since_sent >= heartbeat
+}

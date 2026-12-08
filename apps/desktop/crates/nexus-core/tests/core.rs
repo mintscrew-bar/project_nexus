@@ -264,3 +264,21 @@ fn lol_activity_from_gameflow() {
     let v = serde_json::to_value(lol_activity(Some("InProgress"), true)).unwrap();
     assert_eq!(v, serde_json::json!({ "kind": "inGame", "custom": true }));
 }
+
+// 친구창 롤 활동 알림 — 바뀌면 바로, 같은 활동이면 1분마다(밴픽 중 세션 변화가 잦아도 1분 알림은 끊기지 않게)
+#[test]
+fn presence_due_sends_on_change_and_heartbeat() {
+    use std::time::Duration;
+    let hb = Duration::from_secs(60);
+    let pick = lol_activity(Some("ChampSelect"), true);
+    let game = lol_activity(Some("InProgress"), true);
+    // 바뀜 → 바로
+    assert!(presence_due(&pick, &None, Duration::from_secs(1), hb));
+    assert!(presence_due(&game, &pick, Duration::from_secs(1), hb));
+    assert!(presence_due(&None, &game, Duration::from_secs(1), hb));
+    // 같은 활동 — 1분 전이면 안 보냄, 1분 지나면 보냄(밴픽 세션 이벤트가 몇 초마다 와도)
+    assert!(!presence_due(&pick, &pick, Duration::from_secs(5), hb));
+    assert!(presence_due(&pick, &pick, Duration::from_secs(61), hb));
+    // 활동 없음이 이어지면 보내지 않는다
+    assert!(!presence_due(&None, &None, Duration::from_secs(600), hb));
+}

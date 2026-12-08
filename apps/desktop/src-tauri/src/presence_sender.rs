@@ -3,12 +3,15 @@
 //! 롤 게임 흐름 단계와 사설방 여부만 보낸다 — 챔피언·상대 정보는 보내지 않는다.
 
 use crate::{device_key, window};
-use nexus_core::{lol_activity, LolActivity};
+use nexus_core::{lol_activity, presence_due, LolActivity};
 use nexus_lcu::LcuState;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tokio::sync::watch;
+use tokio::time::MissedTickBehavior;
 
 const HEARTBEAT: Duration = Duration::from_secs(60);
+/// 같은 활동의 1분 알림을 확인하는 간격 — 밴픽 중엔 롤 상태가 몇 초마다 바뀌어도 이 시계는 처음으로 돌아가지 않는다
+const TICK: Duration = Duration::from_secs(15);
 
 pub fn spawn(mut lcu: watch::Receiver<LcuState>) {
     tauri::async_runtime::spawn(async move {
@@ -16,21 +19,22 @@ pub fn spawn(mut lcu: watch::Receiver<LcuState>) {
             let s = lcu.borrow();
             lol_activity(s.phase.as_deref(), s.is_custom)
         };
+        let mut tick = tokio::time::interval(TICK);
+        tick.set_missed_tick_behavior(MissedTickBehavior::Delay);
         let mut last: Option<LolActivity> = None;
+        let mut sent_at = Instant::now();
         loop {
-            // 상태가 바뀌거나, 활동 중이면 1분마다 다시 알린다
-            let changed = tokio::select! {
-                r = lcu.changed() => { if r.is_err() { break; } true }
-                _ = tokio::time::sleep(HEARTBEAT) => false,
-            };
-            let now = current(&lcu);
-            if changed && now == last {
-                continue;
+            // 롤 상태가 바뀌었거나 시계가 돌았을 때 — 보낼지는 presence_due 가 정한다
+            tokio::select! {
+                r = lcu.changed() => { if r.is_err() { break; } }
+                _ = tick.tick() => {}
             }
-            if !changed && now.is_none() {
+            let now = current(&lcu);
+            if !presence_due(&now, &last, sent_at.elapsed(), HEARTBEAT) {
                 continue;
             }
             last = now;
+            sent_at = Instant::now();
             // 짝이 없으면(로그인 전) 보내지 않는다
             if let Some(key) = device_key::load() {
                 post(&key, now).await;
