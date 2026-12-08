@@ -406,7 +406,7 @@ export class MatchDataCollectionService {
         match,
         eogToMatchDto(provisional.raw),
         undefined,
-        { source: "client", spectatorGameId: `KR_${provisional.raw.gameId}` },
+        { source: "client" },
       );
       this.logger.log(
         `[clientRecord] 방장 결과창으로 공식 전적 저장 matchId=${match.id}`,
@@ -511,8 +511,9 @@ export class MatchDataCollectionService {
     match: any,
     matchData: MatchDto,
     riotMatchId?: string,
-    // 방장 앱 결과창으로 만든 전적 — 출처 client, Riot 경기 번호 대신 게임 번호만(Riot 확인 메달은 Riot 기록 때)
-    client?: { source: "client"; spectatorGameId: string },
+    // 방장 앱 결과창으로 만든 전적 — 출처 client. Riot 경기 번호·관전 게임 ID 는 쓰지 않는다
+    // (Riot 확인 메달은 Riot 기록 때, 앱이 보낸 게임 번호로 믿을 수 있는 칸을 덮지 않게)
+    client?: { source: "client" },
   ): Promise<void> {
     try {
       const teamAId = match.teamAId ?? match.teamA?.id ?? match.teamAIdSnapshot;
@@ -624,8 +625,9 @@ export class MatchDataCollectionService {
       const unmatchedPuuids = matchData.info.participants
         .map((p) => p.puuid)
         .filter((puuid) => !puuidToUser.has(puuid));
+      // 결과창 전적은 잇지 않는다 — 조작된 결과창이 그 판에 없던 사람에게 전적을 붙이지 못하게(Riot 기록일 때만)
       const registeredByPuuid = new Map<string, string>(
-        unmatchedPuuids.length > 0
+        unmatchedPuuids.length > 0 && !client
           ? (
               await this.prisma.riotAccount.findMany({
                 where: { puuid: { in: unmatchedPuuids } },
@@ -749,7 +751,6 @@ export class MatchDataCollectionService {
             ...(client
               ? {
                   dataSource: "client",
-                  spectatorGameId: client.spectatorGameId,
                   gameDuration: matchData.info.gameDuration ?? null,
                 }
               : { dataSource: "riot" }),

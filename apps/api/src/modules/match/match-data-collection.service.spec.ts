@@ -1096,7 +1096,8 @@ describe("MatchDataCollectionService", () => {
       useSnapshots = false,
       riotMatchId?: string,
       misalignTeams = false,
-      clientOpts?: { source: "client"; spectatorGameId: string },
+      clientOpts?: { source: "client" },
+      extraPuuids: string[] = [],
     ) => {
       const riotAccounts = (puuid: string) =>
         linkRiotAccounts ? [{ puuid }] : [];
@@ -1164,8 +1165,12 @@ describe("MatchDataCollectionService", () => {
         match: { update: matchUpdate },
       };
 
+      const riotAccountFind = jest
+        .fn()
+        .mockResolvedValue([{ puuid: "puuid-stranger", userId: "user-x" }]);
       const prisma = {
         match: {},
+        riotAccount: { findMany: riotAccountFind },
         $transaction: jest.fn(async (cb: (t: unknown) => unknown) => cb(tx)),
         statsRecomputeQueue: { upsert: jest.fn().mockResolvedValue(undefined) },
       };
@@ -1179,10 +1184,14 @@ describe("MatchDataCollectionService", () => {
 
       const matchData = {
         info: {
-          participants: participantPuuids.map((puuid, i) => ({
-            puuid,
-            teamId: i === 0 || misalignTeams ? 100 : 200,
-          })),
+          participants: [
+            ...participantPuuids.map((puuid, i) => ({
+              puuid,
+              teamId: i === 0 || misalignTeams ? 100 : 200,
+            })),
+            // 로스터 밖 참가자(부계정·대타·조작된 결과창의 남의 puuid)
+            ...extraPuuids.map((puuid) => ({ puuid, teamId: 200 })),
+          ],
           teams: [],
         },
       };
@@ -1205,7 +1214,7 @@ describe("MatchDataCollectionService", () => {
         clientOpts,
       );
 
-      return { call, tx, matchUpdate, rankingUpdate };
+      return { call, tx, matchUpdate, rankingUpdate, riotAccountFind };
     };
 
     it("기대 참가자가 모두 매핑되면 전적을 저장하고 dataCollected를 확정한다", async () => {
@@ -1239,7 +1248,7 @@ describe("MatchDataCollectionService", () => {
         false,
         undefined,
         false,
-        { source: "client", spectatorGameId: "KR_777" },
+        { source: "client" },
       );
 
       await expect(call).resolves.toBeUndefined();
@@ -1247,10 +1256,30 @@ describe("MatchDataCollectionService", () => {
       expect(data).toMatchObject({
         dataCollected: true,
         dataSource: "client",
-        spectatorGameId: "KR_777",
       });
+      // 앱이 보낸 게임 번호는 믿을 수 있는 관전 게임 ID 칸에 쓰지 않는다(조작된 번호로 Riot 덮어쓰기를 막지 않게)
+      expect(data.spectatorGameId).toBeUndefined();
       // Riot 확인·MVP·ACE 메달은 riotMatchId 가 있어야 정산 — 결과창 전적엔 넣지 않는다
       expect(data.riotMatchId).toBeUndefined();
+    });
+
+    it("결과창 전적은 로스터 밖 참가자를 등록된 다른 유저로 잇지 않는다", async () => {
+      const { call, tx, riotAccountFind } = await runSave(
+        ["puuid-a", "puuid-b"],
+        true,
+        false,
+        undefined,
+        false,
+        { source: "client" },
+        ["puuid-stranger"],
+      );
+      await expect(call).resolves.toBeUndefined();
+      // 조작된 결과창이 그 판에 없던 사람에게 전적을 붙이지 못하게 — Riot 기록일 때만 잇는다
+      expect(riotAccountFind).not.toHaveBeenCalled();
+      const stranger = tx.matchParticipant.create.mock.calls
+        .map((c: any) => c[0].data)
+        .find((d: any) => d.puuid === "puuid-stranger");
+      expect(stranger.userId).toBeNull();
     });
 
     it("팀 배치가 다르면 Riot ID와 전적을 확정하지 않는다", async () => {

@@ -63,7 +63,7 @@ describe("MatchDataCollectionService.saveFromClient", () => {
         info: expect.objectContaining({ gameDuration: 1500 }),
       }),
       undefined,
-      { source: "client", spectatorGameId: "KR_777" },
+      { source: "client" },
     );
   });
 
