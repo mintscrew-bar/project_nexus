@@ -95,6 +95,11 @@ describe("DesktopEogService", () => {
       }),
     };
   });
+  // 방장 결과창 → 공식 전적(경기가 이미 끝났을 때)
+  let matchData: { saveFromClient: jest.Mock };
+  beforeEach(() => {
+    matchData = { saveFromClient: jest.fn().mockResolvedValue(true) };
+  });
   const make = (candidates: any[], liveCandidates: any[] = []) => {
     const prisma = {
       match: {
@@ -116,10 +121,12 @@ describe("DesktopEogService", () => {
     return {
       prisma,
       gateway,
+      matchData,
       service: new DesktopEogService(
         prisma as never,
         gateway as never,
         ddragon as never,
+        matchData as never,
       ),
     };
   };
@@ -507,5 +514,28 @@ describe("DesktopEogService", () => {
     });
     // 다시 읽으니 방장 결과가 있음 → 더 쓰지 않음
     expect(prisma.match.updateMany).toHaveBeenCalledTimes(1);
+  });
+
+  it("방장 결과창은 원본(기록 79개)을 함께 저장하고, 참가자 결과창은 원본을 두지 않는다", async () => {
+    const host = make([candidate()]);
+    await host.service.record("u0", eog(), NOW);
+    expect(written(host.prisma).data.provisionalResult.raw).toMatchObject({
+      gameId: 7123456789,
+      teams: expect.any(Array),
+    });
+    const guest = make([candidate()]);
+    await guest.service.record("u1", eog(), NOW);
+    expect(written(guest.prisma).data.provisionalResult.raw).toBeUndefined();
+  });
+
+  it("이미 끝난 경기에 방장 결과창이 오면 공식 전적을 만든다, 진행 중이면 기다린다", async () => {
+    const done = make([candidate()]);
+    await done.service.record("u0", eog(), NOW);
+    expect(done.matchData.saveFromClient).toHaveBeenCalledWith("m1");
+    matchData.saveFromClient.mockClear();
+
+    const liveRun = make([], [live()]);
+    await liveRun.service.record("u0", eog(), NOW);
+    expect(liveRun.matchData.saveFromClient).not.toHaveBeenCalled();
   });
 });

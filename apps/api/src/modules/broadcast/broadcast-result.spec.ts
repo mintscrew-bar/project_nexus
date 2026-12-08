@@ -121,6 +121,58 @@ describe("BroadcastService 결과 요약·선수 배지", () => {
     });
   });
 
+  it("방장 결과창으로 만든 공식 전적(client)은 팀 오브젝트를 없음으로 — 결과창엔 드래곤·바론이 없다", async () => {
+    const service = make({
+      match: {
+        findUnique: jest.fn().mockResolvedValue({
+          dataCollected: true,
+          dataSource: "client",
+          riotMatchId: null,
+          gameDuration: 1500,
+          mvpUserId: null,
+          aceUserId: null,
+          participants: [
+            {
+              userId: "a",
+              puuid: "p-a",
+              riotTeamId: 100,
+              teamIdSnapshot: "blue-team",
+              championName: "Ahri",
+              kills: 3,
+              deaths: 1,
+              assists: 2,
+              goldEarned: 9000,
+              totalDamageDealtToChampions: 10000,
+              totalMinionsKilled: 150,
+              neutralMinionsKilled: 0,
+              position: "MID",
+              user: { username: "a" },
+              riotIdSnapshot: null,
+            },
+          ],
+          teamStats: [
+            {
+              teamIdSnapshot: "blue-team",
+              towerKills: 3,
+              dragonKills: 0,
+              baronKills: 0,
+              riftHeraldKills: 0,
+            },
+          ],
+        }),
+      },
+    });
+    const result = await service.riotResult("m1", "blue-team", "red-team");
+    expect(result.source).toBe("client");
+    expect(result.blue).toMatchObject({
+      kills: 3,
+      towers: null,
+      dragons: null,
+      barons: null,
+      heralds: null,
+    });
+  });
+
   it("수집되지 않은 판은 null", async () => {
     const service = make({
       match: {

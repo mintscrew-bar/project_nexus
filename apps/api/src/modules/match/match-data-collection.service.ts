@@ -4,6 +4,11 @@ import { OnEvent } from "@nestjs/event-emitter";
 import { PrismaService } from "../prisma/prisma.service";
 import { RiotMatchService, MatchDto } from "../riot/riot-match.service";
 import {
+  eogToMatchDto,
+  hasFullClientStats,
+  type ClientEog,
+} from "./client-match-dto";
+import {
   RiotSpectatorService,
   type CurrentGameInfo,
 } from "../riot/riot-spectator.service";
@@ -81,6 +86,56 @@ export function isRiotCustomGame(matchData: MatchDto): boolean {
     matchData.info.gameType?.toUpperCase() === "CUSTOM_GAME"
   );
 }
+
+/** 전적 수집·결과창 전적에서 경기를 읽을 때 — 팀·방 참가자의 대표 Riot 계정, 로스터 스냅샷 */
+const MATCH_COLLECT_INCLUDE = {
+  room: {
+    include: {
+      participants: {
+        include: {
+          user: {
+            include: {
+              riotAccounts: {
+                where: { isPrimary: true },
+              },
+            },
+          },
+        },
+      },
+    },
+  },
+  teamA: {
+    include: {
+      members: {
+        include: {
+          user: {
+            include: {
+              riotAccounts: {
+                where: { isPrimary: true },
+              },
+            },
+          },
+        },
+      },
+    },
+  },
+  teamB: {
+    include: {
+      members: {
+        include: {
+          user: {
+            include: {
+              riotAccounts: {
+                where: { isPrimary: true },
+              },
+            },
+          },
+        },
+      },
+    },
+  },
+  rosterSnapshots: true,
+} as const;
 
 @Injectable()
 export class MatchDataCollectionService {
@@ -301,6 +356,70 @@ export class MatchDataCollectionService {
   /**
    * Collect and save match data from Riot API
    */
+  /**
+   * 방장 앱 결과창으로 공식 전적을 만든다(경기가 끝난 뒤 결과창이 도착했을 때 데스크톱 쪽에서 부른다).
+   * @returns 만들었는지
+   */
+  async saveFromClient(matchId: string): Promise<boolean> {
+    const match = await this.prisma.match.findUnique({
+      where: { id: matchId },
+      include: MATCH_COLLECT_INCLUDE,
+    });
+    if (!match) return false;
+    return this.promoteClientRecord(match);
+  }
+
+  /**
+   * 조건: 경기 종료 · 아직 공식 전적 없음 · 방장 결과창 · 원본 기록 79개 · 결과창 승리 팀 = 입력된 승리 팀.
+   * 저장은 Riot 기록과 같은 흐름(saveMatchData) — 참가자 과반·팀 배치 검사를 그대로 거친다.
+   */
+  private async promoteClientRecord(match: any): Promise<boolean> {
+    const provisional = match.provisionalResult as {
+      byHost?: boolean;
+      gameId?: number;
+      winnerSide?: "blue" | "red";
+      raw?: ClientEog;
+    } | null;
+    if (
+      match.status !== "COMPLETED" ||
+      match.dataCollected ||
+      !provisional?.byHost ||
+      !provisional.raw ||
+      !hasFullClientStats(provisional.raw)
+    ) {
+      return false;
+    }
+    const blueTeamId = match.blueSideTeamId ?? match.teamAId;
+    const redTeamId =
+      blueTeamId === match.teamAId ? match.teamBId : match.teamAId;
+    const clientWinner =
+      provisional.winnerSide === "blue" ? blueTeamId : redTeamId;
+    if (!match.winnerId || clientWinner !== match.winnerId) {
+      this.logger.warn(
+        `[clientRecord] 결과창 승리 팀(${clientWinner})과 입력된 승리 팀(${match.winnerId})이 달라 공식 전적을 만들지 않음 matchId=${match.id}`,
+      );
+      return false;
+    }
+    try {
+      await this.saveMatchData(
+        match.id,
+        match,
+        eogToMatchDto(provisional.raw),
+        undefined,
+        { source: "client", spectatorGameId: `KR_${provisional.raw.gameId}` },
+      );
+      this.logger.log(
+        `[clientRecord] 방장 결과창으로 공식 전적 저장 matchId=${match.id}`,
+      );
+      return true;
+    } catch (error) {
+      this.logger.warn(
+        `[clientRecord] 결과창으로 공식 전적을 만들지 못함 matchId=${match.id}: ${String(error)}`,
+      );
+      return false;
+    }
+  }
+
   async collectMatchData(matchId: string, attemptNumber = 1): Promise<void> {
     try {
       this.logger.log(
@@ -310,54 +429,7 @@ export class MatchDataCollectionService {
       // Get match from database
       const match = await this.prisma.match.findUnique({
         where: { id: matchId },
-        include: {
-          room: {
-            include: {
-              participants: {
-                include: {
-                  user: {
-                    include: {
-                      riotAccounts: {
-                        where: { isPrimary: true },
-                      },
-                    },
-                  },
-                },
-              },
-            },
-          },
-          teamA: {
-            include: {
-              members: {
-                include: {
-                  user: {
-                    include: {
-                      riotAccounts: {
-                        where: { isPrimary: true },
-                      },
-                    },
-                  },
-                },
-              },
-            },
-          },
-          teamB: {
-            include: {
-              members: {
-                include: {
-                  user: {
-                    include: {
-                      riotAccounts: {
-                        where: { isPrimary: true },
-                      },
-                    },
-                  },
-                },
-              },
-            },
-          },
-          rosterSnapshots: true,
-        },
+        include: MATCH_COLLECT_INCLUDE,
       });
 
       if (!match) {
@@ -365,6 +437,9 @@ export class MatchDataCollectionService {
         this.clearRetryTimer(matchId);
         return;
       }
+
+      // 방장 앱 결과창이 와 있으면 그걸로 먼저 공식 전적을 채운다 — Riot 기록은 아래에서 계속 찾고, 찾으면 덮어쓴다
+      if (!match.dataCollected) await this.promoteClientRecord(match);
 
       if (!match.tournamentCode) {
         // 토너먼트 API 를 켜 둔 서버에서도 코드 없이 친 판(수동 사설방)이 있다.
@@ -436,6 +511,8 @@ export class MatchDataCollectionService {
     match: any,
     matchData: MatchDto,
     riotMatchId?: string,
+    // 방장 앱 결과창으로 만든 전적 — 출처 client, Riot 경기 번호 대신 게임 번호만(Riot 확인 메달은 Riot 기록 때)
+    client?: { source: "client"; spectatorGameId: string },
   ): Promise<void> {
     try {
       const teamAId = match.teamAId ?? match.teamA?.id ?? match.teamAIdSnapshot;
@@ -669,6 +746,13 @@ export class MatchDataCollectionService {
           where: { id: matchId },
           data: {
             dataCollected: true,
+            ...(client
+              ? {
+                  dataSource: "client",
+                  spectatorGameId: client.spectatorGameId,
+                  gameDuration: matchData.info.gameDuration ?? null,
+                }
+              : { dataSource: "riot" }),
             ...(riotMatchId
               ? {
                   riotMatchId,
@@ -1429,9 +1513,10 @@ export class MatchDataCollectionService {
       const candidates = await this.prisma.match.findMany({
         where: {
           status: "COMPLETED",
-          dataCollected: false,
           // 방이 삭제된 뒤에도 보존되는 내부 내전 매치만 대상
           isInternal: true,
+          // 아직 못 걷은 판 + 결과창으로만 채운 판(Riot 기록으로 덮어쓰려고)
+          AND: [{ OR: [{ dataCollected: false }, { dataSource: "client" }] }],
           collectAttempts: { lt: MAX_COLLECT_ATTEMPTS },
           // 토너먼트 코드·riotMatchId 가 있으면 언제든, 없는 수동 사설방은 최근 판만 본다.
           //

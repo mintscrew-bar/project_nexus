@@ -131,8 +131,9 @@ describe("MatchDataCollectionService", () => {
         expect.objectContaining({
           where: {
             status: "COMPLETED",
-            dataCollected: false,
             isInternal: true,
+            // 아직 못 걷은 판 + 결과창으로만 채운 판(Riot 기록으로 덮어쓰려고)
+            AND: [{ OR: [{ dataCollected: false }, { dataSource: "client" }] }],
             collectAttempts: { lt: 10 },
             // 수동 사설방은 최근 판만 (위 테스트 참고)
             OR: expect.arrayContaining([
@@ -1095,6 +1096,7 @@ describe("MatchDataCollectionService", () => {
       useSnapshots = false,
       riotMatchId?: string,
       misalignTeams = false,
+      clientOpts?: { source: "client"; spectatorGameId: string },
     ) => {
       const riotAccounts = (puuid: string) =>
         linkRiotAccounts ? [{ puuid }] : [];
@@ -1192,9 +1194,16 @@ describe("MatchDataCollectionService", () => {
             m: unknown,
             d: unknown,
             riotId?: string,
+            opts?: unknown,
           ) => Promise<void>;
         }
-      ).saveMatchData("match-1", storedMatch, matchData, riotMatchId);
+      ).saveMatchData(
+        "match-1",
+        storedMatch,
+        matchData,
+        riotMatchId,
+        clientOpts,
+      );
 
       return { call, tx, matchUpdate, rankingUpdate };
     };
@@ -1214,11 +1223,34 @@ describe("MatchDataCollectionService", () => {
           data: expect.objectContaining({
             dataCollected: true,
             riotMatchId: "KR_100",
+            // Riot 기록 — 출처 riot (결과창 전적을 덮어쓴 경우 포함)
+            dataSource: "riot",
           }),
         }),
       );
       expect(rankingUpdate).toHaveBeenCalledWith("user-a");
       expect(rankingUpdate).toHaveBeenCalledWith("user-b");
+    });
+
+    it("결과창으로 저장하면 출처 client — Riot 경기 번호 없이 게임 번호만(나중에 Riot 이 덮어쓴다)", async () => {
+      const { call, matchUpdate } = await runSave(
+        ["puuid-a", "puuid-b"],
+        true,
+        false,
+        undefined,
+        false,
+        { source: "client", spectatorGameId: "KR_777" },
+      );
+
+      await expect(call).resolves.toBeUndefined();
+      const data = matchUpdate.mock.calls[0][0].data;
+      expect(data).toMatchObject({
+        dataCollected: true,
+        dataSource: "client",
+        spectatorGameId: "KR_777",
+      });
+      // Riot 확인·MVP·ACE 메달은 riotMatchId 가 있어야 정산 — 결과창 전적엔 넣지 않는다
+      expect(data.riotMatchId).toBeUndefined();
     });
 
     it("팀 배치가 다르면 Riot ID와 전적을 확정하지 않는다", async () => {

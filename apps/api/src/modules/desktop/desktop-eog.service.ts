@@ -4,6 +4,7 @@ import { PrismaService } from "../prisma/prisma.service";
 import { MatchGateway } from "../match/match.gateway";
 import { pickMvpAce } from "../match/auto-mvp.util";
 import { DataDragonService } from "../riot/data-dragon.service";
+import { MatchDataCollectionService } from "../match/match-data-collection.service";
 import type { EogDto, EogPlayerDto } from "./dto/eog.dto";
 import { isStatMap } from "./dto/eog.dto";
 
@@ -73,6 +74,7 @@ export class DesktopEogService {
     private readonly prisma: PrismaService,
     private readonly matchGateway: MatchGateway,
     private readonly ddragon: DataDragonService,
+    private readonly matchData: MatchDataCollectionService,
   ) {}
 
   /** 챔피언 번호가 있는 선수는 이름을 아이콘 이름으로 바꾼 사본 — 번호가 하나도 없으면 그대로 */
@@ -152,13 +154,19 @@ export class DesktopEogService {
             ownerUserId,
             byHost,
             receivedAt,
-          ) as Prisma.InputJsonValue,
+            // 원본 결과창(DTO 클래스)이 들어 있어 JSON 값으로 한 번 풀어 넘긴다
+          ) as unknown as Prisma.InputJsonValue,
           provisionalReceivedAt: receivedAt,
         },
       });
       if (written.count === 0) continue;
 
       this.warnIfWinnerDiffers(match, eog);
+      // 이미 끝난 경기에 방장 결과창이 왔으면 공식 전적을 만든다(코드 없는 사설방도 전적이 채워지게).
+      // 진행 중이면 승패 입력 때 수집 흐름이 만든다.
+      if (byHost && match.status === MatchStatus.COMPLETED) {
+        await this.matchData.saveFromClient(match.id).catch(() => false);
+      }
       // 이미 끝난 경기면 오버레이가 결과를 새로 읽게 한다 — 대진표 방에만(경기 방엔 보내지 않는다:
       // 그 경기 화면을 떠나지 않은 사람의 다음 경기가 완료로 바뀌지 않게)
       if (match.status === MatchStatus.COMPLETED && match.roomId) {
@@ -408,6 +416,8 @@ export class DesktopEogService {
     return {
       provisional: true,
       source: "client",
+      // 방장 결과창은 원본(기록 79개)을 둔다 — 공식 전적으로 바꿀 때 쓴다(참가자 결과창은 임시로만)
+      ...(byHost ? { raw: eog } : {}),
       gameId: eog.gameId,
       submittedBy: ownerUserId,
       byHost,

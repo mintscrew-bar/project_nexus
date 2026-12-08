@@ -448,6 +448,12 @@ export default function DesktopResultPage() {
           그래프·오브젝트 포함)으로 바뀌어요
         </p>
       )}
+      {!r.provisional && r.source === "client" && (
+        <p className="text-xs text-text-muted">
+          방장 롤 결과창으로 만든 공식 전적 — Riot 기록이 들어오면 골드
+          그래프·오브젝트까지 채워져요
+        </p>
+      )}
     </div>
   );
 }

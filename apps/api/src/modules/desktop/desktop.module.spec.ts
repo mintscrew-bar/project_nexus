@@ -7,6 +7,7 @@ import { DesktopHomeService } from "./desktop-home.service";
 import { DesktopResultService } from "./desktop-result.service";
 import { PrismaService } from "../prisma/prisma.service";
 import { MatchGateway } from "../match/match.gateway";
+import { MatchDataCollectionService } from "../match/match-data-collection.service";
 import { BroadcastService } from "../broadcast/broadcast.service";
 import { DataDragonService } from "../riot/data-dragon.service";
 import { RiotModule } from "../riot/riot.module";
@@ -40,6 +41,7 @@ describe("DesktopModule 구성", () => {
         ...(providers as any[]),
         { provide: PrismaService, useValue: {} },
         { provide: MatchGateway, useValue: {} },
+        { provide: MatchDataCollectionService, useValue: {} },
         { provide: BroadcastService, useValue: {} },
         { provide: DataDragonService, useValue: {} },
         { provide: PresenceService, useValue: {} },

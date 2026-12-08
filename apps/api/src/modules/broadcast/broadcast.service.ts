@@ -598,6 +598,8 @@ export class BroadcastService {
       where: { id: matchId },
       select: {
         dataCollected: true,
+        // 공식 전적 출처 — client(방장 앱 결과창)면 팀 오브젝트가 없다
+        dataSource: true,
         // 데스크톱 앱 결과창으로 만든 방송용 임시 결과 — Riot 기록 수집 전에만 쓴다
         provisionalResult: true,
         riotMatchId: true,
@@ -670,6 +672,7 @@ export class BroadcastService {
       return provisional?.provisional === true ? provisional : null;
     }
 
+    const fromClient = match.dataSource === "client";
     const side = (teamId: string | null) => {
       const members = match.participants.filter(
         (p) => teamId && p.teamIdSnapshot === teamId,
@@ -678,10 +681,11 @@ export class BroadcastService {
       return {
         kills: members.reduce((sum, p) => sum + p.kills, 0),
         gold: members.reduce((sum, p) => sum + p.goldEarned, 0),
-        towers: stats?.towerKills ?? 0,
-        dragons: stats?.dragonKills ?? 0,
-        barons: stats?.baronKills ?? 0,
-        heralds: stats?.riftHeraldKills ?? 0,
+        // 방장 결과창으로 만든 공식 전적은 드래곤·바론·전령이 없다(0 으로 저장) — 화면엔 없음으로
+        towers: fromClient ? null : (stats?.towerKills ?? 0),
+        dragons: fromClient ? null : (stats?.dragonKills ?? 0),
+        barons: fromClient ? null : (stats?.baronKills ?? 0),
+        heralds: fromClient ? null : (stats?.riftHeraldKills ?? 0),
         riotTeamId: members[0]?.riotTeamId ?? null,
         puuids: members.flatMap((p) => (p.puuid ? [p.puuid] : [])),
         // 결과 화면 스코어보드 — 라인 순서(탑→서폿)로
@@ -764,6 +768,8 @@ export class BroadcastService {
 
     return {
       riotMatchId: match.riotMatchId,
+      // client = 방장 앱 결과창으로 만든 공식 전적(Riot 기록이 들어오면 riot)
+      source: match.dataSource ?? "riot",
       gameDuration: match.gameDuration,
       mvp: pick(match.mvpUserId),
       ace: pick(match.aceUserId),
