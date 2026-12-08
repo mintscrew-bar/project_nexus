@@ -1,6 +1,7 @@
 "use client";
 
 import { Suspense, useEffect } from "react";
+import { usePathname } from "next/navigation";
 import { useFriendStore } from "@/stores/friend-store";
 import { useAuthStore } from "@/stores/auth-store";
 import { getDesktopBridge } from "@/lib/desktop";
@@ -12,6 +13,8 @@ import { useDesktopAutoRoute } from "./useDesktopAutoRoute";
 const SOCIAL_OPEN_KEY = "nexus.desktop.socialOpen";
 /** 친구창 폭(px) — FriendsPanel 앱 모드 폭·FloatingDmPanel 위치와 같다 */
 const SOCIAL_WIDTH = 288;
+/** 넓은 화면이 필요한 곳 — 들어오면 친구창을 접어 둔다(열림 설정은 그대로, 친구 버튼으로 다시 펼침) */
+const ROUTES_HIDING_SOCIAL = ["/settings/broadcast", "/streaming"];
 
 /**
  * 데스크톱 앱 틀 — 제목 표시줄·왼쪽 메뉴를 겹쳐 그리고, 본문 여백은 CSS(.nexus-desktop)가 준다.
@@ -27,8 +30,9 @@ function readSocialOpen(): boolean {
 }
 
 /** 친구창 자리 — 로그인했고 열려 있을 때만(로그아웃이면 친구창이 없어 빈 칸이 된다) */
-function applySocialWidth(open: boolean) {
+function applySocialWidth(openSetting: boolean) {
   const loggedIn = useAuthStore.getState().isAuthenticated;
+  const open = openSetting && !useFriendStore.getState().routeHidden;
   document.documentElement.style.setProperty(
     "--nx-social",
     open && loggedIn ? `${SOCIAL_WIDTH}px` : "0px",
@@ -43,6 +47,7 @@ export function DesktopShell() {
     useFriendStore.setState({ isOpen: open });
     applySocialWidth(open);
     const offFriends = useFriendStore.subscribe((state, prev) => {
+      if (state.routeHidden !== prev.routeHidden) applySocialWidth(state.isOpen);
       if (state.isOpen === prev.isOpen) return;
       try {
         localStorage.setItem(SOCIAL_OPEN_KEY, state.isOpen ? "1" : "0");
@@ -69,6 +74,14 @@ export function DesktopShell() {
       void bridge?.windowSetNativeFrame(true);
     };
   }, []);
+
+  // 넓은 화면이 필요한 곳에선 친구창을 접어 둔다
+  const pathname = usePathname();
+  useEffect(() => {
+    useFriendStore
+      .getState()
+      .setRouteHidden(ROUTES_HIDING_SOCIAL.some((r) => pathname.startsWith(r)));
+  }, [pathname]);
 
   // 게임이 끝나면 결과 화면으로(입력 중이면 알림만)
   const autoRoute = useDesktopAutoRoute();

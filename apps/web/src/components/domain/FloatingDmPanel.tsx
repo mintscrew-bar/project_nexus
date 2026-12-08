@@ -20,7 +20,7 @@ import { useState, useEffect } from "react";
 export function FloatingDmPanel() {
   const floatingDmTarget = useFriendStore((s) => s.floatingDmTarget);
   const closeFloatingDm = useFriendStore((s) => s.closeFloatingDm);
-  const isFriendsPanelOpen = useFriendStore((s) => s.isOpen);
+  const isFriendsPanelOpen = useFriendStore((s) => s.isOpen && !s.routeHidden);
   const closeChat = useDmStore((s) => s.closeChat);
   const [isMinimized, setIsMinimized] = useState(false);
   const [isMobile, setIsMobile] = useState(false);

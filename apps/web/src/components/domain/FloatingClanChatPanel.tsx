@@ -37,7 +37,7 @@ export function FloatingClanChatPanel() {
   const closeClanChat = useFriendStore((s) => s.closeClanChat);
   const floatingDmTarget = useFriendStore((s) => s.floatingDmTarget);
   // FriendsPanel 열림 상태 — rightOffset 계산에 반영
-  const isFriendsPanelOpen = useFriendStore((s) => s.isOpen);
+  const isFriendsPanelOpen = useFriendStore((s) => s.isOpen && !s.routeHidden);
   const { isAuthenticated } = useAuthStore();
 
   // clan-store에서 미읽음 카운트 가져오기

@@ -22,7 +22,7 @@ const TONE_DOT: Record<"ok" | "wait" | "live", string> = {
 export function DesktopTitleBar() {
   const { bridge, status } = useDesktopBridge();
   const label = lcuStatusLabel(status);
-  const socialOpen = useFriendStore((s) => s.isOpen);
+  const socialOpen = useFriendStore((s) => s.isOpen && !s.routeHidden);
   const toggleSocial = useFriendStore((s) => s.togglePanel);
   // 로그아웃이면 친구창이 없다 — 버튼도 숨긴다
   const loggedIn = useAuthStore((s) => s.isAuthenticated);

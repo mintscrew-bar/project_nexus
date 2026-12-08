@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8">
+<title>앱 친구창 시안</title>
+<link rel="stylesheet" href="http://localhost:3010/fonts/pretendard/pretendard.css">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#0a0a0c;font-family:Pretendard,sans-serif;color:#e8e8ea}
+:root{--bg1:#0e0f12;--bg2:#16171b;--bg3:#1e2026;--bg4:#272a31;--t2:#a7abb4;--t3:#6f7480;--acc:#8b5cf6;--ok:#22c55e;--line:rgba(255,255,255,.06)}
+.frame{position:relative;width:1600px;height:900px;overflow:hidden;background:var(--bg1);display:flex;gap:40px;padding:40px 60px;align-items:flex-start}
+.col{display:flex;flex-direction:column;gap:10px;align-items:flex-start}
+.lab{font-size:17px;font-weight:700;color:#ffd84a;background:#000;padding:5px 10px}
+.panel{width:288px;height:780px;background:var(--bg2);border-radius:14px;display:flex;flex-direction:column;overflow:hidden}
+.tabs{display:flex;gap:4px;padding:10px 10px 6px}
+.tabs span{flex:1;display:grid;place-items:center;padding:8px 0;border-radius:9px;color:var(--t3);position:relative}
+.tabs span.on{background:var(--bg3);color:#fff}
+.tabs svg{width:19px;height:19px;stroke:currentColor;fill:none;stroke-width:1.8}
+.tabs em{position:absolute;top:2px;left:calc(50% + 6px);min-width:16px;height:16px;border-radius:8px;background:#ef4444;color:#fff;font-size:10px;font-style:normal;font-weight:800;display:grid;place-items:center;padding:0 4px}
+.tools{display:flex;gap:6px;padding:4px 10px 8px}
+.search{flex:1;height:32px;border-radius:9px;background:var(--bg3);display:flex;align-items:center;gap:7px;padding:0 10px;font-size:12.5px;color:var(--t3)}
+.ib{width:32px;height:32px;border-radius:9px;background:var(--bg3);display:grid;place-items:center;color:var(--t2);font-size:15px}
+.list{flex:1;overflow:hidden;padding:0 6px}
+.grp{display:flex;justify-content:space-between;font-size:11.5px;font-weight:700;color:var(--t3);padding:10px 8px 4px}
+.fr{display:flex;align-items:center;gap:10px;padding:7px 8px;border-radius:10px}
+.fr:hover,.fr.hv{background:var(--bg3)}
+.av{position:relative;width:34px;height:34px;border-radius:50%;background:var(--bg4);display:grid;place-items:center;font-size:13px;font-weight:800;flex:none}
+.av i{position:absolute;right:-1px;bottom:-1px;width:11px;height:11px;border-radius:50%;border:2.5px solid var(--bg2)}
+.nm{font-size:13px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.st{font-size:11.5px;color:var(--t3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px}
+.st.game{color:#f87171}.st.room{color:#fbbf24}.st.on{color:#4ade80}
+.mid{flex:1;min-width:0}
+.act{font-size:11.5px;font-weight:700;padding:5px 9px;border-radius:7px;background:var(--bg4);color:var(--t2);flex:none}
+.act.pri{background:rgba(139,92,246,.2);color:#c4b5fd}
+.me{display:flex;align-items:center;gap:10px;padding:10px 12px;border-top:1px solid var(--line);background:var(--bg2)}
+.me .st{color:#4ade80}
+.note{width:420px;font-size:14px;line-height:1.7;color:var(--t2)}
+.note b{color:#fff}
+</style></head><body><div id="frames"></div>
+<script>
+const ico={f:'<svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><circle cx="17" cy="9" r="2.5"/><path d="M3 20c0-3.5 2.7-6 6-6s6 2.5 6 6M15 14.5c3 0 6 1.8 6 5.5"/></svg>',c:'<svg viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/></svg>',r:'<svg viewBox="0 0 24 24"><circle cx="10" cy="8" r="3.5"/><path d="M3 20c0-3.5 3-6 7-6 1.5 0 2.8.3 4 .9M18 14v6M15 17h6"/></svg>'};
+const tabs=`<div class="tabs"><span class="on">${ico.f}</span><span>${ico.c}<em>2</em></span><span>${ico.r}<em>1</em></span></div>
+<div class="tools"><div class="search">⌕ 친구 검색</div><div class="ib" title="친구 추가">＋</div><div class="ib" title="폴더">▤</div></div>`;
+const row=([a,n,cls,st,act,pri,hv])=>`<div class="fr ${hv?"hv":""}"><div class="av">${a}<i style="background:${{game:"#ef4444",room:"#f59e0b",on:"var(--ok)",off:"#4b5060"}[cls]}"></i></div><div class="mid"><div class="nm">${n}</div><div class="st ${cls}">${st}</div></div>${act?`<span class="act ${pri?"pri":""}">${act}</span>`:""}</div>`;
+const me=`<div class="me"><div class="av" style="background:#3b2a6b">하<i style="background:var(--ok)"></i></div><div class="mid"><div class="nm">하늘바람</div><div class="st">온라인 · 롤 연결됨</div></div><span class="ib" style="width:28px;height:28px">⚙</span></div>`;
+const F=[["별","별똥별","game","게임 중 · 사설방 12분","관전",1],["바","바람개비","room","방 참가 중 · 클랜 정기전","보기",0],["새","새벽달","on","온라인 · 로비","초대",1,1],["은","은하수","on","온라인","초대",1],["모","모래시계","off","2시간 전","",0],["구","구름빵","off","어제","",0],["달","달빛","off","3일 전","",0]];
+const A=`<div class="panel">${tabs}<div class="list">
+ <div class="grp"><span>게임 중</span><span>1</span></div>${row(F[0])}
+ <div class="grp"><span>방에 있음</span><span>1</span></div>${row(F[1])}
+ <div class="grp"><span>온라인</span><span>2</span></div>${row(F[2])}${row(F[3])}
+ <div class="grp"><span>오프라인</span><span>3</span></div>${row(F[4])}${row(F[5])}${row(F[6])}
+</div>${me}</div>`;
+const B=`<div class="panel">${tabs}<div class="list">
+ <div class="grp"><span>▾ 내전 멤버</span><span>3/4</span></div>${row(F[0])}${row(F[1])}${row(F[2])}${row(F[4])}
+ <div class="grp"><span>▾ 클랜</span><span>1/2</span></div>${row(F[3])}${row(F[5])}
+ <div class="grp"><span>▸ 기타</span><span>0/1</span></div>
+</div>${me}</div>`;
+const note=`<div class="note">
+<p><b>둘 다 같음</b></p>
+<p>· 탭: 친구 · 대화(DM·클랜 대화, 안 읽은 수) · 친구 요청(받은 수)</p>
+<p>· 검색·친구 추가·폴더 관리는 탭 아래 한 줄 — 「친구 목록」 머리 줄은 없앰</p>
+<p>· 친구 줄: 사진(상태 점) · 이름 · <b>지금 상태</b> · <b>상황 버튼</b></p>
+<p style="padding-left:12px">게임 중 → <b>관전</b> (빨강) · 방에 있음 → <b>보기</b> (노랑)<br>온라인 → <b>초대</b> (내가 방에 있을 때) · 오프라인 → 버튼 없음(눌러서 DM)</p>
+<p>· 줄을 누르면 지금처럼 메뉴(DM·프로필·폴더 이동·삭제), DM 창은 친구창 왼쪽에 붙음</p>
+<p>· 맨 아래 내 상태(온라인/자리 비움/오프라인 표시 바꾸기)</p>
+<p style="margin-top:14px"><b>「게임 중」</b>은 친구의 넥서스 앱이 롤 상태(게임 중·밴픽 중)를 알려 줄 때만 — 앱이 없으면 온라인/방 상태까지만.</p>
+</div>`;
+document.getElementById("frames").innerHTML=`<div class="frame"><div class="col"><span class="lab">A 상태별 묶음</span>${A}</div><div class="col"><span class="lab">B 내 폴더 유지</span>${B}</div>${note}</div>`;
+</script></body></html>

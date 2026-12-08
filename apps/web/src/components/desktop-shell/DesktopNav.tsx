@@ -63,9 +63,11 @@ export function DesktopNav() {
     },
     {
       label: "방송",
-      href: "/settings?tab=broadcast",
+      href: "/streaming",
       icon: MonitorPlay,
       active: (p, t) =>
+        p === "/streaming" ||
+        p.startsWith("/settings/broadcast") ||
         (p === "/settings" && t === "broadcast") ||
         p.startsWith("/broadcast-control"),
     },

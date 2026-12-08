@@ -4,6 +4,8 @@ import { UserAvatarDecoration } from "@/components/cosmetics/UserAvatarDecoratio
 import { UserName } from "@/components/cosmetics/UserName";
 import { useQuery } from "@tanstack/react-query";
 import { useDesktopMode } from "@/hooks/useDesktopMode";
+import { useDesktopBridge } from "@/hooks/useDesktopBridge";
+import { lcuStatusLabel } from "@/components/desktop-shell/lcu-status-label";
 import {
   useState,
   useEffect,
@@ -33,6 +35,7 @@ import {
   Clock,
   UserCheck,
   Sword,
+  ArrowDownAZ,
 } from "lucide-react";
 import { statsApi, friendApi, dmApi, clanApi } from "@/lib/api-client";
 import { clanGameFromLocation } from "@/lib/clan-game";
@@ -247,19 +250,35 @@ function FriendItem({
   onOpenDm: (userId: string) => void;
 }) {
   const router = useRouter();
+  const desktop = useDesktopMode();
+  const room = useLobbyStore((s) => s.room);
+  const inviteFriendToRoom = useFriendStore((s) => s.inviteFriendToRoom);
+  const { addToast } = useToast();
+  const [joining, setJoining] = useState(false);
+  const [inviting, setInviting] = useState(false);
   const getDisplayName = useFriendStore((s) => s.getDisplayName);
-  const getFriendStatus = usePresenceStore((s) => s.getFriendStatus);
+  const statuses = usePresenceStore((s) => s.friendStatuses);
   const unreadCounts = useDmStore((s) => s.unreadCounts);
 
   const friendUser =
     friendship.userId === currentUserId ? friendship.friend : friendship.user;
   const displayName = getDisplayName(friendUser.id, friendUser.username);
-  const status = getFriendStatus(friendUser.id);
+  const status = statuses.get(friendUser.id);
+  const online = status?.status === "ONLINE" || status?.status === "AWAY";
+  const inRoom = online && !!status?.currentRoomId;
+  const canInvite =
+    online &&
+    room?.status === "WAITING" &&
+    !inRoom &&
+    (room.allowSpectators !== false ||
+      room.participants.filter((p) => p.role !== "SPECTATOR").length <
+        room.maxParticipants);
   const unread = unreadCounts[friendUser.id] ?? 0;
   const [hovered, setHovered] = useState(false);
   const hoverTimer = useRef<ReturnType<typeof setTimeout> | undefined>(
     undefined,
   );
+  useEffect(() => () => clearTimeout(hoverTimer.current), []);
 
   const handleMouseEnter = () => {
     hoverTimer.current = setTimeout(() => setHovered(true), 400);
@@ -286,8 +305,18 @@ function FriendItem({
         onContextMenu(e, friendship);
       }}
       onClick={() => onOpenDm(friendUser.id)}
+      tabIndex={0}
+      role="button"
+      aria-label={`${displayName}님과 대화`}
+      onKeyDown={(e) => {
+        if (e.target !== e.currentTarget) return;
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          onOpenDm(friendUser.id);
+        }
+      }}
       className={`relative flex items-center gap-2.5 px-3 py-2 rounded-lg cursor-pointer transition-colors group select-none
-        ${dragging ? "opacity-40" : ""}
+        ${dragging ? "opacity-40" : ""} ${desktop && !online ? "opacity-50" : ""}
         ${dragOver ? "bg-accent-primary/10 border border-dashed border-accent-primary/40" : "hover:bg-bg-elevated"}
       `}
     >
@@ -308,7 +337,7 @@ function FriendItem({
         </UserAvatarDecoration>
         <span
           className={`absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-bg-secondary
-            ${status?.status === "ONLINE" ? "bg-accent-success" : status?.status === "AWAY" ? "bg-accent-gold" : "bg-text-tertiary/40"}
+            ${inRoom ? "bg-accent-gold" : status?.status === "ONLINE" ? "bg-accent-success" : status?.status === "AWAY" ? "bg-accent-gold" : "bg-text-tertiary/40"}
           `}
         />
       </div>
@@ -318,26 +347,84 @@ function FriendItem({
         <p className="text-sm font-medium text-text-primary truncate">
           <UserName userId={friendUser.id}>{displayName}</UserName>
         </p>
-        <p className="text-xs text-text-tertiary truncate">
-          {status?.status === "ONLINE"
-            ? "온라인"
-            : status?.status === "AWAY"
-              ? "자리비움"
-              : "오프라인"}
+        <p
+          className={`text-xs truncate ${inRoom ? "text-accent-gold" : online ? "text-accent-success" : "text-text-tertiary"}`}
+        >
+          {inRoom
+            ? `방 참가 중 · ${status?.currentRoomName ?? "내전"}`
+            : status?.status === "ONLINE"
+              ? "온라인"
+              : status?.status === "AWAY"
+                ? "자리비움"
+                : "오프라인"}
         </p>
       </div>
 
       {/* Hover action button */}
-      <button
-        className="opacity-0 group-hover:opacity-100 transition-opacity p-1.5 rounded hover:bg-bg-tertiary"
-        onClick={(e) => {
-          e.stopPropagation();
-          router.push(`/users/${friendUser.id}`);
-        }}
-        title="프로필"
-      >
-        <ExternalLink className="w-4 h-4 text-text-tertiary" />
-      </button>
+      {desktop ? (
+        <div className="flex shrink-0 gap-1 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100">
+          {(inRoom || canInvite) && (
+            <button
+              type="button"
+              disabled={inviting}
+              className="rounded-md bg-accent-primary/15 px-2 py-1 text-[11px] font-semibold text-accent-primary disabled:opacity-50"
+              onClick={async (e) => {
+                e.stopPropagation();
+                if (inRoom) {
+                  setJoining(true);
+                  return;
+                }
+                if (!room || inviting) return;
+                setInviting(true);
+                try {
+                  await inviteFriendToRoom(room.id, friendUser.id);
+                  addToast("내전 초대를 보냈습니다.", "success");
+                } catch {
+                  addToast("초대를 보내지 못했습니다.", "error");
+                } finally {
+                  setInviting(false);
+                }
+              }}
+            >
+              {inRoom ? "보기" : inviting ? "전송 중" : "초대"}
+            </button>
+          )}
+          <button
+            type="button"
+            title="대화"
+            aria-label={`${displayName}님에게 DM`}
+            className="rounded-md bg-bg-tertiary p-1.5 text-text-secondary"
+            onClick={(e) => {
+              e.stopPropagation();
+              onOpenDm(friendUser.id);
+            }}
+          >
+            <MessageCircle className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      ) : (
+        <button
+          className="opacity-0 group-hover:opacity-100 transition-opacity p-1.5 rounded hover:bg-bg-tertiary"
+          onClick={(e) => {
+            e.stopPropagation();
+            router.push(`/users/${friendUser.id}`);
+          }}
+          title="프로필"
+        >
+          <ExternalLink className="w-4 h-4 text-text-tertiary" />
+        </button>
+      )}
+      {joining && status?.currentRoomId && (
+        <div onClick={(e) => e.stopPropagation()}>
+          <JoinRoomModal
+            roomId={status.currentRoomId}
+            roomName={status.currentRoomName ?? "친구의 방"}
+            isPrivate={status.currentRoomIsPrivate ?? false}
+            gameTitle={status.currentRoomGameTitle ?? undefined}
+            onClose={() => setJoining(false)}
+          />
+        </div>
+      )}
 
       {/* Hover tooltip */}
       {hovered && (
@@ -368,6 +455,7 @@ function CategorySection({
   onRename,
   onDelete,
   onOpenDm,
+  sortByName = false,
 }: {
   label: string;
   categoryId: string | null;
@@ -384,6 +472,7 @@ function CategorySection({
   onRename?: () => void;
   onDelete?: () => void;
   onOpenDm: (userId: string) => void;
+  sortByName?: boolean;
 }) {
   const {
     toggleCategoryCollapse,
@@ -391,13 +480,12 @@ function CategorySection({
     uncategorizedCollapsed,
     categories,
   } = useFriendStore();
-  const getFriendStatus = usePresenceStore((s) => s.getFriendStatus);
+  const statuses = usePresenceStore((s) => s.friendStatuses);
   const cat = categories.find((c) => c.id === categoryId);
   // 커스텀 카테고리는 categories 배열에서 접기 상태 조회, 미분류("전체")는 별도 상태 사용
   const isCollapsed = categoryId
     ? (cat?.isCollapsed ?? false)
     : uncategorizedCollapsed;
-  const [editingName, setEditingName] = useState(false);
 
   const sectionDragOver =
     dragOverCategoryId === (categoryId ?? "uncategorized");
@@ -405,9 +493,23 @@ function CategorySection({
   // 온라인 친구 수 계산
   const onlineCount = friends.filter((f) => {
     const friendUser = f.userId === currentUserId ? f.friend : f.user;
-    const status = getFriendStatus(friendUser.id);
+    const status = statuses.get(friendUser.id);
     return status?.status === "ONLINE" || status?.status === "AWAY";
   }).length;
+  const sortedFriends = [...friends].sort((a, b) => {
+    const left = a.userId === currentUserId ? a.friend : a.user;
+    const right = b.userId === currentUserId ? b.friend : b.user;
+    const rank = (id: string) => {
+      const status = statuses.get(id);
+      if (!status || status.status === "OFFLINE") return 3;
+      if (status.currentRoomId) return 0;
+      return status.status === "ONLINE" ? 1 : 2;
+    };
+    return (
+      (!sortByName && rank(left.id) - rank(right.id)) ||
+      left.username.localeCompare(right.username, "ko")
+    );
+  });
 
   return (
     <div
@@ -474,7 +576,7 @@ function CategorySection({
       {/* Friends */}
       {!isCollapsed && (
         <div className="space-y-0.5 px-1">
-          {friends.map((f) => {
+          {sortedFriends.map((f) => {
             const friendUser = f.userId === currentUserId ? f.friend : f.user;
             return (
               <FriendItem
@@ -1447,8 +1549,15 @@ function PendingList({ currentUserId }: { currentUserId: string }) {
 // ─── Main Panel ───────────────────────────────────────────────────────────────
 export function FriendsPanel() {
   const router = useRouter();
+  const { status: desktopStatus } = useDesktopBridge();
+  const myStatus = usePresenceStore((s) => s.myStatus);
+  const setStatus = usePresenceStore((s) => s.setStatus);
+  const [showSearch, setShowSearch] = useState(false);
+  const [sortByName, setSortByName] = useState(false);
   // 데스크톱 앱: 제목 표시줄 아래 오른쪽에 늘 붙어 있는 패널(덮개 없음), 탭은 아이콘
   const desktop = useDesktopMode();
+  // 앱에서 이 화면만 접어 둔 친구창(방송 꾸미기 등)
+  const routeHidden = useFriendStore((s) => s.routeHidden);
   const { addToast } = useToast();
   const { user, isAuthenticated } = useAuthStore();
   const {
@@ -1741,49 +1850,139 @@ export function FriendsPanel() {
         data-desktop-social={desktop ? "" : undefined}
         className={
           desktop
-            ? `fixed bottom-0 right-0 top-10 z-50 w-72 flex-col bg-bg-secondary ${isOpen ? "flex" : "hidden"}`
+            ? `fixed bottom-0 right-0 top-10 z-50 w-72 flex-col bg-bg-secondary ${isOpen && !routeHidden ? "flex" : "hidden"}`
             : `fixed top-0 right-0 h-full w-full sm:w-72 bg-bg-secondary border-l border-bg-tertiary z-50 flex flex-col shadow-2xl transition-transform duration-300 ease-in-out ${
                 isOpen ? "translate-x-0" : "translate-x-full"
               }`
         }
       >
         {/* Header — 항상 친구 목록 헤더 표시 (DM은 플로팅 창으로 분리) */}
-        <div className="flex items-center justify-between px-4 py-3 border-b border-bg-tertiary">
-          <div className="flex items-center gap-2">
-            <Users className="w-4 h-4 text-accent-primary" />
-            <span className="font-semibold text-text-primary text-sm">
-              친구 목록
-            </span>
+        {desktop ? (
+          <>
+            <div className="flex items-center gap-3 border-b border-bg-tertiary/50 px-4 py-4">
+              <UserAvatarDecoration userId={user?.id ?? ""} size={40}>
+                <Avatar
+                  src={user?.avatar}
+                  alt={user?.username ?? ""}
+                  fallback={user?.username ?? ""}
+                  size="md"
+                />
+              </UserAvatarDecoration>
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-semibold">
+                  <UserName userId={user?.id ?? ""}>{user?.username}</UserName>
+                </p>
+                <select
+                  aria-label="내 접속 상태"
+                  value={myStatus}
+                  onChange={(e) =>
+                    void setStatus(
+                      e.target.value as "ONLINE" | "AWAY" | "OFFLINE",
+                    )
+                  }
+                  className="mt-1 max-w-full rounded bg-bg-secondary text-xs text-accent-success focus:outline-none focus:ring-1 focus:ring-accent-primary"
+                >
+                  <option value="ONLINE">● 온라인</option>
+                  <option value="AWAY">● 자리 비움</option>
+                  <option value="OFFLINE">● 오프라인</option>
+                </select>
+                <p className="mt-1 truncate text-[11px] text-text-tertiary">
+                  {lcuStatusLabel(desktopStatus).text}
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center justify-between px-3 pb-1 pt-3">
+              <button
+                type="button"
+                onClick={() => setTab("friends")}
+                className="text-sm font-bold"
+              >
+                친구
+              </button>
+              <div className="flex items-center gap-1">
+                <button
+                  title="친구 추가"
+                  aria-label="친구 추가"
+                  onClick={() => setModal({ type: "addFriend" })}
+                  className="rounded-lg p-1.5 text-text-secondary hover:bg-bg-tertiary"
+                >
+                  <UserPlus className="h-4 w-4" />
+                </button>
+                <button
+                  title="폴더 추가"
+                  aria-label="폴더 추가"
+                  onClick={() => setModal({ type: "addCategory" })}
+                  className="rounded-lg p-1.5 text-text-secondary hover:bg-bg-tertiary"
+                >
+                  <FolderPlus className="h-4 w-4" />
+                </button>
+                <button
+                  title={
+                    sortByName
+                      ? "이름순 · 상태순으로 변경"
+                      : "상태순 · 이름순으로 변경"
+                  }
+                  aria-label="이름순 정렬"
+                  aria-pressed={sortByName}
+                  onClick={() => setSortByName((v) => !v)}
+                  className={`rounded-lg p-1.5 hover:bg-bg-tertiary ${sortByName ? "text-accent-primary" : "text-text-secondary"}`}
+                >
+                  <ArrowDownAZ className="h-4 w-4" />
+                </button>
+                <button
+                  title="친구 검색"
+                  aria-label="친구 검색"
+                  aria-expanded={showSearch}
+                  onClick={() => {
+                    setShowSearch((v) => !v);
+                    setTab("friends");
+                    setSearch("");
+                  }}
+                  className="rounded-lg p-1.5 text-text-secondary hover:bg-bg-tertiary"
+                >
+                  <Search className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
+          </>
+        ) : (
+          <div className="flex items-center justify-between px-4 py-3 border-b border-bg-tertiary">
+            <div className="flex items-center gap-2">
+              <Users className="w-4 h-4 text-accent-primary" />
+              <span className="font-semibold text-text-primary text-sm">
+                친구 목록
+              </span>
+            </div>
+            <div className="flex items-center gap-1">
+              {/* 헤더의 클랜 채팅 아이콘 버튼 제거 → 친구 목록 안에 고정 행으로 이동 */}
+              <button
+                title="친구 추가"
+                onClick={() => setModal({ type: "addFriend" })}
+                className="p-1.5 rounded-lg hover:bg-bg-elevated text-text-tertiary hover:text-accent-primary transition-colors"
+              >
+                <UserPlus className="w-4 h-4" />
+              </button>
+              <button
+                title="카테고리 추가"
+                onClick={() => setModal({ type: "addCategory" })}
+                className="p-1.5 rounded-lg hover:bg-bg-elevated text-text-tertiary hover:text-text-primary transition-colors"
+              >
+                <FolderPlus className="w-4 h-4" />
+              </button>
+              <button
+                onClick={handleClosePanel}
+                className="p-1.5 rounded-lg hover:bg-bg-elevated text-text-tertiary hover:text-text-primary transition-colors"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
           </div>
-          <div className="flex items-center gap-1">
-            {/* 헤더의 클랜 채팅 아이콘 버튼 제거 → 친구 목록 안에 고정 행으로 이동 */}
-            <button
-              title="친구 추가"
-              onClick={() => setModal({ type: "addFriend" })}
-              className="p-1.5 rounded-lg hover:bg-bg-elevated text-text-tertiary hover:text-accent-primary transition-colors"
-            >
-              <UserPlus className="w-4 h-4" />
-            </button>
-            <button
-              title="카테고리 추가"
-              onClick={() => setModal({ type: "addCategory" })}
-              className="p-1.5 rounded-lg hover:bg-bg-elevated text-text-tertiary hover:text-text-primary transition-colors"
-            >
-              <FolderPlus className="w-4 h-4" />
-            </button>
-            <button
-              onClick={handleClosePanel}
-              className="p-1.5 rounded-lg hover:bg-bg-elevated text-text-tertiary hover:text-text-primary transition-colors"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          </div>
-        </div>
+        )}
 
         {/* 친구 목록 뷰 — 항상 표시 (DM은 플로팅 창으로 분리됨) */}
         <>
           {/* Search */}
-          {tab === "friends" && (
+          {tab === "friends" && (!desktop || showSearch) && (
             <div className="px-3 py-2 border-b border-bg-tertiary">
               <div className="relative">
                 <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-text-tertiary" />
@@ -1798,59 +1997,63 @@ export function FriendsPanel() {
           )}
 
           {/* Tabs */}
-          <div className="flex border-b border-bg-tertiary">
-            <button
-              className={`flex-1 py-2 text-xs font-medium transition-colors flex items-center justify-center gap-1.5 ${
-                tab === "friends"
-                  ? "text-accent-primary border-b-2 border-accent-primary bg-accent-primary/5"
-                  : "text-text-secondary hover:text-text-primary"
-              }`}
-              onClick={() => setTab("friends")}
-              title="친구"
-              aria-label="친구"
-            >
-              <UserCheck className={desktop ? "w-5 h-5" : "w-3.5 h-3.5"} />
-              {!desktop && (
-                <>친구 {friends.length > 0 && `(${friends.length})`}</>
-              )}
-            </button>
-            <button
-              className={`flex-1 py-2 text-xs font-medium transition-colors flex items-center justify-center gap-1.5 ${
-                tab === "messages"
-                  ? "text-accent-primary border-b-2 border-accent-primary bg-accent-primary/5"
-                  : "text-text-secondary hover:text-text-primary"
-              }`}
-              onClick={() => setTab("messages")}
-              title="메시지"
-              aria-label="메시지"
-            >
-              <MessageCircle className={desktop ? "w-5 h-5" : "w-3.5 h-3.5"} />
-              {!desktop && "메시지"}
-              {totalUnread > 0 && (
-                <span className="bg-accent-danger text-white text-[10px] px-1.5 py-0.5 rounded-full leading-none">
-                  {totalUnread}
-                </span>
-              )}
-            </button>
-            <button
-              className={`flex-1 py-2 text-xs font-medium transition-colors flex items-center justify-center gap-1.5 ${
-                tab === "pending"
-                  ? "text-accent-primary border-b-2 border-accent-primary bg-accent-primary/5"
-                  : "text-text-secondary hover:text-text-primary"
-              }`}
-              onClick={() => setTab("pending")}
-              title="친구 요청"
-              aria-label="친구 요청"
-            >
-              <Clock className={desktop ? "w-5 h-5" : "w-3.5 h-3.5"} />
-              {!desktop && "대기"}
-              {incomingCount > 0 && (
-                <span className="bg-accent-danger text-white text-[10px] px-1.5 py-0.5 rounded-full leading-none">
-                  {incomingCount}
-                </span>
-              )}
-            </button>
-          </div>
+          {!desktop && (
+            <div className="flex border-b border-bg-tertiary">
+              <button
+                className={`flex-1 py-2 text-xs font-medium transition-colors flex items-center justify-center gap-1.5 ${
+                  tab === "friends"
+                    ? "text-accent-primary border-b-2 border-accent-primary bg-accent-primary/5"
+                    : "text-text-secondary hover:text-text-primary"
+                }`}
+                onClick={() => setTab("friends")}
+                title="친구"
+                aria-label="친구"
+              >
+                <UserCheck className={desktop ? "w-5 h-5" : "w-3.5 h-3.5"} />
+                {!desktop && (
+                  <>친구 {friends.length > 0 && `(${friends.length})`}</>
+                )}
+              </button>
+              <button
+                className={`flex-1 py-2 text-xs font-medium transition-colors flex items-center justify-center gap-1.5 ${
+                  tab === "messages"
+                    ? "text-accent-primary border-b-2 border-accent-primary bg-accent-primary/5"
+                    : "text-text-secondary hover:text-text-primary"
+                }`}
+                onClick={() => setTab("messages")}
+                title="메시지"
+                aria-label="메시지"
+              >
+                <MessageCircle
+                  className={desktop ? "w-5 h-5" : "w-3.5 h-3.5"}
+                />
+                {!desktop && "메시지"}
+                {totalUnread > 0 && (
+                  <span className="bg-accent-danger text-white text-[10px] px-1.5 py-0.5 rounded-full leading-none">
+                    {totalUnread}
+                  </span>
+                )}
+              </button>
+              <button
+                className={`flex-1 py-2 text-xs font-medium transition-colors flex items-center justify-center gap-1.5 ${
+                  tab === "pending"
+                    ? "text-accent-primary border-b-2 border-accent-primary bg-accent-primary/5"
+                    : "text-text-secondary hover:text-text-primary"
+                }`}
+                onClick={() => setTab("pending")}
+                title="친구 요청"
+                aria-label="친구 요청"
+              >
+                <Clock className={desktop ? "w-5 h-5" : "w-3.5 h-3.5"} />
+                {!desktop && "대기"}
+                {incomingCount > 0 && (
+                  <span className="bg-accent-danger text-white text-[10px] px-1.5 py-0.5 rounded-full leading-none">
+                    {incomingCount}
+                  </span>
+                )}
+              </button>
+            </div>
+          )}
 
           {/* Content */}
           {tab === "friends" && (
@@ -1862,7 +2065,7 @@ export function FriendsPanel() {
               ) : (
                 <>
                   {/* 클랜 채팅 고정 행 — 클랜에 가입된 경우만 표시, 클릭 시 플로팅 창 오픈 */}
-                  {myClan && (
+                  {myClan && !desktop && (
                     <button
                       onClick={toggleClanChat}
                       className="w-full flex items-center gap-2.5 px-2 py-2 mb-1 rounded-lg hover:bg-bg-elevated group transition-colors text-left"
@@ -1880,6 +2083,17 @@ export function FriendsPanel() {
                     </button>
                   )}
 
+                  {desktop && incomingCount > 0 && (
+                    <details
+                      open
+                      className="mb-2 rounded-lg bg-accent-primary/10"
+                    >
+                      <summary className="cursor-pointer px-3 py-2 text-xs font-semibold text-accent-primary">
+                        요청·초대 {incomingCount}
+                      </summary>
+                      <PendingList currentUserId={currentUserId} />
+                    </details>
+                  )}
                   {friends.length === 0 && categories.length === 0 && (
                     <div className="flex flex-col items-center justify-center py-8 text-center">
                       <Users className="w-8 h-8 text-text-tertiary mb-2" />
@@ -1916,13 +2130,14 @@ export function FriendsPanel() {
                         });
                       }}
                       onOpenDm={handleOpenDm}
+                      sortByName={desktop && sortByName}
                     />
                   ))}
 
                   {/* Uncategorized */}
                   {(uncategorized.length > 0 || categories.length === 0) && (
                     <CategorySection
-                      label="전체"
+                      label={desktop ? "일반" : "전체"}
                       categoryId={null}
                       friends={uncategorized}
                       currentUserId={currentUserId}
@@ -1935,6 +2150,7 @@ export function FriendsPanel() {
                       canRename={false}
                       canDelete={false}
                       onOpenDm={handleOpenDm}
+                      sortByName={desktop && sortByName}
                     />
                   )}
                 </>
@@ -1958,6 +2174,37 @@ export function FriendsPanel() {
           )}
           {tab === "pending" && <PendingList currentUserId={currentUserId} />}
         </>
+        {desktop && (
+          <div className="flex shrink-0 gap-1.5 border-t border-bg-tertiary/50 p-2">
+            <button
+              type="button"
+              onClick={() =>
+                setTab((v) => (v === "messages" ? "friends" : "messages"))
+              }
+              aria-pressed={tab === "messages"}
+              className={`flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold ${tab === "messages" ? "bg-accent-primary/15 text-accent-primary" : "bg-bg-tertiary text-text-secondary"}`}
+            >
+              <MessageCircle className="h-3.5 w-3.5" />
+              대화
+              {totalUnread > 0 && (
+                <span className="rounded-full bg-accent-danger px-1.5 text-[10px] text-white">
+                  {totalUnread}
+                </span>
+              )}
+            </button>
+            {myClan && (
+              <button
+                type="button"
+                onClick={toggleClanChat}
+                title={myClan.name}
+                className="flex items-center gap-1.5 rounded-lg bg-bg-tertiary px-3 py-2 text-xs font-semibold text-text-secondary"
+              >
+                <Shield className="h-3.5 w-3.5" />
+                클랜 대화
+              </button>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Context Menu */}

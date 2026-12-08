@@ -79,6 +79,9 @@ export interface FloatingDmTarget {
 interface FriendStore {
   // Panel state
   isOpen: boolean;
+  /** 앱에서 이 화면만 친구창을 접어 둠(방송 꾸미기 등) — 사용자의 열림 설정과 따로 */
+  routeHidden: boolean;
+  setRouteHidden: (hidden: boolean) => void;
 
   // 플로팅 DM 창 상태 (롤 스타일 — 패널 왼쪽에 별도 팝업)
   floatingDmTarget: FloatingDmTarget | null;
@@ -161,6 +164,7 @@ export const useFriendStore = create<FriendStore>()(
   persist(
     (set, get) => ({
       isOpen: false,
+      routeHidden: false,
       floatingDmTarget: null,
       isClanChatOpen: false,
       categories: [],
@@ -176,7 +180,14 @@ export const useFriendStore = create<FriendStore>()(
 
       openPanel: () => set({ isOpen: true }),
       closePanel: () => set({ isOpen: false }),
-      togglePanel: () => set((s) => ({ isOpen: !s.isOpen })),
+      // 이 화면에서 접어 둔 친구창이면 다시 펼친다(열림 설정은 켠다)
+      togglePanel: () =>
+        set((s) =>
+          s.routeHidden
+            ? { routeHidden: false, isOpen: true }
+            : { isOpen: !s.isOpen },
+        ),
+      setRouteHidden: (hidden) => set({ routeHidden: hidden }),
 
       // 플로팅 DM 창: 같은 유저면 토글, 다른 유저면 전환
       openFloatingDm: (target) =>
