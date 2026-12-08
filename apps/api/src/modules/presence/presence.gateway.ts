@@ -240,6 +240,34 @@ export class PresenceGateway
     }
   }
 
+  /**
+   * 롤 활동(앱이 알린 밴픽 중·게임 중)이 바뀌었을 때 친구들에게 — 온라인 상태를 숨긴 사람은 알리지 않는다.
+   */
+  async notifyLolActivity(userId: string) {
+    const { status, lastSeenAt } =
+      await this.presenceService.getUserStatus(userId);
+    if (status === UserStatus.OFFLINE && lastSeenAt === null) return; // 숨김
+    const payload = {
+      userId,
+      status,
+      lastSeenAt,
+      lolActivity: this.presenceService.getLolActivity(userId),
+    };
+    this.server.to(`friend:${userId}`).emit("friend-status-changed", payload);
+    try {
+      const friendIds = await this.friendService.getAcceptedFriendIds(userId);
+      for (const friendId of friendIds) {
+        if (this.userSockets.has(friendId)) {
+          this.server
+            .to(`user:${friendId}`)
+            .emit("friend-status-changed", payload);
+        }
+      }
+    } catch (error) {
+      console.error("[Presence] Failed to broadcast lol activity:", error);
+    }
+  }
+
   // Public method to broadcast status update (can be called from other services)
   async notifyStatusChange(userId: string, status: UserStatus) {
     await this.broadcastStatusToFriends(userId, status);

@@ -183,3 +183,31 @@ pub fn can_restart_for_update(gameflow_phase: Option<&str>) -> bool {
         Some("ChampSelect" | "GameStart" | "InProgress" | "Reconnect" | "WaitingForStats")
     )
 }
+
+/// 친구창에 보이는 내 롤 활동 — 앱이 서버로 보낸다(「밴픽 중」「게임 중 · 사설방」)
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum LolActivityKind {
+    ChampSelect,
+    InGame,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+pub struct LolActivity {
+    pub kind: LolActivityKind,
+    /// 사설방(사용자 설정 게임)인지
+    pub custom: bool,
+}
+
+/// 롤 게임 흐름 단계 → 친구창 활동. 로비·대기열·결과창·롤 꺼짐은 활동 없음(온라인/방 상태로 보인다).
+pub fn lol_activity(gameflow_phase: Option<&str>, is_custom: bool) -> Option<LolActivity> {
+    let kind = match gameflow_phase? {
+        "ChampSelect" => LolActivityKind::ChampSelect,
+        "GameStart" | "InProgress" | "Reconnect" => LolActivityKind::InGame,
+        _ => return None,
+    };
+    Some(LolActivity {
+        kind,
+        custom: is_custom,
+    })
+}

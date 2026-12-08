@@ -14,7 +14,7 @@ const FRIEND_STATUS_FETCH_INTERVAL_MS = 300_000; // 5분으로 연장 (푸시 �
 let friendsStatusesRequest: Promise<void> | null = null;
 let lastFriendsStatusesFetchedAt = 0;
 
-interface FriendStatus {
+export interface FriendStatus {
   id: string;
   username: string;
   avatar: string | null;
@@ -26,6 +26,12 @@ interface FriendStatus {
   currentRoomGameTitle?: "LOL" | "PUBG" | null;
   currentRoomName?: string | null;
   currentRoomIsPrivate?: boolean;
+  /** 친구의 넥서스 앱이 알린 롤 활동(밴픽 중·게임 중) — since 는 시작 시각(ISO) */
+  lolActivity?: {
+    kind: "champSelect" | "inGame";
+    custom: boolean;
+    since: string;
+  } | null;
 }
 
 interface PresenceStoreState {
@@ -40,7 +46,8 @@ interface PresenceStoreState {
   connect: () => void;
   disconnect: () => void;
   setStatus: (status: "ONLINE" | "AWAY" | "OFFLINE") => Promise<void>;
-  fetchFriendsStatuses: () => Promise<void>;
+  /** maxAgeMs — 이보다 오래됐을 때만 다시 부른다(기본 5분, 친구창은 1분) */
+  fetchFriendsStatuses: (opts?: { maxAgeMs?: number }) => Promise<void>;
   getFriendStatus: (friendId: string) => FriendStatus | undefined;
 }
 
@@ -67,7 +74,16 @@ export const usePresenceStore = create<PresenceStoreState>((set, get) => ({
 
     // Listen for friend status changes
     presenceSocketHelpers.onFriendStatusChanged((data) => {
-      const { userId, status, lastSeenAt, currentRoomId, currentRoomName, currentRoomIsPrivate, currentRoomGameTitle } = data as any;
+      const {
+        userId,
+        status,
+        lastSeenAt,
+        currentRoomId,
+        currentRoomName,
+        currentRoomIsPrivate,
+        currentRoomGameTitle,
+        lolActivity,
+      } = data as any;
       const currentStatuses = get().friendStatuses;
       const existing = currentStatuses.get(userId);
 
@@ -77,20 +93,26 @@ export const usePresenceStore = create<PresenceStoreState>((set, get) => ({
           ...existing,
           status: status as UserStatus,
           lastSeenAt,
-          ...(currentRoomId !== undefined && { currentRoomId, currentRoomName, currentRoomIsPrivate, currentRoomGameTitle }),
+          ...(currentRoomId !== undefined && {
+            currentRoomId,
+            currentRoomName,
+            currentRoomIsPrivate,
+            currentRoomGameTitle,
+          }),
+          ...(lolActivity !== undefined && { lolActivity }),
         });
         set({ friendStatuses: newStatuses });
       }
     });
 
     // Re-establish presence on reconnect (기존 핸들러 제거 후 등록)
-    socket.off('connect');
-    socket.off('disconnect');
-    socket.on('connect', () => {
+    socket.off("connect");
+    socket.off("disconnect");
+    socket.on("connect", () => {
       set({ isConnected: true, myStatus: "ONLINE" });
       presenceSocketHelpers.setStatus("ONLINE");
     });
-    socket.on('disconnect', () => set({ isConnected: false }));
+    socket.on("disconnect", () => set({ isConnected: false }));
 
     // Fetch initial friend statuses
     void get().fetchFriendsStatuses();
@@ -125,12 +147,15 @@ export const usePresenceStore = create<PresenceStoreState>((set, get) => ({
     }
   },
 
-  fetchFriendsStatuses: async () => {
+  fetchFriendsStatuses: async (opts) => {
     const now = Date.now();
     if (friendsStatusesRequest) {
       return friendsStatusesRequest;
     }
-    if (now - lastFriendsStatusesFetchedAt < FRIEND_STATUS_FETCH_INTERVAL_MS) {
+    if (
+      now - lastFriendsStatusesFetchedAt <
+      (opts?.maxAgeMs ?? FRIEND_STATUS_FETCH_INTERVAL_MS)
+    ) {
       return;
     }
 
@@ -147,6 +172,12 @@ export const usePresenceStore = create<PresenceStoreState>((set, get) => ({
             avatar: friend.avatar,
             status: friend.status as UserStatus,
             lastSeenAt: friend.lastSeenAt,
+            // 서버가 싣는 방·롤 활동(친구창 상태 줄)
+            currentRoomId: friend.currentRoomId ?? null,
+            currentRoomName: friend.currentRoomName ?? null,
+            currentRoomIsPrivate: friend.currentRoomIsPrivate ?? false,
+            currentRoomGameTitle: friend.currentRoomGameTitle ?? null,
+            lolActivity: friend.lolActivity ?? null,
           });
         }
 

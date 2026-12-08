@@ -7,6 +7,8 @@ import { DesktopHomeService } from "./desktop-home.service";
 import { MatchModule } from "../match/match.module";
 import { BroadcastModule } from "../broadcast/broadcast.module";
 import { RiotModule } from "../riot/riot.module";
+import { PresenceModule } from "../presence/presence.module";
+import { DesktopPresenceService } from "./desktop-presence.service";
 import { DesktopResultService } from "./desktop-result.service";
 
 /**
@@ -15,7 +17,7 @@ import { DesktopResultService } from "./desktop-result.service";
  */
 @Module({
   // 결과창이 오면 오버레이에 알리려고 MatchGateway, 챔피언 번호 → 이름은 DataDragonService
-  imports: [MatchModule, BroadcastModule, RiotModule],
+  imports: [MatchModule, BroadcastModule, RiotModule, PresenceModule],
   controllers: [DesktopController],
   providers: [
     DesktopService,
@@ -23,6 +25,7 @@ import { DesktopResultService } from "./desktop-result.service";
     DesktopEogService,
     DesktopHomeService,
     DesktopResultService,
+    DesktopPresenceService,
   ],
   exports: [DesktopService, DesktopDeviceGuard],
 })

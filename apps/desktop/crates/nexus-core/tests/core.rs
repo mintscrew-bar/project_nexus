@@ -226,3 +226,41 @@ fn restart_for_update_only_outside_game() {
     // 롤이 꺼져 있으면(단계 모름) 다시 시작해도 된다
     assert!(can_restart_for_update(None));
 }
+
+#[test]
+fn lol_activity_from_gameflow() {
+    use nexus_core::{lol_activity, LolActivity, LolActivityKind};
+    // 친구창 「밴픽 중 · 게임 중」 — 롤 게임 흐름 단계에서
+    assert_eq!(
+        lol_activity(Some("ChampSelect"), true),
+        Some(LolActivity {
+            kind: LolActivityKind::ChampSelect,
+            custom: true
+        })
+    );
+    for p in ["GameStart", "InProgress", "Reconnect"] {
+        assert_eq!(
+            lol_activity(Some(p), false),
+            Some(LolActivity {
+                kind: LolActivityKind::InGame,
+                custom: false
+            }),
+            "{p}"
+        );
+    }
+    // 그 밖(로비·대기열·결과창·롤 꺼짐)은 활동 없음 — 친구창은 온라인/방 상태
+    for p in [
+        "None",
+        "Lobby",
+        "Matchmaking",
+        "ReadyCheck",
+        "WaitingForStats",
+        "EndOfGame",
+    ] {
+        assert_eq!(lol_activity(Some(p), true), None, "{p}");
+    }
+    assert_eq!(lol_activity(None, false), None);
+    // 서버로 보내는 모양
+    let v = serde_json::to_value(lol_activity(Some("InProgress"), true)).unwrap();
+    assert_eq!(v, serde_json::json!({ "kind": "inGame", "custom": true }));
+}

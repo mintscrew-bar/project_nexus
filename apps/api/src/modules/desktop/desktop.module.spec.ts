@@ -10,6 +10,9 @@ import { MatchGateway } from "../match/match.gateway";
 import { BroadcastService } from "../broadcast/broadcast.service";
 import { DataDragonService } from "../riot/data-dragon.service";
 import { RiotModule } from "../riot/riot.module";
+import { PresenceService } from "../presence/presence.service";
+import { PresenceGateway } from "../presence/presence.gateway";
+import { DesktopPresenceService } from "./desktop-presence.service";
 
 /** 컨트롤러가 쓰는 서비스가 모두 주입되는지 — 모듈 등록 누락을 잡는다 */
 describe("DesktopModule 구성", () => {
@@ -25,6 +28,7 @@ describe("DesktopModule 구성", () => {
       DesktopEogService,
       DesktopHomeService,
       DesktopResultService,
+      DesktopPresenceService,
     ]) {
       expect(providers).toContain(needed);
     }
@@ -38,6 +42,8 @@ describe("DesktopModule 구성", () => {
         { provide: MatchGateway, useValue: {} },
         { provide: BroadcastService, useValue: {} },
         { provide: DataDragonService, useValue: {} },
+        { provide: PresenceService, useValue: {} },
+        { provide: PresenceGateway, useValue: {} },
       ],
     }).compile();
     expect(moduleRef.get(DesktopController)).toBeDefined();

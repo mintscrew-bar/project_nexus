@@ -15,6 +15,8 @@ import { DesktopService } from "./desktop.service";
 import { DesktopDeviceGuard } from "./desktop-device.guard";
 import { IssueDesktopDeviceDto } from "./dto/issue-device.dto";
 import { EogDto } from "./dto/eog.dto";
+import { DesktopPresenceDto } from "./dto/presence.dto";
+import { DesktopPresenceService } from "./desktop-presence.service";
 import { DesktopEogService } from "./desktop-eog.service";
 import { DesktopHomeService } from "./desktop-home.service";
 import { DesktopResultService } from "./desktop-result.service";
@@ -31,6 +33,7 @@ export class DesktopController {
     private readonly eogService: DesktopEogService,
     private readonly homeService: DesktopHomeService,
     private readonly resultService: DesktopResultService,
+    private readonly presenceService: DesktopPresenceService,
   ) {}
 
   /** 앱 안에서 로그인하면 사이트가 부른다. 열쇠 원문은 이 응답에만 실린다 */
@@ -83,6 +86,17 @@ export class DesktopController {
     @Body() body: EogDto,
   ) {
     return this.eogService.record(req.desktopDevice.userId, body);
+  }
+
+  /** 앱이 알리는 롤 활동(밴픽 중·게임 중) — 친구창 상태. 바뀔 때와 활동 중 1분마다 온다 */
+  @Post("presence")
+  @UseGuards(DesktopDeviceGuard)
+  @Throttle({ default: { limit: 20, ttl: 60000 } })
+  recordPresence(
+    @Req() req: { desktopDevice: { id: string; userId: string } },
+    @Body() body: DesktopPresenceDto,
+  ) {
+    return this.presenceService.record(req.desktopDevice.userId, body);
   }
 
   /** 데스크톱 앱 홈 — 내가 지금 참가 중인 방 */

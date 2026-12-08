@@ -9,6 +9,7 @@ mod device_key;
 mod eog_sender;
 mod lcu_client;
 mod live_recorder;
+mod presence_sender;
 mod recorder;
 mod tray;
 mod updater;
@@ -115,6 +116,7 @@ fn main() {
             };
 
             live_recorder::spawn(lcu_tx.subscribe(), recorder.clone());
+            presence_sender::spawn(lcu_tx.subscribe());
             lcu_client::spawn(lcu_tx.clone(), recorder);
             // 사설방 게임이 끝나면 결과창을 넥서스로(방송용 임시 결과)
             eog_sender::spawn(handle.clone(), lcu_rx.clone());

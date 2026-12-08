@@ -3,6 +3,7 @@
 import { UserAvatarDecoration } from "@/components/cosmetics/UserAvatarDecoration";
 import { UserName } from "@/components/cosmetics/UserName";
 import { useQuery } from "@tanstack/react-query";
+import { friendActivity, friendRank, type FriendTone } from "./friend-activity";
 import { useDesktopMode } from "@/hooks/useDesktopMode";
 import { useDesktopBridge } from "@/hooks/useDesktopBridge";
 import { lcuStatusLabel } from "@/components/desktop-shell/lcu-status-label";
@@ -78,6 +79,24 @@ interface CtxState {
 }
 
 // ─── Context Menu ─────────────────────────────────────────────────────────────
+/** 친구 줄 상태 색 — 게임 중 빨강 · 밴픽 중 보라 · 방 노랑 · 온라인 초록 · 자리비움 노랑 · 오프라인 회색 */
+const TONE_DOT: Record<FriendTone, string> = {
+  game: "bg-accent-danger",
+  draft: "bg-accent-primary",
+  room: "bg-accent-gold",
+  online: "bg-accent-success",
+  away: "bg-accent-gold",
+  offline: "bg-text-tertiary/40",
+};
+const TONE_TEXT: Record<FriendTone, string> = {
+  game: "text-accent-danger",
+  draft: "text-accent-primary",
+  room: "text-accent-gold",
+  online: "text-accent-success",
+  away: "text-accent-gold",
+  offline: "text-text-tertiary",
+};
+
 function ContextMenu({
   ctx,
   onClose,
@@ -266,6 +285,8 @@ function FriendItem({
   const status = statuses.get(friendUser.id);
   const online = status?.status === "ONLINE" || status?.status === "AWAY";
   const inRoom = online && !!status?.currentRoomId;
+  // 상태 줄 — 롤 활동(게임 중·밴픽 중) > 방 > 접속
+  const activity = friendActivity(status);
   const canInvite =
     online &&
     room?.status === "WAITING" &&
@@ -337,7 +358,7 @@ function FriendItem({
         </UserAvatarDecoration>
         <span
           className={`absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-bg-secondary
-            ${inRoom ? "bg-accent-gold" : status?.status === "ONLINE" ? "bg-accent-success" : status?.status === "AWAY" ? "bg-accent-gold" : "bg-text-tertiary/40"}
+            ${TONE_DOT[activity.tone]}
           `}
         />
       </div>
@@ -347,16 +368,8 @@ function FriendItem({
         <p className="text-sm font-medium text-text-primary truncate">
           <UserName userId={friendUser.id}>{displayName}</UserName>
         </p>
-        <p
-          className={`text-xs truncate ${inRoom ? "text-accent-gold" : online ? "text-accent-success" : "text-text-tertiary"}`}
-        >
-          {inRoom
-            ? `방 참가 중 · ${status?.currentRoomName ?? "내전"}`
-            : status?.status === "ONLINE"
-              ? "온라인"
-              : status?.status === "AWAY"
-                ? "자리비움"
-                : "오프라인"}
+        <p className={`text-xs truncate ${TONE_TEXT[activity.tone]}`}>
+          {activity.text}
         </p>
       </div>
 
@@ -499,12 +512,8 @@ function CategorySection({
   const sortedFriends = [...friends].sort((a, b) => {
     const left = a.userId === currentUserId ? a.friend : a.user;
     const right = b.userId === currentUserId ? b.friend : b.user;
-    const rank = (id: string) => {
-      const status = statuses.get(id);
-      if (!status || status.status === "OFFLINE") return 3;
-      if (status.currentRoomId) return 0;
-      return status.status === "ONLINE" ? 1 : 2;
-    };
+    // 게임 중 → 밴픽 중 → 방 → 온라인 → 자리비움 → 오프라인
+    const rank = (id: string) => friendRank(statuses.get(id));
     return (
       (!sortByName && rank(left.id) - rank(right.id)) ||
       left.username.localeCompare(right.username, "ko")
@@ -1632,6 +1641,17 @@ export function FriendsPanel() {
         .catch(() => setMyClan(null));
     }
   }, [isOpen, isAuthenticated, fetchFriends]);
+
+  // 친구창이 열려 있는 동안 1분마다 상태를 다시 — 방 입장·퇴장은 실시간으로 오지 않고, 「게임 중 12분」도 갱신
+  const fetchFriendsStatuses = usePresenceStore((s) => s.fetchFriendsStatuses);
+  useEffect(() => {
+    if (!isOpen || !isAuthenticated) return;
+    const timer = setInterval(
+      () => void fetchFriendsStatuses({ maxAgeMs: 55_000 }),
+      60_000,
+    );
+    return () => clearInterval(timer);
+  }, [isOpen, isAuthenticated, fetchFriendsStatuses]);
 
   // DM 소켓 연결 + 전역 이벤트 핸들러
   useEffect(() => {
