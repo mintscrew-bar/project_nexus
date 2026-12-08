@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { useFriendStore } from "@/stores/friend-store";
 import { useAuthStore } from "@/stores/auth-store";
 import { getDesktopBridge } from "@/lib/desktop";
+import { holdAppFrame } from "@/lib/desktop-frame";
 import { DesktopWelcome } from "./welcome/DesktopWelcome";
 import { DesktopTitleBar } from "./DesktopTitleBar";
 import { DesktopNav } from "./DesktopNav";
@@ -77,13 +78,8 @@ export function DesktopShell() {
   }, []);
 
   // 앱 틀을 그렸으니 기본(윈도우) 테두리를 숨기고, 앱 틀이 사라지면(앱 틀 없는 화면) 다시 보인다
-  useEffect(() => {
-    const bridge = getDesktopBridge();
-    void bridge?.windowSetNativeFrame(false);
-    return () => {
-      void bridge?.windowSetNativeFrame(true);
-    };
-  }, []);
+  // (한 곳에서 정해 늦게 도착한 「켜기」가 이기지 않게 — lib/desktop-frame)
+  useEffect(() => holdAppFrame(), []);
 
   // 넓은 화면이 필요한 곳에선 친구창을 접어 둔다
   const pathname = usePathname();

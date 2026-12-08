@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
-import { getDesktopBridge } from "@/lib/desktop";
+import { holdNativeFrame } from "@/lib/desktop-frame";
 
 /**
  * 데스크톱 앱 본창이지만 앱 틀을 그리지 않는 화면(방송 오버레이·방송 조작) —
@@ -14,8 +14,11 @@ export function DesktopNoFrame() {
     if (window.self !== window.top) return;
     if (!html.classList.contains("nexus-desktop")) return;
     html.classList.add("nx-no-frame");
-    void getDesktopBridge()?.windowSetNativeFrame(true);
-    return () => html.classList.remove("nx-no-frame");
+    const release = holdNativeFrame();
+    return () => {
+      release();
+      html.classList.remove("nx-no-frame");
+    };
   }, []);
   return null;
 }
