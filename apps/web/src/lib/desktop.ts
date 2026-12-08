@@ -19,6 +19,8 @@ export interface DesktopStatus {
   phase: string | null;
   /** 마지막 사설방 결과창의 게임 번호 — 새로 바뀌면 게임이 끝난 것(자동 결과 화면) */
   lastEogGameId?: number | null;
+  /** 본체가 받아 둔 새 버전(0.1.3+) — 있으면 제목 표시줄에 「다시 시작」 */
+  pendingUpdate?: string | null;
 }
 
 export interface NexusDesktopBridge {
@@ -41,6 +43,8 @@ export interface NexusDesktopBridge {
   windowStartDrag(): Promise<void>;
   /** 기본(윈도우) 테두리 켜고 끄기 — 앱 틀이 그려지면 숨기고, 앱 틀이 없는 화면이면 보인다 */
   windowSetNativeFrame(show: boolean): Promise<void>;
+  /** 받아 둔 새 버전을 설치하고 다시 켠다(0.1.3+, 밴픽·게임 중이면 거절) */
+  installUpdate?(): Promise<void>;
 }
 
 /** 앱 안이면 다리, 브라우저(또는 서버 렌더)면 null */

@@ -174,3 +174,12 @@ pub fn league_dirs_from_riot_installs(json: &str) -> Vec<String> {
 pub fn should_record_live_client(recording: bool, gameflow_phase: Option<&str>) -> bool {
     recording && matches!(gameflow_phase, Some("InProgress" | "WaitingForStats"))
 }
+
+/// 제목 표시줄 「새 버전 준비됨 · 다시 시작」 — 밴픽·게임 중(결과 집계 대기 포함)에는 앱을 내리지 않는다.
+/// 롤이 꺼져 있으면(단계 없음) 언제든 된다.
+pub fn can_restart_for_update(gameflow_phase: Option<&str>) -> bool {
+    !matches!(
+        gameflow_phase,
+        Some("ChampSelect" | "GameStart" | "InProgress" | "Reconnect" | "WaitingForStats")
+    )
+}

@@ -206,3 +206,23 @@ fn live_recording_only_while_in_game_and_enabled() {
     // 결과창(통계 대기·종료 직전) 사이에도 마지막 상태가 남아 있을 수 있어 한 번 더 받는다
     assert!(should_record_live_client(true, Some("WaitingForStats")));
 }
+
+#[test]
+fn restart_for_update_only_outside_game() {
+    use nexus_core::can_restart_for_update;
+    // 제목 표시줄 「다시 시작」 — 밴픽·게임 중에는 앱을 내리지 않는다
+    for busy in [
+        "ChampSelect",
+        "GameStart",
+        "InProgress",
+        "Reconnect",
+        "WaitingForStats",
+    ] {
+        assert!(!can_restart_for_update(Some(busy)), "{busy}");
+    }
+    for idle in ["None", "Lobby", "Matchmaking", "EndOfGame", "PreEndOfGame"] {
+        assert!(can_restart_for_update(Some(idle)), "{idle}");
+    }
+    // 롤이 꺼져 있으면(단계 모름) 다시 시작해도 된다
+    assert!(can_restart_for_update(None));
+}

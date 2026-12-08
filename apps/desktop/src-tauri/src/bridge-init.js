@@ -65,6 +65,8 @@
     windowStartDrag: function () { return invoke("desktop_window_start_drag"); },
     // 앱 틀이 그려지면 기본 테두리를 숨기고, 앱 틀이 없는 화면이면 다시 보인다
     windowSetNativeFrame: function (show) { return invoke("desktop_window_set_native_frame", { show: show }); },
+    // 받아 둔 새 버전을 설치하고 다시 켠다 — 밴픽·게임 중이면 본체가 거절한다
+    installUpdate: function () { return invoke("desktop_install_update"); },
   };
   Object.defineProperty(window, "nexusDesktop", { value: Object.freeze(bridge), writable: false });
 })();

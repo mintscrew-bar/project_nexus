@@ -50,6 +50,8 @@ pub struct DesktopStatus {
     phase: Option<String>,
     /// 마지막 사설방 결과창의 게임 번호 — 사이트가 바뀜을 보고 결과 화면으로 넘긴다
     last_eog_game_id: Option<i64>,
+    /// 받아 둔 새 버전(없으면 None) — 제목 표시줄 「새 버전 준비됨 · 다시 시작」
+    pending_update: Option<String>,
 }
 
 #[tauri::command]
@@ -72,6 +74,12 @@ pub fn desktop_status(
     let state = app.state::<AppState>();
     // 잠금·빌림은 값을 꺼낸 뒤 바로 놓는다(반환식 안 임시값이 state 보다 오래 살지 않게)
     let paired_user_id = state.paired_user.lock().unwrap().clone();
+    let pending_update = state
+        .pending_update
+        .lock()
+        .unwrap()
+        .as_ref()
+        .map(|p| p.update.version.clone());
     let (lcu, phase, last_eog_game_id) = {
         let lcu = state.lcu.borrow();
         (
@@ -86,6 +94,7 @@ pub fn desktop_status(
         lcu,
         phase,
         last_eog_game_id,
+        pending_update,
     })
 }
 
@@ -222,4 +231,24 @@ pub fn desktop_window_set_native_frame(
 ) -> Result<(), String> {
     from_site(&webview, &request)?;
     webview.set_decorations(show).map_err(|e| e.to_string())
+}
+
+/// 제목 표시줄 「다시 시작」 — 받아 둔 새 버전을 설치하고 다시 켠다.
+/// 밴픽·게임 중이면 거절한다(앱이 내려가면 결과창·밴픽 기록을 놓친다).
+#[tauri::command]
+pub fn desktop_install_update(
+    app: AppHandle,
+    webview: WebviewWindow,
+    request: Request<'_>,
+) -> Result<(), String> {
+    from_site(&webview, &request)?;
+    let phase = app.state::<AppState>().lcu.borrow().phase.clone();
+    if !nexus_core::can_restart_for_update(phase.as_deref()) {
+        return Err("밴픽·게임 중에는 다시 시작하지 않습니다".into());
+    }
+    if crate::updater::install_pending(&app, true) {
+        Ok(())
+    } else {
+        Err("받아 둔 새 버전이 없습니다".into())
+    }
 }

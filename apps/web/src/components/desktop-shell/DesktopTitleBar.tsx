@@ -1,11 +1,13 @@
 "use client";
 
-import { Minus, Square, Users, X } from "lucide-react";
+import { useState } from "react";
+import { Minus, RotateCw, Square, Users, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useDesktopBridge } from "@/hooks/useDesktopBridge";
 import { useFriendStore } from "@/stores/friend-store";
 import { useAuthStore } from "@/stores/auth-store";
 import { lcuStatusLabel } from "./lcu-status-label";
+import { updateNoticeVersion } from "./update-notice";
 
 const TONE_DOT: Record<"ok" | "wait" | "live", string> = {
   ok: "bg-accent-success shadow-[0_0_0_3px_rgba(0,200,83,0.18)]",
@@ -24,6 +26,9 @@ export function DesktopTitleBar() {
   const toggleSocial = useFriendStore((s) => s.togglePanel);
   // 로그아웃이면 친구창이 없다 — 버튼도 숨긴다
   const loggedIn = useAuthStore((s) => s.isAuthenticated);
+  // 본체가 받아 둔 새 버전 — 밴픽·게임 중이 아니면 「다시 시작」 버튼
+  const updateVersion = updateNoticeVersion(status, !!bridge?.installUpdate);
+  const [restarting, setRestarting] = useState(false);
 
   // 버튼이 아닌 빈 곳을 눌렀을 때만 창을 끈다
   const isDragArea = (target: EventTarget) =>
@@ -50,6 +55,26 @@ export function DesktopTitleBar() {
         <span className={cn("h-2 w-2 rounded-full", TONE_DOT[label.tone])} />
         {label.text}
       </span>
+      {updateVersion && (
+        <button
+          type="button"
+          data-update-notice
+          disabled={restarting}
+          onClick={() => {
+            setRestarting(true);
+            // 설치되면 앱이 다시 켜진다 — 거절되면(그 사이 밴픽 시작 등) 버튼을 되살린다
+            bridge?.installUpdate?.().catch(() => setRestarting(false));
+          }}
+          className="ml-2.5 inline-flex items-center gap-1.5 whitespace-nowrap rounded-full bg-accent-primary/15 px-3 py-1 text-xs font-semibold text-accent-primary transition-colors hover:bg-accent-primary/25 disabled:opacity-60"
+        >
+          <RotateCw
+            className={cn("h-3.5 w-3.5", restarting && "animate-spin")}
+          />
+          {restarting
+            ? "다시 시작하는 중…"
+            : `새 버전 준비됨 (v${updateVersion}) · 다시 시작`}
+        </button>
+      )}
 
       <div className="ml-auto flex h-10 items-stretch">
         {loggedIn && (
