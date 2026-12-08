@@ -118,7 +118,7 @@ const CMP=[["V1 가장자리 띠 + 번짐","v1",150],["V2 앞선 쪽 팀 색 판
 const F=[
  ["", CMP],
  ["① 평상시 — 흑백 상단(색은 팀 킬·드래곤·골드 차이만), 하단 내용 폭에 맞춤", topBar()+bottom()],
- ["③ 후보 A로 바론·장로 드래곤이 동시에 켜졌을 때", topBar(22,13,"35:40","+9.7K").replace("dots","dots")+`<div class="bf bfA" style="--c:var(--blue)"><img src="${IMG}baron.png"><div class="tx"><b>바론 버프</b><span style="color:#7fb0ff">블루 웨이브 · +1.2K</span></div><span class="tm">2:58</span><span class="pg" style="width:${290*0.85}px"></span></div>`+elder+bottom()],
+ ["③ 후보 A로 바론·장로 드래곤이 동시에 켜졌을 때", topBar(22,13,"35:40","+9.7K")+`<div class="bf bfA" style="--c:var(--blue)"><img src="${IMG}baron.png"><div class="tx"><b>바론 버프</b><span style="color:#7fb0ff">블루 웨이브 · +1.2K</span></div><span class="tm">2:58</span><span class="pg" style="width:${290*0.85}px"></span></div>`+elder+bottom()],
  ["② 바론 버프 진행 중(오른쪽 위 A) — 사망 선수 부활 초", topBar(19,10,"27:05","+8.9K")+baron+bottom({1:"18",2:"21"})],
 ];
 document.getElementById("frames").innerHTML=F.map(([cap,h])=>`<div class="frame"><div class="game">롤 관전 화면</div>${keep}${h}${cap?`<div class="cap">${cap}</div>`:""}</div>`).join("");
