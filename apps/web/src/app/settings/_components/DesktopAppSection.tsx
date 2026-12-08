@@ -1,6 +1,5 @@
 "use client";
 
-import type { DesktopWindowSizeInfo } from "@/lib/desktop";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -43,10 +42,6 @@ export function DesktopAppSection() {
   const { ready, bridge } = useDesktopBridge();
   const [autostart, setAutostart] = useState<boolean | null>(null);
   const [thisDeviceId, setThisDeviceId] = useState<string | null>(null);
-  // 창 크기(0.1.5+) — 롤 클라이언트처럼 세 가지
-  const [windowSize, setWindowSize] = useState<DesktopWindowSizeInfo | null>(
-    null,
-  );
 
   const devicesQuery = useQuery({
     queryKey: DEVICES_QUERY_KEY,
@@ -66,12 +61,6 @@ export function DesktopAppSection() {
     Promise.resolve().then(() => {
       if (alive) setThisDeviceId(readThisDeviceId());
     });
-    bridge
-      .windowSize?.()
-      .then((info) => {
-        if (alive) setWindowSize(info);
-      })
-      .catch(() => {});
     return () => {
       alive = false;
     };
@@ -94,18 +83,6 @@ export function DesktopAppSection() {
     } catch {
       setAutostart(!on);
       addToast("자동 실행 설정을 바꾸지 못했습니다.", "error");
-    }
-  };
-
-  const chooseWindowSize = async (id: string) => {
-    if (!bridge?.windowSetSize || !windowSize) return;
-    const before = windowSize;
-    setWindowSize({ ...windowSize, current: id });
-    try {
-      await bridge.windowSetSize(id);
-    } catch {
-      setWindowSize(before);
-      addToast("창 크기를 바꾸지 못했습니다.", "error");
     }
   };
 
@@ -148,47 +125,6 @@ export function DesktopAppSection() {
               onCheckedChange={(on) => void toggleAutostart(on)}
               aria-label="윈도우 켤 때 자동 실행"
             />
-          </div>
-        )}
-
-        {windowSize && (
-          <div
-            className="rounded-lg bg-bg-tertiary/50 p-3 sm:p-4"
-            data-window-size
-          >
-            <p className="text-sm font-semibold text-text-primary">창 크기</p>
-            <p className="text-xs text-text-muted break-keep">
-              화면 배치는 그대로, 글자와 그림이 함께 커지고 작아져요.
-            </p>
-            <div
-              role="radiogroup"
-              aria-label="창 크기"
-              className="mt-3 grid grid-cols-3 gap-2"
-            >
-              {windowSize.options.map((option) => {
-                const selected = option.id === windowSize.current;
-                return (
-                  <button
-                    key={option.id}
-                    type="button"
-                    role="radio"
-                    aria-checked={selected}
-                    disabled={!option.fits}
-                    title={
-                      option.fits ? undefined : "이 화면에는 들어가지 않아요"
-                    }
-                    onClick={() => void chooseWindowSize(option.id)}
-                    className={`rounded-lg px-3 py-2.5 text-sm font-semibold tabular-nums transition-colors disabled:cursor-not-allowed disabled:opacity-35 ${
-                      selected
-                        ? "bg-accent-primary/15 text-accent-primary ring-1 ring-accent-primary/50"
-                        : "bg-bg-secondary text-text-secondary hover:text-text-primary"
-                    }`}
-                  >
-                    {option.width}×{option.height}
-                  </button>
-                );
-              })}
-            </div>
           </div>
         )}
 

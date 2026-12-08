@@ -47,6 +47,7 @@ import {
 import { AddAccountModal } from "@/components/domain/AddAccountModal";
 import { BroadcastTokenSection } from "./_components/BroadcastTokenSection";
 import { DesktopAppSection } from "./_components/DesktopAppSection";
+import { WindowSizeSection } from "./_components/WindowSizeSection";
 import { StreamerSettingsSection } from "./_components/StreamerSettingsSection";
 import { CosmeticFxSection } from "./_components/CosmeticFxSection";
 import { useRiotStore } from "@/stores/riot-store";
@@ -1276,6 +1277,8 @@ export default function SettingsPage() {
                   <CardTitle>화면 설정</CardTitle>
                 </CardHeader>
                 <CardContent className="space-y-4">
+                  {/* 앱(0.1.5+)이면 맨 위에 창 크기 — 롤 클라이언트처럼 세 가지 */}
+                  <WindowSizeSection />
                   <div>
                     <Label>테마</Label>
                     <div className="grid grid-cols-3 gap-3 mt-2">
