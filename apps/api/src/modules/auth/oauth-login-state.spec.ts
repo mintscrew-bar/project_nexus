@@ -59,6 +59,26 @@ describe("Discord OAuth 로그인 state (CSRF 방어)", () => {
   });
 
   describe("로그인 시작", () => {
+    it("운영 쿠키에는 HttpOnly와 Secure를 설정한다", async () => {
+      const config = {
+        get: (key: string) => (key === "NODE_ENV" ? "production" : undefined),
+      } as unknown as ConfigService;
+      const productionController = new AuthController(
+        authService as unknown as AuthService,
+        config,
+      );
+      const res = makeRes();
+      await productionController.discordAuth(res as never);
+      expect(res.cookie).toHaveBeenCalledWith(
+        "oauth_state",
+        "state-abc",
+        expect.objectContaining({
+          httpOnly: true,
+          secure: true,
+          sameSite: "lax",
+        }),
+      );
+    });
     it("state를 발급해 쿠키와 Discord URL 양쪽에 심는다", async () => {
       const res = makeRes();
       await controller.discordAuth(res as never);

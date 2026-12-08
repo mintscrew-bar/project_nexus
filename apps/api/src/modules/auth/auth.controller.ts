@@ -130,6 +130,7 @@ export class AuthController {
       `${this.configService.get("API_URL") || "http://localhost:4000"}/api/auth/discord/callback`;
 
     const state = await this.authService.issueOAuthLoginState();
+    // state 는 비밀번호가 아니라 한 번 쓰고 버리는 무작위 값(Redis 1회 소비) — 해시하지 않고 HttpOnly 쿠키로 브라우저에 묶는다
     res.cookie("oauth_state", state, this.getOAuthStateCookieOptions());
 
     const discordAuthUrl =

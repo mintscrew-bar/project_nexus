@@ -427,8 +427,17 @@ function roomsTab() {
 }
 function shopHome() { return idleA(); }
 const v = new URLSearchParams(location.search).get("v") || "a";
-const views = new Map([["a", idleA], ["b", idleB], ["c", champ], ["d", result], ["e", lobby], ["f", idleA2], ["g", roomsTab]]);
-document.getElementById("app").innerHTML = (views.get(v) ?? idleA)();
+let view;
+switch (v) {
+  case "b": view = idleB(); break;
+  case "c": view = champ(); break;
+  case "d": view = result(); break;
+  case "e": view = lobby(); break;
+  case "f": view = idleA2(); break;
+  case "g": view = roomsTab(); break;
+  default: view = idleA();
+}
+document.getElementById("app").innerHTML = view;
 </script>
 </body>
 </html>
