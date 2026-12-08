@@ -193,3 +193,16 @@ fn update_install_timing() {
     // 쓰는 중(창을 열고 켰거나 6시간마다 확인)에는 받아 두기만
     assert!(!should_install_update_now(Periodic, None));
 }
+
+#[test]
+fn live_recording_only_while_in_game_and_enabled() {
+    use nexus_core::should_record_live_client;
+    // 기록 모드가 켜져 있고 게임 화면(플레이·관전)일 때만 실시간 데이터를 저장한다
+    assert!(should_record_live_client(true, Some("InProgress")));
+    assert!(!should_record_live_client(false, Some("InProgress")));
+    assert!(!should_record_live_client(true, Some("ChampSelect")));
+    assert!(!should_record_live_client(true, Some("Lobby")));
+    assert!(!should_record_live_client(true, None));
+    // 결과창(통계 대기·종료 직전) 사이에도 마지막 상태가 남아 있을 수 있어 한 번 더 받는다
+    assert!(should_record_live_client(true, Some("WaitingForStats")));
+}

@@ -168,3 +168,9 @@ pub fn league_dirs_from_riot_installs(json: &str) -> Vec<String> {
         })
         .unwrap_or_default()
 }
+
+/// 기록 모드에서 롤 게임 클라이언트 실시간 데이터(127.0.0.1:2999)를 저장할지 —
+/// 기록 모드가 켜져 있고 게임 화면(플레이·관전 중, 결과 직전)일 때만.
+pub fn should_record_live_client(recording: bool, gameflow_phase: Option<&str>) -> bool {
+    recording && matches!(gameflow_phase, Some("InProgress" | "WaitingForStats"))
+}

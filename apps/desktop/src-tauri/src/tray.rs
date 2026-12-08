@@ -1,4 +1,4 @@
-//! 트레이 — 「넥서스 열기」「롤: 연결됨/대기 중」「밴픽 기록 남기기」「종료」
+//! 트레이 — 「넥서스 열기」「롤: 연결됨/대기 중」「게임 기록 남기기」「종료」
 
 use crate::{window, AppState};
 use nexus_lcu::{LcuConnection, LcuState};
@@ -24,7 +24,7 @@ pub fn build(app: &App) -> tauri::Result<TrayItems> {
         None::<&str>,
     )?;
     let record =
-        CheckMenuItem::with_id(app, "record", "밴픽 기록 남기기", true, false, None::<&str>)?;
+        CheckMenuItem::with_id(app, "record", "게임 기록 남기기", true, false, None::<&str>)?;
     let update = MenuItem::with_id(app, "update", "최신 버전", false, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "종료", true, None::<&str>)?;
     let separator = PredefinedMenuItem::separator(app)?;

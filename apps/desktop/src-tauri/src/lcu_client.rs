@@ -127,7 +127,10 @@ async fn session(
         let Ok(text) = message.to_text() else {
             continue;
         };
-        if text.contains("lol-champ-select_v1_session") {
+        // 밴픽·게임 결과창 원본 — 기록 모드에서만 저장(결과창 stats 실제 키 확인용)
+        if text.contains("lol-champ-select_v1_session")
+            || text.contains("lol-end-of-game_v1_eog-stats-block")
+        {
             recorder.record(text);
         }
         if let Some(event) = parse_wamp_message(text) {
