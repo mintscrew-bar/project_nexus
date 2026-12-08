@@ -10,6 +10,8 @@ import { getDesktopBridge } from "@/lib/desktop";
 export function DesktopNoFrame() {
   useEffect(() => {
     const html = document.documentElement;
+    // iframe(앱 화면 속 방송 미리보기)은 본창 테두리를 건드리지 않는다
+    if (window.self !== window.top) return;
     if (!html.classList.contains("nexus-desktop")) return;
     html.classList.add("nx-no-frame");
     void getDesktopBridge()?.windowSetNativeFrame(true);

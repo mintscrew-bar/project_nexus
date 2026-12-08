@@ -6,6 +6,9 @@
   // 본창이면 true — 앱 틀(제목 표시줄·메뉴)을 그린다. 보조 창(방송 조작 패널 등)은 기본 테두리를 쓰는 평범한 사이트 창
   var FRAME = __NEXUS_FRAME__;
   if (location.origin !== SITE_ORIGIN) return;
+  // 윈도우(WebView2)는 이 코드를 iframe 에도 넣는다 — 앱 화면 속 미리보기(방송 화면)는 앱이 아니다.
+  // 다리를 열어 두면 미리보기가 본창 테두리·창 조작을 건드린다
+  if (window.self !== window.top) return;
   // 앱 표시 — 문서가 만들어지는 즉시 붙여, 사이트 머리글·바닥글을 첫 화면부터 CSS 로 숨긴다(번쩍임 방지).
   // 앱 틀 자체는 사이트가 하이드레이션 뒤 그린다.
   var markDesktop = function () {

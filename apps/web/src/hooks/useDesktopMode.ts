@@ -5,7 +5,10 @@ import { useDesktopBridge } from "./useDesktopBridge";
 
 const noSubscribe = () => () => {};
 // 앱 본체가 본창에만 <html class="nexus-desktop"> 을 붙인다(보조 창은 평범한 사이트 창)
+// 앱 화면 속 iframe(방송 미리보기 등)은 본창이 아니다 — 윈도우 앱은 연결 코드를 iframe 에도 넣어서
+// 미리보기 속 방송 화면이 「기본 테두리 켜기」를 보내 앱 틀 위에 윈도우 제목 표시줄이 한 겹 더 생겼다
 const readFrame = () =>
+  window.self === window.top &&
   document.documentElement.classList.contains("nexus-desktop");
 const readFrameOnServer = () => false;
 
