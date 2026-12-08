@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8">
+<title>방송 대진표 C1 — 오버레이 꾸미기 설정 따라가기</title>
+<link rel="stylesheet" href="http://localhost:3010/fonts/pretendard/pretendard.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Black+Han+Sans&display=swap">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#111;font-family:Pretendard,sans-serif;color:#fff}
+:root{--ink:#0d1117;--paper:#ecebe6;--tile:rgba(13,17,23,.92);--num:"Barlow Condensed",Pretendard,sans-serif}
+.n{font-family:var(--num);font-variant-numeric:tabular-nums}
+.frame{position:relative;width:1920px;height:1080px;overflow:hidden;margin-bottom:24px}
+/* 배경(방송 설정) — 시안용 근사치 */
+.bg-aurora{background:radial-gradient(ellipse 60% 50% at 20% 20%,rgba(139,92,246,.35),transparent 60%),radial-gradient(ellipse 50% 40% at 85% 80%,rgba(59,130,246,.28),transparent 60%),#07080d}
+.bg-aurora::before{content:"";position:absolute;inset:0;background-image:linear-gradient(rgba(255,255,255,.035) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.035) 1px,transparent 1px);background-size:56px 56px}
+.bg-solid{background:#0b0d12}
+.bg-image{background:linear-gradient(rgba(0,0,0,.55),rgba(0,0,0,.55)),radial-gradient(ellipse at 30% 40%,#3c5a2c,#1a2a14 60%,#0d140a)}
+.hd{position:absolute;left:110px;top:122px;right:110px;display:flex;align-items:flex-end;justify-content:space-between}
+.eng{display:block;font-size:14px;font-weight:700;letter-spacing:.24em;color:rgba(255,255,255,.5);margin-bottom:6px}
+.hd h1{font-size:56px;font-weight:700;line-height:1;font-family:var(--head)}
+.hd .sub{font-size:20px;font-weight:500;color:rgba(255,255,255,.55);margin-top:10px}
+.hd .now{text-align:right;font-size:16px;font-weight:600;color:rgba(255,255,255,.55)}
+.hd .now b{display:block;font-size:26px;color:#fff;font-weight:600;margin-top:4px}
+.hd .now b i{font-style:normal;color:var(--accent)}
+.rh{position:absolute;top:286px;display:flex;align-items:baseline;gap:10px;color:rgba(255,255,255,.55);font-size:17px;font-weight:500}
+.rh b{color:#fff;font-size:24px;font-weight:700;font-family:var(--head)}
+.rh .eng{margin:0 0 0 4px;font-size:12px}
+svg.lines{position:absolute;inset:0;pointer-events:none}
+/* C1 경기 칸 — 이름 타일 + 점수 타일(흰 판), 4px 틈, 바깥 모서리 깎기 */
+.m{position:absolute;width:310px}
+.m .row{display:flex;gap:4px;height:42px}
+.m .row+.row{margin-top:4px}
+.m .tn{flex:1;display:flex;align-items:center;background:var(--tile);padding:0 16px;font-size:19px;font-weight:600;white-space:nowrap;overflow:hidden}
+.m .sc{width:50px;display:flex;align-items:center;justify-content:center;background:var(--paper);color:var(--ink);font-size:30px;font-weight:700}
+.m .row:first-child .tn{clip-path:polygon(12px 0,100% 0,100% 100%,0 100%,0 12px)}
+.m .row:last-child .tn{clip-path:polygon(0 0,100% 0,100% 100%,12px 100%,0 calc(100% - 12px))}
+.m .row:last-child .sc{clip-path:polygon(0 0,100% 0,100% calc(100% - 10px),calc(100% - 10px) 100%,0 100%)}
+.m .row.lose .tn{color:rgba(255,255,255,.42)}
+.m .row.lose .sc{background:rgba(255,255,255,.14);color:rgba(255,255,255,.6)}
+.m .row.tbd .tn{color:rgba(255,255,255,.35)}
+.m .row.tbd .sc{background:rgba(255,255,255,.08);color:rgba(255,255,255,.35)}
+.m.live .tn{box-shadow:inset 0 0 0 1.5px var(--accent)}
+.m .st{position:absolute;top:-24px;left:2px;font-size:13px;font-weight:600;color:rgba(255,255,255,.55)}
+.m .st.live{color:#fff}.m .st.live::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:#ff4d4d;margin-right:6px;vertical-align:1px}
+.cap{position:absolute;right:110px;bottom:40px;font-size:17px;font-weight:700;color:#ffd84a;background:#000;padding:5px 12px;max-width:900px;text-align:right}
+</style></head><body><div id="frames"></div>
+<script>
+const QF=[["블루 웨이브","레드 스톰",2,0,"끝"],["3팀","4팀",2,1,"끝"],["5팀","6팀",2,0,"끝"],["1팀","2팀",1,2,"끝"]];
+const SF=[["블루 웨이브","3팀",2,1,"끝"],["5팀","2팀",1,1,"진행 중 · 3세트"]];
+const FN=[["블루 웨이브","미정",null,null,"대기"]];
+const COL=[{x:150,ko:"8강",en:"QUARTERFINALS",ms:QF},{x:790,ko:"4강",en:"SEMIFINALS",ms:SF},{x:1430,ko:"결승",en:"FINAL",ms:FN}];
+const W=310,H=88;
+function card([a,b,sa,sb,st]){const live=st.startsWith("진행"),done=st==="끝";const aw=done&&sa>sb,bw=done&&sb>sa;
+ const row=(name,s,cls)=>`<div class="row ${cls}"><span class="tn">${name}</span><span class="sc n">${s??"–"}</span></div>`;
+ return `<div class="m ${live?"live":""}">${done?"":`<span class="st ${live?"live":""}">${st}</span>`}${row(a,sa,done&&!aw?"lose":"")}${row(b,sb,b==="미정"?"tbd":done&&!bw?"lose":"")}</div>`}
+function scene(eng){const top=350,span=580;let html="",lines="";const pos=[];
+ COL.forEach((c,ci)=>{html+=`<div class="rh" style="left:${c.x}px"><b>${c.ko}</b>${eng?`<span class="eng">${c.en}</span>`:""}<span>${c.ms.length}경기</span></div>`;pos[ci]=[];
+  c.ms.forEach((m,mi)=>{const slot=span/c.ms.length,y=top+slot*mi+slot/2-H/2;pos[ci].push({x:c.x,y});html+=`<div style="position:absolute;left:${c.x}px;top:${y}px">${card(m)}</div>`})});
+ for(let ci=0;ci<COL.length-1;ci++)pos[ci].forEach((p,mi)=>{const q=pos[ci+1][Math.floor(mi/2)];const x1=p.x+W,y1=p.y+H/2,x2=q.x,y2=q.y+H/2,xm=(x1+x2)/2;lines+=`<path d="M${x1} ${y1}H${xm}V${y2}H${x2}" fill="none" stroke="rgba(255,255,255,.3)" stroke-width="1.5"/>`});
+ return `<div class="hd"><div>${eng?`<span class="eng">BRACKET</span>`:""}<h1>대진표</h1><p class="sub">제1회 넥서스 내전 리그 · 8팀 단판 토너먼트</p></div><div class="now">${eng?`<span class="eng" style="text-align:right">NOW PLAYING</span>`:"지금 경기"}<b>4강 2경기 · <i>5팀 vs 2팀</i></b></div></div><svg class="lines" width="1920" height="1080">${lines}</svg>${html}`}
+const F=[
+ ["기본 — 오로라 배경 · 영문 머리글 켬 · 기본 글꼴 · 강조색 보라","bg-aurora",true,{accent:"#8B5CF6",head:"Pretendard"}],
+ ["미니멀 — 단색 배경 · 한글만 · 기본 글꼴","bg-solid",false,{accent:"#8B5CF6",head:"Pretendard"}],
+ ["사용자 지정 — 이미지 배경 · 굵은 제목체 · 강조색 초록","bg-image",false,{accent:"#22C55E",head:"'Black Han Sans'"}],
+];
+document.getElementById("frames").innerHTML=F.map(([c,bg,eng,v])=>`<div class="frame ${bg}" style="--accent:${v.accent};--head:${v.head},Pretendard,sans-serif">${scene(eng)}<span class="cap">${c}</span></div>`).join("");
+</script></body></html>

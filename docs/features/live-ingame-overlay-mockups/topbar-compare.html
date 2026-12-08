@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8">
+<base href="http://localhost:3010/">
+<title>상단 바 후보 비교</title>
+<link rel="stylesheet" href="/fonts/pretendard/pretendard.css">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#111;font-family:Pretendard,sans-serif;color:#fff}
+.frame{position:relative;width:1920px;height:1080px;overflow:hidden;background:radial-gradient(ellipse at 35% 45%,#34452a 0,#1d2a17 50%,#10170c 100%)}
+.lab{position:absolute;left:60px;font-size:20px;font-weight:700;color:#ffd84a;background:#000c;padding:5px 10px}
+:root{--blue:#3B82F6;--red:#EF4444;--bk:rgba(8,10,14,.9)}
+.t{font-variant-numeric:tabular-nums}
+.slot{position:absolute;left:50%;transform:translateX(-50%)}
+.dr{display:inline-flex;gap:2px;align-items:center}.dr img{width:22px;height:22px;filter:brightness(1.2)}.dr i{width:12px;height:12px;border-radius:50%;border:1.5px solid rgba(255,255,255,.22);margin:0 5px}
+.gold.lead{color:#fff;box-shadow:inset 0 -2px 0 var(--lc)}.gold.trail{color:rgba(255,255,255,.45)}
+.gb{--lc:var(--blue)}.gr{--lc:var(--red)}
+.tw{display:inline-flex;align-items:center;gap:4px}
+.pip{display:inline-flex;gap:4px}.pip i{width:7px;height:7px;border-radius:50%;background:rgba(255,255,255,.2)}.b .pip i.on{background:var(--blue)}.r .pip i.on{background:var(--red)}
+
+/* ── A 두 단 ── */
+.A{display:flex;flex-direction:column;align-items:center}
+.A .row1{display:flex;height:50px}
+.A .pl{width:340px;display:flex;align-items:center;gap:12px;background:var(--bk);padding:0 22px}
+.A .pl.b{clip-path:polygon(14px 0,100% 0,100% 100%,0 100%);justify-content:flex-start}
+.A .pl.r{clip-path:polygon(0 0,calc(100% - 14px) 0,100% 100%,0 100%);justify-content:flex-end}
+.A .nm{font-size:22px;font-weight:600}
+.A .k{width:64px;display:flex;align-items:center;justify-content:center;background:var(--bk);font-size:34px;font-weight:600}
+.A .k.b{color:var(--blue)}.A .k.r{color:var(--red)}
+.A .clk{width:96px;display:flex;align-items:center;justify-content:center;background:#000;font-size:22px;font-weight:600}
+.A .row2{display:flex;align-items:center;height:28px;background:rgba(0,0,0,.72);padding:0 16px;gap:0;font-size:15px;font-weight:500;color:#e6e6e6}
+.A .row2 .sd{display:flex;align-items:center;gap:14px;width:330px}
+.A .row2 .sd.b{justify-content:flex-end}.A .row2 .sd.r{justify-content:flex-start}
+.A .row2 .gd{width:96px;text-align:center;font-weight:600}
+
+/* ── B 가운데 집중 ── */
+.B{display:flex;align-items:flex-start}
+.B .pl{display:flex;flex-direction:column}
+.B .pl .top{height:56px;width:330px;display:flex;align-items:center;gap:12px;background:var(--bk);padding:0 20px}
+.B .pl.b .top{clip-path:polygon(14px 0,100% 0,100% 100%,0 100%);padding-left:30px}
+.B .pl.r .top{clip-path:polygon(0 0,calc(100% - 14px) 0,100% 100%,0 100%);justify-content:flex-end;padding-right:30px}
+.B .nm{font-size:22px;font-weight:600}
+.B .tail{align-self:flex-end;display:flex;align-items:center;gap:12px;height:28px;background:rgba(0,0,0,.72);padding:0 14px;font-size:15px;font-weight:500;color:#e6e6e6}
+.B .pl.r .tail{align-self:flex-start}
+.B .core{display:flex;align-items:center;height:64px;background:#000;padding:0 6px}
+.B .core .k{width:70px;text-align:center;font-size:42px;font-weight:600}
+.B .core .k.b{color:var(--blue)}.B .core .k.r{color:var(--red)}
+.B .core .mid{width:96px;display:flex;flex-direction:column;align-items:center;gap:2px;border-left:1px solid rgba(255,255,255,.1);border-right:1px solid rgba(255,255,255,.1)}
+.B .core .mid b{font-size:21px;font-weight:600}.B .core .mid span{font-size:13px;font-weight:600}
+
+/* ── C 한 줄 정돈 ── */
+.C{display:flex;height:54px;background:var(--bk);clip-path:polygon(16px 0,calc(100% - 16px) 0,100% 100%,0 100%)}
+.C .grp{display:flex;align-items:center;gap:10px;padding:0 16px;position:relative;font-size:17px;font-weight:500;color:#e6e6e6}
+.C .grp+.grp::before{content:"";position:absolute;left:0;top:14px;bottom:14px;width:1px;background:rgba(255,255,255,.12)}
+.C .nmg{flex-direction:column;align-items:flex-start;gap:3px;justify-content:center;padding-left:30px}
+.C .nmg.r{align-items:flex-end;padding-left:16px;padding-right:30px}
+.C .nm{font-size:21px;font-weight:600;color:#fff;line-height:1;white-space:nowrap}
+.C .k{font-size:34px;font-weight:600;padding:0 14px;display:flex;align-items:center;background:rgba(255,255,255,.04)}
+.C .k.b{color:var(--blue)}.C .k.r{color:var(--red)}
+.C .clk{display:flex;flex-direction:column;align-items:center;justify-content:center;width:92px;background:#000}
+.C .clk b{font-size:21px;font-weight:600}.C .clk span{font-size:12px;font-weight:600}
+</style></head><body>
+<div class="frame" id="f"></div>
+<script>
+const IMG="file:///tmp/claude-1000/-home-haru-projects-nexus/03692e14-f590-4bb0-9ee2-8ec54617a74d/scratchpad/wt-draft/docs/features/live-ingame-overlay-mockups/img/";
+const DR={f:"dragon_infernal",w:"dragon_ocean",e:"dragon_mountain",h:"dragon_hextech",c:"dragon_chemtech"};
+const dr=l=>`<span class="dr">${[0,1,2,3].map(i=>l[i]?`<img src="${IMG}${DR[l[i]]}.png">`:`<i></i>`).join("")}</span>`;
+const TW=`<span class="tw"><svg viewBox="0 0 20 24" width="12" height="15"><path fill="#ddd" d="M4 2h3v3h2V2h2v3h2V2h3v6l-2 2v9h2v3H2v-3h2v-9L2 8V2z"/></svg>`;
+const pip=`<span class="pip"><i class="on"></i><i></i></span>`;
+const A=`<div class="A">
+ <div class="row1"><div class="pl b">${pip.replace('class="pip"','class="pip"')}<span class="nm">블루 웨이브</span></div><span class="k b t">16</span><span class="clk t">21:44</span><span class="k r t">10</span><div class="pl r"><span class="nm">레드 스톰</span>${pip}</div></div>
+ <div class="row2"><span class="sd b">${dr(["f","w","h"])}${TW}4</span><span class="gold gb lead t">38.7K</span></span><span class="gd t" style="color:#7fb0ff">+5.3K</span><span class="sd r"><span class="gold gr trail t">33.3K</span>${TW}2</span>${dr(["e"])}</span></div>
+</div>`;
+const B=`<div class="B">
+ <div class="pl b"><div class="top">${pip}<span class="nm">블루 웨이브</span></div><div class="tail">${dr(["f","w","h"])}${TW}4</span><span class="gold gb lead t">38.7K</span></div></div>
+ <div class="core"><span class="k b t">16</span><span class="mid"><b class="t">21:44</b><span class="t" style="color:#7fb0ff">+5.3K</span></span><span class="k r t">10</span></div>
+ <div class="pl r"><div class="top"><span class="nm">레드 스톰</span>${pip}</div><div class="tail"><span class="gold gr trail t">33.3K</span>${TW}2</span>${dr(["e"])}</div></div>
+</div>`;
+const C=`<div class="C">
+ <div class="grp nmg b"><span class="nm">블루 웨이브</span>${pip}</div>
+ <div class="grp">${dr(["f","w","h"])}</div>
+ <div class="grp">${TW}4</span><span class="gold gb lead t">38.7K</span></div>
+ <span class="k b t">16</span>
+ <span class="clk"><b class="t">21:44</b><span class="t" style="color:#7fb0ff">+5.3K</span></span>
+ <span class="k r t">10</span>
+ <div class="grp"><span class="gold gr trail t">33.3K</span>${TW}2</span></div>
+ <div class="grp">${dr(["e"])}</div>
+ <div class="grp nmg r"><span class="nm">레드 스톰</span>${pip}</div>
+</div>`;
+const NOW=`<img src="" style="display:none">`;
+document.getElementById("f").innerHTML=
+ `<span class="lab" style="top:70px">A 두 단</span><div class="slot" style="top:60px">${A}</div>`+
+ `<span class="lab" style="top:300px">B 가운데 집중</span><div class="slot" style="top:290px">${B}</div>`+
+ `<span class="lab" style="top:530px">C 한 줄 정돈</span><div class="slot" style="top:520px">${C}</div>`;
+</script></body></html>

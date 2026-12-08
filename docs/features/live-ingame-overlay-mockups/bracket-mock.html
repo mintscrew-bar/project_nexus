@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8">
+<title>방송 대진표 시안</title>
+<link rel="stylesheet" href="http://localhost:3010/fonts/pretendard/pretendard.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&display=swap">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#111;font-family:Pretendard,sans-serif;color:#fff}
+:root{--blue:#3B82F6;--red:#EF4444;--ink:#0d1117;--paper:#ecebe6;--tile:rgba(22,26,34,.96);--num:"Barlow Condensed",Pretendard,sans-serif;--accent:#8B5CF6}
+.n{font-family:var(--num);font-variant-numeric:tabular-nums}
+.frame{position:relative;width:1920px;height:1080px;overflow:hidden;margin-bottom:24px;background:#0a0c10}
+.frame::before{content:"";position:absolute;inset:0;background-image:linear-gradient(rgba(255,255,255,.025) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.025) 1px,transparent 1px);background-size:48px 48px}
+.hd{position:absolute;left:96px;top:64px;right:96px;display:flex;align-items:flex-end;justify-content:space-between}
+.hd h1{font-size:56px;font-weight:700;letter-spacing:-.01em}
+.hd .sub{font-size:20px;font-weight:500;color:rgba(255,255,255,.55);margin-top:6px}
+.hd .rt{text-align:right;font-size:18px;font-weight:500;color:rgba(255,255,255,.55)}
+.hd .rt b{display:block;font-size:26px;color:#fff;font-weight:600}
+.cap{position:absolute;right:96px;bottom:40px;font-size:18px;font-weight:700;color:#ffd84a;background:#000;padding:4px 10px}
+.rh{position:absolute;top:220px;font-size:18px;font-weight:600;color:rgba(255,255,255,.6);display:flex;gap:10px;align-items:center}
+.rh b{color:#fff;font-size:22px}
+svg.lines{position:absolute;inset:0;pointer-events:none}
+.m{position:absolute}
+.st{position:absolute;top:-22px;left:0;font-size:13px;font-weight:600;color:rgba(255,255,255,.5)}
+.st.live{color:#fff}.st.live::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:#ff4d4d;margin-right:6px;vertical-align:1px}
+.tn{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lose{opacity:.42}
+/* C1 두 줄 타일 */
+.C1{width:300px}
+.C1 .row{display:flex;height:42px;margin-bottom:3px}
+.C1 .row .tn{flex:1;display:flex;align-items:center;gap:10px;background:var(--tile);padding:0 14px;font-size:19px;font-weight:600}
+.C1 .row .sc{width:46px;display:flex;align-items:center;justify-content:center;background:var(--paper);color:var(--ink);font-size:28px;font-weight:700}
+.C1 .row.lose .sc{background:#3a3d44;color:#fff}
+.C1.live .row .tn{box-shadow:inset 0 0 0 1px rgba(255,255,255,.35)}
+.C1 .sd{width:6px;height:18px}
+/* C2 흰 판 점수 가운데 */
+.C2{width:300px;background:var(--tile)}
+.C2 .row{height:40px;display:flex;align-items:center;gap:10px;padding:0 14px;font-size:19px;font-weight:600}
+.C2 .mid{height:30px;display:flex;align-items:center;justify-content:center;gap:10px;background:var(--paper);color:var(--ink);font-size:24px;font-weight:700;clip-path:polygon(0 0,100% 0,calc(100% - 10px) 100%,10px 100%)}
+.C2 .mid i{font-style:normal;color:rgba(13,17,23,.35)}
+.C2.live{box-shadow:0 0 0 1px rgba(255,255,255,.35)}
+/* C3 가로 맞대기 */
+.C3{width:340px;height:52px;display:flex;align-items:stretch;gap:3px}
+.C3 .tn{flex:1;display:flex;align-items:center;background:var(--tile);padding:0 12px;font-size:17px;font-weight:600}
+.C3 .tn.b{justify-content:flex-end;text-align:right}
+.C3 .sc{width:72px;display:flex;align-items:center;justify-content:center;gap:6px;background:var(--paper);color:var(--ink);font-size:26px;font-weight:700}
+.C3 .sc i{font-style:normal;color:rgba(13,17,23,.35)}
+.C3.live .sc{background:#fff;box-shadow:0 0 0 2px var(--accent)}
+.dot{width:6px;height:6px;border-radius:50%;display:inline-block;flex:none}
+</style></head><body><div id="frames"></div>
+<script>
+// 8팀 단판 토너먼트 — [팀A, 팀B, 점수A, 점수B, 상태]
+const QF=[["블루 웨이브","레드 스톰",2,0,"끝"],["3팀","4팀",2,1,"끝"],["5팀","6팀",2,0,"끝"],["1팀","2팀",1,2,"끝"]];
+const SF=[["블루 웨이브","3팀",2,1,"끝"],["5팀","2팀",1,1,"진행 중 · 3세트"]];
+const FN=[["블루 웨이브","미정",null,null,"대기"]];
+const COL=[{x:150,label:"8강",ms:QF},{x:790,label:"4강",ms:SF},{x:1430,label:"결승",ms:FN}];
+function card(v,[a,b,sa,sb,st],w){const live=st.startsWith("진행");const aw=sa!=null&&sa>sb,bw=sb!=null&&sb>sa;const done=st==="끝";
+ const L=(x,win,lose)=>`${lose?"lose":""}`;
+ const stEl=st==="끝"?"":`<span class="st ${live?"live":""}">${st}</span>`;
+ if(v==="C1")return `<div class="m C1 ${live?"live":""}">${stEl}<div class="row ${done&&!aw?"lose":""}"><span class="tn">${a}</span><span class="sc n">${sa??"-"}</span></div><div class="row ${done&&!bw?"lose":""}"><span class="tn ${b==="미정"?"lose":""}">${b}</span><span class="sc n">${sb??"-"}</span></div></div>`;
+ if(v==="C2")return `<div class="m C2 ${live?"live":""}">${stEl}<div class="row ${done&&!aw?"lose":""}"><span class="tn">${a}</span></div><div class="mid n">${sa??"-"}<i>:</i>${sb??"-"}</div><div class="row ${done&&!bw?"lose":""}"><span class="tn ${b==="미정"?"lose":""}">${b}</span></div></div>`;
+ return `<div class="m C3 ${live?"live":""}">${stEl}<span class="tn b ${done&&!aw?"lose":""}">${a}</span><span class="sc n">${sa??"-"}<i>:</i>${sb??"-"}</span><span class="tn ${done&&!bw?"lose":""} ${b==="미정"?"lose":""}">${b}</span></div>`}
+function scene(v){const H={C1:87,C2:110,C3:52}[v],W={C1:300,C2:300,C3:340}[v];
+ const top=300,span=680;let html="",lines="";const pos=[];
+ COL.forEach((c,ci)=>{html+=`<div class="rh" style="left:${c.x}px"><b>${c.label}</b><span>${c.ms.length}경기</span></div>`;pos[ci]=[];
+  c.ms.forEach((m,mi)=>{const slot=span/c.ms.length;const y=top+slot*mi+slot/2-H/2;pos[ci].push({x:c.x,y});html+=`<div style="position:absolute;left:${c.x}px;top:${y}px">${card(v,m,W)}</div>`})});
+ // 연결선
+ for(let ci=0;ci<COL.length-1;ci++){pos[ci].forEach((p,mi)=>{const q=pos[ci+1][Math.floor(mi/2)];const x1=p.x+W,y1=p.y+H/2,x2=q.x,y2=q.y+H/2,xm=(x1+x2)/2;lines+=`<path d="M${x1} ${y1}H${xm}V${y2}H${x2}" fill="none" stroke="rgba(255,255,255,.28)" stroke-width="1.5"/>`})}
+ return `<div class="hd"><div><h1>대진표</h1><p class="sub">제1회 넥서스 내전 리그 · 8팀 단판 토너먼트</p></div><div class="rt">지금 경기<b>4강 2경기 · 5팀 vs 2팀</b></div></div><svg class="lines" width="1920" height="1080">${lines}</svg>${html}`}
+const F=[["C1 두 줄 타일 — 점수 칸만 흰 판","C1"],["C2 흰 판 점수 가운데","C2"],["C3 가로 맞대기","C3"]];
+document.getElementById("frames").innerHTML=F.map(([c,v])=>`<div class="frame">${scene(v)}<span class="cap">${c}</span></div>`).join("");
+</script></body></html>

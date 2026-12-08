@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8">
+<base href="http://localhost:3010/">
+<title>상단 바 — T1+T3 섞기</title>
+<link rel="stylesheet" href="/fonts/pretendard/pretendard.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&display=swap">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#111;font-family:Pretendard,sans-serif;color:#fff}
+.frame{position:relative;width:1920px;height:1080px;overflow:hidden;background:radial-gradient(ellipse at 35% 45%,#34452a 0,#1d2a17 50%,#10170c 100%)}
+.lab{position:absolute;left:60px;font-size:19px;font-weight:700;color:#ffd84a;background:#000c;padding:5px 10px}
+:root{--blue:#3B82F6;--red:#EF4444;--ink:#0d1117;--paper:#ecebe6;--num:"Barlow Condensed",Pretendard,sans-serif}
+.n{font-family:var(--num);font-variant-numeric:tabular-nums}
+.slot{position:absolute;left:50%;transform:translateX(-50%)}
+.dr{display:inline-flex;gap:2px;align-items:center}.dr img{width:20px;height:20px;filter:brightness(1.15)}.dr i{width:10px;height:10px;border:1.5px solid currentColor;opacity:.3;margin:0 5px;transform:rotate(45deg)}
+.tw{display:inline-flex;align-items:center;gap:3px}
+.ser{display:inline-flex;gap:3px}.ser i{width:5px;height:16px;background:currentColor;opacity:.2}.b .ser i.on{background:var(--blue);opacity:1}.r .ser i.on{background:var(--red);opacity:1}
+.lead{box-shadow:inset 0 -2px 0 var(--lc)}.trail{opacity:.5}.gb{--lc:var(--blue)}.gr{--lc:var(--red)}
+.tiny{font-size:11px;font-weight:600;letter-spacing:.08em;opacity:.55}
+
+/* ── T1 흰 판 가운데 + 검은 팀 판 + 꺾쇠 ── */
+.T1{display:flex;align-items:stretch;height:62px}
+.T1 .pl{width:360px;background:rgba(13,17,23,.92);display:flex;align-items:center;gap:12px;padding:0 18px;position:relative}
+.T1 .pl.r{flex-direction:row-reverse}
+.T1 .pl::before,.T1 .pl::after{content:"";position:absolute;width:10px;height:10px;border-color:rgba(255,255,255,.5);border-style:solid}
+.T1 .pl.b::before{left:6px;bottom:6px;border-width:0 0 1.5px 1.5px}.T1 .pl.b::after{display:none}
+.T1 .pl.r::before{right:6px;bottom:6px;border-width:0 1.5px 1.5px 0}.T1 .pl.r::after{display:none}
+.T1 .nm{font-size:21px;font-weight:600;white-space:nowrap}
+.T1 .info{margin-left:auto;display:flex;flex-direction:column;align-items:flex-end;gap:3px;font-size:15px;font-weight:500}
+.T1 .pl.r .info{margin-left:0;margin-right:auto;align-items:flex-start}
+.T1 .info .g{display:flex;gap:10px;align-items:center}
+.T1 .core{display:flex;align-items:stretch;background:var(--paper);color:var(--ink);clip-path:polygon(0 0,100% 0,100% calc(100% - 12px),calc(100% - 12px) 100%,12px 100%,0 calc(100% - 12px))}
+.T1 .k{width:76px;display:flex;align-items:center;justify-content:center;font-size:52px;font-weight:700;line-height:1}
+.T1 .k.b{color:var(--blue)}.T1 .k.r{color:var(--red)}
+.T1 .mid{width:96px;display:flex;flex-direction:column;align-items:center;justify-content:center;border-left:1.5px solid rgba(13,17,23,.15);border-right:1.5px solid rgba(13,17,23,.15)}
+.T1 .mid b{font-size:28px;font-weight:600;line-height:1}.T1 .mid span{font-size:15px;font-weight:700}
+
+/* ── T2 가는 선 테두리 — 채움 최소, 모서리 눈금 ── */
+.T2{display:flex;align-items:center;gap:0;height:58px;background:linear-gradient(180deg,rgba(0,0,0,.75),rgba(0,0,0,.55));border:1px solid rgba(255,255,255,.28);border-top:0;position:relative}
+.T2::before,.T2::after{content:"";position:absolute;bottom:-1px;width:14px;height:14px;border:solid #fff}
+.T2::before{left:-1px;border-width:0 0 2px 2px}.T2::after{right:-1px;border-width:0 2px 2px 0}
+.T2 .pl{display:flex;align-items:center;gap:12px;padding:0 20px;height:100%}
+.T2 .pl.r{flex-direction:row-reverse}
+.T2 .nm{font-size:21px;font-weight:600;white-space:nowrap}
+.T2 .meta{display:flex;align-items:center;gap:11px;font-size:16px;font-weight:500;color:#e8e8e8}
+.T2 .sep{width:1px;height:30px;background:rgba(255,255,255,.2)}
+.T2 .k{font-size:50px;font-weight:600;width:70px;text-align:center;line-height:1}
+.T2 .k.b{color:#6ea0ff}.T2 .k.r{color:#ff6b6b}
+.T2 .mid{width:100px;display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;border-left:1px solid rgba(255,255,255,.2);border-right:1px solid rgba(255,255,255,.2)}
+.T2 .mid b{font-size:27px;font-weight:600;line-height:1}.T2 .mid span{font-size:15px;font-weight:700}
+
+/* ── T3 분할 타일 — 칸마다 떨어진 타일, 한 모서리만 45도 ── */
+.T3{display:flex;align-items:flex-start;gap:4px}
+.T3 .tile{height:56px;background:rgba(13,17,23,.92);display:flex;align-items:center;padding:0 16px}
+.T3 .cutL{clip-path:polygon(0 0,100% 0,100% 100%,14px 100%,0 calc(100% - 14px))}
+.T3 .cutR{clip-path:polygon(0 0,100% 0,100% calc(100% - 14px),calc(100% - 14px) 100%,0 100%)}
+.T3 .nmT{gap:10px;width:250px}.T3 .nmT.r{flex-direction:row-reverse}
+.T3 .nm{font-size:21px;font-weight:600;white-space:nowrap}
+.T3 .st{gap:10px;font-size:16px;font-weight:500;color:#e8e8e8;flex-direction:column;align-items:flex-end;justify-content:center;padding:0 14px}
+.T3 .st.r{align-items:flex-start}
+.T3 .st .g{display:flex;gap:9px;align-items:center}
+.T3 .k{width:72px;justify-content:center;font-size:50px;font-weight:700;padding:0;line-height:1}
+.T3 .k.b{background:var(--blue)}.T3 .k.r{background:var(--red)}
+.T3 .clk{height:64px;flex-direction:column;justify-content:center;background:var(--paper);color:var(--ink);width:96px;padding:0;clip-path:polygon(0 0,100% 0,100% calc(100% - 10px),calc(100% - 10px) 100%,10px 100%,0 calc(100% - 10px))}
+.T3 .clk b{font-size:28px;font-weight:600;line-height:1}.T3 .clk span{font-size:15px;font-weight:700}
+
+/* ── 섞기 공통: 팀 정보 칸 = 골드(위) / 드래곤·포탑(아래) ── */
+.stk{display:flex;flex-direction:column;justify-content:center;gap:4px}
+.stk .gl{font-size:24px;font-weight:600;line-height:1}
+.stk .ob{display:flex;align-items:center;gap:10px;font-size:16px}
+.b .stk{align-items:flex-end}.r .stk{align-items:flex-start}
+.tile{height:58px;background:rgba(13,17,23,.92);display:flex;align-items:center;padding:0 16px;position:relative}
+.cutL{clip-path:polygon(0 0,100% 0,100% 100%,14px 100%,0 calc(100% - 14px))}
+.cutR{clip-path:polygon(0 0,100% 0,100% calc(100% - 14px),calc(100% - 14px) 100%,0 100%)}
+.nmT{gap:10px;width:240px}.nmT.r{flex-direction:row-reverse}
+.nm{font-size:21px;font-weight:600;white-space:nowrap}
+.brk::before{content:"";position:absolute;width:10px;height:10px;bottom:6px;border:solid rgba(255,255,255,.5)}
+.brk.b::before{left:6px;border-width:0 0 1.5px 1.5px}.brk.r::before{right:6px;border-width:0 1.5px 1.5px 0}
+/* M1 */
+.M1{display:flex;align-items:flex-start;gap:4px}
+.M1 .core{display:flex;height:66px;background:var(--paper);color:var(--ink);clip-path:polygon(0 0,100% 0,100% calc(100% - 12px),calc(100% - 12px) 100%,12px 100%,0 calc(100% - 12px))}
+.M1 .k{width:76px;display:flex;align-items:center;justify-content:center;font-size:52px;font-weight:700;line-height:1}
+.M1 .k.b{color:var(--blue)}.M1 .k.r{color:var(--red)}
+.M1 .mid{width:96px;display:flex;flex-direction:column;align-items:center;justify-content:center;border-left:1.5px solid rgba(13,17,23,.15);border-right:1.5px solid rgba(13,17,23,.15)}
+.M1 .mid b{font-size:28px;font-weight:600;line-height:1}.M1 .mid span{font-size:15px;font-weight:700}
+.M1 .st{width:150px}
+/* M2 */
+.M2{display:flex;align-items:flex-start;gap:4px}
+.M2 .pl{height:58px;width:400px;background:rgba(13,17,23,.92);display:flex;align-items:center;gap:12px;padding:0 18px;position:relative}
+.M2 .pl.r{flex-direction:row-reverse}
+.M2 .pl .stk{margin-left:auto}.M2 .pl.r .stk{margin-left:0;margin-right:auto}
+.M2 .k{width:72px;height:58px;display:flex;align-items:center;justify-content:center;font-size:50px;font-weight:700;line-height:1}
+.M2 .k.b{background:var(--blue)}.M2 .k.r{background:var(--red)}
+.M2 .clk{height:66px;width:96px;display:flex;flex-direction:column;align-items:center;justify-content:center;background:var(--paper);color:var(--ink);clip-path:polygon(0 0,100% 0,100% calc(100% - 10px),calc(100% - 10px) 100%,10px 100%,0 calc(100% - 10px))}
+.M2 .clk b{font-size:28px;font-weight:600;line-height:1}.M2 .clk span{font-size:15px;font-weight:700}
+</style></head><body><div class="frame" id="f"></div>
+<script>
+const IMG="file:///tmp/claude-1000/-home-haru-projects-nexus/03692e14-f590-4bb0-9ee2-8ec54617a74d/scratchpad/wt-draft/docs/features/live-ingame-overlay-mockups/img/";
+const DR={f:"dragon_infernal",w:"dragon_ocean",e:"dragon_mountain",h:"dragon_hextech"};
+const dr=l=>`<span class="dr">${[0,1,2,3].map(i=>l[i]?`<img src="${IMG}${DR[l[i]]}.png">`:`<i></i>`).join("")}</span>`;
+const TW=(c="#ddd")=>`<span class="tw"><svg viewBox="0 0 20 24" width="11" height="14"><path fill="${c}" d="M4 2h3v3h2V2h2v3h2V2h3v6l-2 2v9h2v3H2v-3h2v-9L2 8V2z"/></svg>`;
+const ser=`<span class="ser"><i class="on"></i><i></i></span>`;
+const T1=`<div class="T1">
+ <div class="pl b">${ser}<span class="nm">블루 웨이브</span><span class="info"><span class="g">${dr(["f","w","h"])}</span><span class="g n" style="font-size:18px">${TW()}4</span><span class="lead gb">38.7K</span></span></span></div>
+ <div class="core"><span class="k b n">16</span><span class="mid"><b class="n">21:44</b><span class="n" style="color:var(--blue)">+5.3K</span></span><span class="k r n">10</span></div>
+ <div class="pl r">${ser}<span class="nm">레드 스톰</span><span class="info"><span class="g">${dr(["e"])}</span><span class="g n" style="font-size:18px"><span class="trail gr">33.3K</span>${TW()}2</span></span></span></div>
+</div>`;
+const T2=`<div class="T2">
+ <div class="pl b">${ser}<span class="nm">블루 웨이브</span><span class="sep"></span><span class="meta">${dr(["f","w","h"])}<span class="n" style="font-size:20px">${TW()}4</span></span><span class="n lead gb" style="font-size:20px">38.7K</span></span></div>
+ <span class="k b n">16</span><span class="mid"><b class="n">21:44</b><span class="n" style="color:#6ea0ff">+5.3K</span></span><span class="k r n">10</span>
+ <div class="pl r">${ser}<span class="nm">레드 스톰</span><span class="sep"></span><span class="meta"><span class="n trail gr" style="font-size:20px">33.3K</span><span class="n" style="font-size:20px">${TW()}2</span></span>${dr(["e"])}</span></div>
+</div>`;
+const T3=`<div class="T3">
+ <div class="tile nmT b cutL">${ser}<span class="nm">블루 웨이브</span></div>
+ <div class="tile st"><span class="g">${dr(["f","w","h"])}</span><span class="g n" style="font-size:18px">${TW()}4</span><span class="lead gb">38.7K</span></span></div>
+ <div class="tile k b n">16</div>
+ <div class="tile clk"><b class="n">21:44</b><span class="n" style="color:var(--blue)">+5.3K</span></div>
+ <div class="tile k r n">10</div>
+ <div class="tile st r"><span class="g">${dr(["e"])}</span><span class="g n" style="font-size:18px"><span class="trail gr">33.3K</span>${TW()}2</span></span></div>
+ <div class="tile nmT r cutR">${ser}<span class="nm">레드 스톰</span></div>
+</div>`;
+const stkB=`<span class="stk"><span class="gl n lead gb">38.7K</span><span class="ob">${dr(["f","w","h"])}<span class="n" style="font-size:17px">${TW()}4</span></span></span></span>`;
+const stkR=`<span class="stk"><span class="gl n trail gr">33.3K</span><span class="ob"><span class="n" style="font-size:17px">${TW()}2</span></span>${dr(["e"])}</span></span>`;
+const M1=`<div class="M1">
+ <div class="tile nmT b cutL">${ser}<span class="nm">블루 웨이브</span></div>
+ <div class="tile st b">${stkB}</div>
+ <div class="core"><span class="k b n">16</span><span class="mid"><b class="n">21:44</b><span class="n" style="color:var(--blue)">+5.3K</span></span><span class="k r n">10</span></div>
+ <div class="tile st r">${stkR}</div>
+ <div class="tile nmT r cutR">${ser}<span class="nm">레드 스톰</span></div>
+</div>`;
+const M2=`<div class="M2">
+ <div class="pl b brk">${ser}<span class="nm">블루 웨이브</span>${stkB}</div>
+ <span class="k b n">16</span>
+ <span class="clk"><b class="n">21:44</b><span class="n" style="color:var(--blue)">+5.3K</span></span>
+ <span class="k r n">10</span>
+ <div class="pl r brk">${ser}<span class="nm">레드 스톰</span>${stkR}</div>
+</div>`;
+document.getElementById("f").innerHTML=
+ `<span class="lab" style="top:80px">M1 흰 판 가운데 + 떨어진 타일</span><div class="slot" style="top:70px">${M1}</div>`+
+ `<span class="lab" style="top:330px">M2 팀 색 킬 타일 + 꺾쇠 판</span><div class="slot" style="top:320px">${M2}</div>`;
+</script></body></html>

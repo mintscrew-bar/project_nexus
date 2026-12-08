@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8">
+<base href="http://localhost:3010/">
+<title>실시간 경기 오버레이 시안 v9</title>
+<link rel="stylesheet" href="/fonts/pretendard/pretendard.css">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#111;font-family:Pretendard,sans-serif;color:#fff}
+.frame{position:relative;width:1920px;height:1080px;overflow:hidden;margin-bottom:24px;background:radial-gradient(ellipse at 35% 45%,#34452a 0,#1d2a17 50%,#10170c 100%)}
+.game{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#ffffff1c;font-size:44px;font-weight:900;letter-spacing:.3em}
+.cap{position:absolute;left:180px;top:200px;background:#000c;padding:6px 12px;font-size:20px;font-weight:700;color:#ffd84a}
+.keep{position:absolute;border:3px dashed #ff5a5a99;display:flex;justify-content:center;padding-top:8px;font-size:16px;font-weight:700;color:#ff9a9a}
+.keep.map{right:0;bottom:0;width:330px;height:330px}.keep.left{left:0;top:150px;width:150px;height:560px}.keep.sel{left:0;bottom:0;width:400px;height:230px}
+/* 방송 설정 진영색 — 색은 팀 색·드래곤·바론·골드 차이에만 */
+:root{--blue:#3B82F6;--red:#EF4444;--bk:rgba(0,0,0,.88)}
+.t{font-variant-numeric:tabular-nums}
+/* ── 상단(흑백) ── */
+.top{position:absolute;top:0;left:50%;transform:translateX(-50%);display:flex;align-items:stretch;height:58px}
+.team{display:flex;align-items:center;gap:14px;background:var(--bk);width:430px;padding:0 16px}
+.team.b{clip-path:polygon(16px 0,100% 0,100% 100%,0 100%);padding-left:28px}
+.team.r{clip-path:polygon(0 0,calc(100% - 16px) 0,100% 100%,0 100%);padding-right:28px;flex-direction:row-reverse}
+.name{flex:1;font-size:23px;font-weight:600;white-space:nowrap}.r .name{text-align:right}
+.meta{display:flex;align-items:center;gap:12px;white-space:nowrap;font-size:18px;font-weight:500;color:#e6e6e6}
+.series{display:inline-flex;gap:3px}.series i{width:5px;height:15px;background:#ffffff2a}
+.b .series i.on{background:var(--blue)}.r .series i.on{background:var(--red)}
+.dots{display:inline-flex;gap:3px;align-items:center}.dots img{width:26px;height:26px;filter:brightness(1.25) saturate(1.2)}.dots i{width:14px;height:14px;border-radius:50%;border:1.5px solid #ffffff30;margin:0 3px}
+.f{background:#f0683c!important}.w{background:#3aa7e8!important}.e{background:#a98349!important}
+.k{width:62px;display:flex;align-items:center;justify-content:center;background:var(--bk);font-size:36px;font-weight:600}
+.k.b{color:var(--blue)}.k.r{color:var(--red)}
+.clock{width:104px;background:#000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;border-left:1px solid #ffffff14;border-right:1px solid #ffffff14}
+.clock b{font-size:22px;font-weight:600;color:#fff}
+.clock span{font-size:13px;font-weight:600}
+/* ── 오른쪽 위 진행 중 효과 — 후보 ── */
+.bf{position:absolute;right:24px;font-variant-numeric:tabular-nums}
+.bflab{position:absolute;right:330px;font-size:14px;font-weight:700;color:#ffd84a;background:#000c;padding:2px 8px}
+/* A 가는 띠 + 줄어드는 막대 */
+.bfA{top:14px;width:290px;white-space:nowrap;background:var(--bk);padding:8px 12px 11px;display:flex;align-items:center;gap:10px}
+.bfA img{width:30px;height:30px}
+.bfA .tx{flex:1;display:flex;flex-direction:column;line-height:1.2}.bfA .tx b{font-size:16px;font-weight:600}.bfA .tx span{font-size:13px;font-weight:600}
+.bfA .tm{font-size:22px;font-weight:600}
+.bfA .pg{position:absolute;left:0;bottom:0;height:3px;background:var(--c)}
+/* B 아이콘 둘레 시간 고리 */
+.bfB{top:100px;display:flex;align-items:center;gap:12px;background:var(--bk);padding:8px 16px 8px 8px}
+.bfB .ring{position:relative;width:48px;height:48px}.bfB .ring img{position:absolute;inset:7px;width:34px;height:34px}
+.bfB .tx{display:flex;flex-direction:column;line-height:1.2}.bfB .tx b{font-size:24px;font-weight:600}.bfB .tx span{font-size:13px;font-weight:600;color:#ffffffa0}
+/* C 글자 중심 — 상자 없이 오른쪽에서 왼쪽으로 옅어지는 바탕 */
+.bfC{top:186px;display:flex;align-items:center;gap:12px;padding:8px 14px 8px 60px;background:linear-gradient(270deg,rgba(0,0,0,.85) 55%,transparent)}
+.bfC .tx{text-align:right;line-height:1.2}.bfC .tx span{display:block;font-size:13px;font-weight:600;color:#ffffffa0}.bfC .tx b{font-size:26px;font-weight:600}
+.bfC img{width:36px;height:36px}
+/* ── 하단: 내용 폭에 딱 맞춤 ── */
+/* ── 하단 정보판(다듬음) ── */
+.bt{position:absolute;bottom:0;left:50%;transform:translateX(-50%);display:flex;background:rgba(10,12,16,.92);box-shadow:0 -1px 0 rgba(255,255,255,.08)}
+.half{padding:3px 12px}
+.half.b{--c:var(--blue)}.half.r{--c:var(--red)}
+.rw{display:flex;align-items:center;gap:9px;height:38px;border-bottom:1px solid rgba(255,255,255,.06)}.rw:last-child{border-bottom:0}
+.half.b .rw{flex-direction:row-reverse}
+.ch{position:relative;width:34px;height:34px;flex:none}
+.ch img{width:34px;height:34px;border-radius:4px;box-shadow:inset 0 0 0 1px rgba(255,255,255,.12)}
+.ch::before{content:"";position:absolute;left:3px;right:3px;bottom:-3px;height:2px;border-radius:2px;background:var(--c);opacity:.85}
+.ch .lv{position:absolute;bottom:-2px;min-width:16px;height:15px;border-radius:4px;font-size:10px;font-weight:700;background:#0a0c10;color:#fff;display:flex;align-items:center;justify-content:center;box-shadow:0 0 0 1px rgba(255,255,255,.14)}
+.half.b .ch .lv{left:-4px}.half.r .ch .lv{right:-4px}
+.ch.dead img{filter:grayscale(1) brightness(.32)}
+.ch.dead::after{content:attr(data-t);position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:16px;font-weight:700;color:#fff}
+.rw.dead .who{opacity:.45}
+.sp{display:flex;flex-direction:column;gap:2px}.sp img{width:16px;height:16px;border-radius:3px}
+.who{width:104px;display:flex;flex-direction:column;gap:1px;line-height:1.15}.half.b .who{align-items:flex-end}
+.who b{font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:104px;letter-spacing:-.01em}
+.who span{font-size:13px;font-weight:500;color:#cfd3da}.who span i{font-style:normal;color:rgba(255,255,255,.3);margin:0 1px}
+.cs{width:30px;text-align:center;font-size:13px;font-weight:500;color:rgba(255,255,255,.55)}
+.its{display:flex;gap:2px;align-items:center}.half.b .its{flex-direction:row-reverse}
+.its img,.its i{width:24px;height:24px;border-radius:3px}
+.its i{background:rgba(255,255,255,.04);box-shadow:inset 0 0 0 1px rgba(255,255,255,.07)}
+.its .tr{border-radius:50%;margin:0 4px}
+/* 가운데 골드 차이 열 — 후보 셋 */
+.mid{width:84px;display:flex;flex-direction:column;padding:3px 0;background:rgba(0,0,0,.55);box-shadow:inset 1px 0 0 rgba(255,255,255,.06),inset -1px 0 0 rgba(255,255,255,.06)}
+.ld{position:relative;height:38px;display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:600;font-variant-numeric:tabular-nums;border-bottom:1px solid rgba(255,255,255,.06)}.ld:last-child{border-bottom:0}
+/* V1 가장자리 띠 + 번짐 */
+.v1 .ld::before{content:"";position:absolute;top:7px;bottom:7px;width:3px;border-radius:2px}
+.v1 .lb{background:linear-gradient(90deg,rgba(59,130,246,.38),rgba(59,130,246,0) 75%)}.v1 .lb::before{left:0;background:var(--blue)}
+.v1 .lr{background:linear-gradient(270deg,rgba(239,68,68,.38),rgba(239,68,68,0) 75%)}.v1 .lr::before{right:0;background:var(--red)}
+/* V2 팀 색 블록 — 앞선 쪽으로 붙은 작은 판 */
+.v2 .ld span{padding:3px 9px;border-radius:4px;color:#fff}
+.v2 .lb{justify-content:flex-start;padding-left:6px}.v2 .lb span{background:var(--blue)}
+.v2 .lr{justify-content:flex-end;padding-right:6px}.v2 .lr span{background:var(--red)}
+/* V3 번짐만 — 띠 없이 앞선 쪽에서 옅게, 숫자는 팀 색 */
+.v3 .lb{background:linear-gradient(90deg,rgba(59,130,246,.5),rgba(59,130,246,0) 85%);color:#cfe0ff}
+.v3 .lr{background:linear-gradient(270deg,rgba(239,68,68,.5),rgba(239,68,68,0) 85%);color:#ffd6d6}
+.meta>span{display:inline-flex;align-items:center}
+</style></head><body><div id="frames"></div>
+<script>
+const BLUE=[["Aatrox","다이아왕","top",11,[3071,3047,6630,3053,0,0,3340],"3/1/4",186,[4,12]],["LeeSin","정글러킹","jungle",10,[6692,3111,3071,0,0,0,3364],"4/2/7",121,[4,11]],["Ahri","미드갓","middle",12,[6655,3020,4645,3089,0,0,3340],"6/1/5",204,[4,14]],["Jinx","원딜에이스","bottom",11,[6672,3006,3031,3094,0,0,3363],"2/1/6",215,[4,7]],["Thresh","서포터장인","utility",9,[3190,3117,3109,2065,0,0,3364],"0/2/11",31,[4,3]]];
+const RED=[["Darius","탑솔러","top",10,[6631,3047,3053,0,0,0,3340],"2/3/1",172,[4,12]],["Vi","갱킹장인","jungle",9,[6692,3111,0,0,0,0,3364],"1/4/3",98,[4,11]],["Syndra","로밍메타","middle",11,[6655,3020,4645,0,0,0,3340],"3/3/2",188,[4,14]],["Kaisa","와드요정","bottom",10,[6672,3006,3124,0,0,0,3363],"1/2/2",201,[4,7]],["Lulu","막타학살","utility",8,[3853,3158,0,0,0,0,3364],"0/3/5",22,[4,3]]];
+const DIFF=[["b","+1.2K"],["b","+0.8K"],["b","+2.1K"],["b","+0.4K"],["r","+0.3K"]];
+const SPELL={4:"SummonerFlash",12:"SummonerTeleport",11:"SummonerSmite",14:"SummonerDot",7:"SummonerHeal",3:"SummonerExhaust"};
+const ic=c=>`icons/champions/${c}.png`,it=i=>`icons/items/${i}.png`;
+const TW=`<svg viewBox="0 0 20 24" width="13" height="16" style="margin-right:4px;vertical-align:-2px"><path fill="#e6e6e6" d="M4 2h3v3h2V2h2v3h2V2h3v6l-2 2v9h2v3H2v-3h2v-9L2 8V2z"/></svg>`;
+const its=a=>`<div class="its">${a.slice(0,6).map(i=>i?`<img src="${it(i)}">`:`<i></i>`).join("")}${a[6]?`<img class="tr" src="${it(a[6])}">`:""}</div>`;
+const kda=k=>k.split("/").join("<i>/</i>");
+const row=(p,d)=>{const[c,n,,lv,a,k,cs,sp]=p;return `<div class="rw ${d?"dead":""}"><div class="ch ${d?"dead":""}" data-t="${d||""}"><img src="${ic(c)}"><span class="lv">${lv}</span></div><div class="sp">${sp.map(s=>`<img src="icons/spells/${SPELL[s]}.png">`).join("")}</div><div class="who"><b>${n}</b><span class="t">${kda(k)}</span></div><div class="cs t">${cs}</div>${its(a)}</div>`};
+// 라인별 골드 차이 — 숫자가 앞선 쪽으로 붙는다(블루 왼쪽 · 레드 오른쪽), 팀 색
+const lane=(i)=>{const[side,txt]=DIFF[i];return `<div class="ld ${side==="b"?"lb":"lr"}"><span>${txt}</span></div>`};
+const bottom=(dead={},v="v1",style="")=>`<div class="bt ${v}" style="${style}"><div class="half b">${BLUE.map(p=>row(p)).join("")}</div><div class="mid">${BLUE.map((p,i)=>lane(i)).join("")}</div><div class="half r">${RED.map((p,i)=>row(p,dead[i])).join("")}</div></div>`;
+const IMG='file:///tmp/claude-1000/-home-haru-projects-nexus/03692e14-f590-4bb0-9ee2-8ec54617a74d/scratchpad/wt-draft/docs/features/live-ingame-overlay-mockups/img/';
+const DR={f:'dragon_infernal',w:'dragon_ocean',e:'dragon_mountain',a:'dragon_cloud',h:'dragon_hextech',c:'dragon_chemtech'};
+const dots=l=>`<span class="dots">${[0,1,2,3].map(i=>l[i]?`<img src="${IMG}${DR[l[i]]}.png">`:`<i></i>`).join("")}</span>`;
+const topBar=(k1=15,k2=10,t="21:37",diff="+5.3K")=>`<div class="top">
+ <div class="team b"><span class="series"><i class="on"></i><i></i></span><span class="name">블루 웨이브</span><span class="meta t">${dots(["f","w","h"])}<span>${TW}4</span><span>38.4K</span></span></div>
+ <span class="k b t">${k1}</span>
+ <span class="clock"><b class="t">${t}</b><span class="t" style="color:#7fb0ff">${diff}</span></span>
+ <span class="k r t">${k2}</span>
+ <div class="team r"><span class="series"><i class="on"></i><i></i></span><span class="name">레드 스톰</span><span class="meta t"><span>33.1K</span><span>${TW}2</span>${dots(["e","c"])}</span></div>
+</div>`;
+const ring=(pct,c)=>{const r=22,L=2*Math.PI*r;return `<svg width="48" height="48" viewBox="0 0 48 48" style="position:absolute;inset:0;transform:rotate(-90deg)"><circle cx="24" cy="24" r="${r}" fill="none" stroke="#ffffff1a" stroke-width="3"/><circle cx="24" cy="24" r="${r}" fill="none" stroke="${c}" stroke-width="3" stroke-dasharray="${L}" stroke-dashoffset="${L*(1-pct)}"/></svg>`};
+const baron=`<div class="bf bfA" style="--c:var(--blue)"><img src="${IMG}baron.png"><div class="tx"><b>바론 버프</b><span style="color:#7fb0ff">블루 웨이브 · +1.2K</span></div><span class="tm">2:58</span><span class="pg" style="width:${290*0.85}px"></span></div>`;
+const elder=`<div class="bf bfA" style="--c:var(--red);top:74px"><img src="${IMG}dragon_elder.png"><div class="tx"><b>장로 드래곤</b><span style="color:#ff8f8f">레드 스톰</span></div><span class="tm">1:40</span><span class="pg" style="width:${290*0.6}px"></span></div>`;
+const keep=`<div class="keep left">롤 왼쪽 챔피언 정보</div><div class="keep sel">선택한 챔피언 정보</div><div class="keep map">롤 미니맵</div>`;
+const CMP=[["V1 가장자리 띠 + 번짐","v1",150],["V2 앞선 쪽 팀 색 판","v2",450],["V3 번짐만 · 숫자 팀 색","v3",750]].map(([l,v,y])=>`<span class="cap" style="top:${y-44}px;left:460px">${l}</span>`+bottom({1:"18"},v,`bottom:auto;top:${y}px`)).join("");
+const F=[
+ ["", CMP],
+ ["① 평상시 — 흑백 상단(색은 팀 킬·드래곤·골드 차이만), 하단 내용 폭에 맞춤", topBar()+bottom()],
+ ["③ 후보 A로 바론·장로 드래곤이 동시에 켜졌을 때", topBar(22,13,"35:40","+9.7K").replace("dots","dots")+`<div class="bf bfA" style="--c:var(--blue)"><img src="${IMG}baron.png"><div class="tx"><b>바론 버프</b><span style="color:#7fb0ff">블루 웨이브 · +1.2K</span></div><span class="tm">2:58</span><span class="pg" style="width:${290*0.85}px"></span></div>`+elder+bottom()],
+ ["② 바론 버프 진행 중(오른쪽 위 A) — 사망 선수 부활 초", topBar(19,10,"27:05","+8.9K")+baron+bottom({1:"18",2:"21"})],
+];
+document.getElementById("frames").innerHTML=F.map(([cap,h])=>`<div class="frame"><div class="game">롤 관전 화면</div>${keep}${h}${cap?`<div class="cap">${cap}</div>`:""}</div>`).join("");
+</script></body></html>
