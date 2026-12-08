@@ -16,6 +16,7 @@ import { ConfigService } from "@nestjs/config";
 import { AuthGuard } from "@nestjs/passport";
 import { Throttle } from "@nestjs/throttler";
 import { CookieOptions, Request, Response } from "express";
+import { createHash } from "node:crypto";
 import { AuthService } from "./auth.service";
 import { AgreeToTermsDto, ExchangeCodeDto, LoginDto, RegisterDto } from "./dto";
 import { CurrentUser } from "./decorators/current-user.decorator";
@@ -130,7 +131,14 @@ export class AuthController {
       `${this.configService.get("API_URL") || "http://localhost:4000"}/api/auth/discord/callback`;
 
     const state = await this.authService.issueOAuthLoginState();
-    res.cookie("oauth_state", state, this.getOAuthStateCookieOptions());
+    res.cookie(
+      "oauth_state",
+      createHash("sha256").update(state).digest("hex"),
+      {
+        ...this.getOAuthStateCookieOptions(),
+        httpOnly: true,
+      },
+    );
 
     const discordAuthUrl =
       `https://discord.com/api/oauth2/authorize` +
@@ -163,7 +171,9 @@ export class AuthController {
     res.clearCookie("oauth_state", this.getOAuthStateCookieOptions());
 
     const stateMatchesBrowser =
-      !!state && !!stateCookie && state === stateCookie;
+      !!state &&
+      !!stateCookie &&
+      createHash("sha256").update(state).digest("hex") === stateCookie;
     const stateConsumed =
       stateMatchesBrowser &&
       (await this.authService.consumeOAuthLoginState(state));

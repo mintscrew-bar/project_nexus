@@ -1,8 +1,11 @@
 import { AuthController } from "./auth.controller";
 import type { AuthService } from "./auth.service";
 import type { ConfigService } from "@nestjs/config";
+import { createHash } from "node:crypto";
 
 const APP_URL = "https://app.example.com";
+const stateCookie = (value: string) =>
+  createHash("sha256").update(value).digest("hex");
 
 function makeConfig(): ConfigService {
   const values: Record<string, string> = {
@@ -59,13 +62,33 @@ describe("Discord OAuth 로그인 state (CSRF 방어)", () => {
   });
 
   describe("로그인 시작", () => {
+    it("운영 쿠키에는 HttpOnly와 Secure를 설정한다", async () => {
+      const config = {
+        get: (key: string) => (key === "NODE_ENV" ? "production" : undefined),
+      } as unknown as ConfigService;
+      const productionController = new AuthController(
+        authService as unknown as AuthService,
+        config,
+      );
+      const res = makeRes();
+      await productionController.discordAuth(res as never);
+      expect(res.cookie).toHaveBeenCalledWith(
+        "oauth_state",
+        stateCookie("state-abc"),
+        expect.objectContaining({
+          httpOnly: true,
+          secure: true,
+          sameSite: "lax",
+        }),
+      );
+    });
     it("state를 발급해 쿠키와 Discord URL 양쪽에 심는다", async () => {
       const res = makeRes();
       await controller.discordAuth(res as never);
 
       expect(res.cookie).toHaveBeenCalledWith(
         "oauth_state",
-        "state-abc",
+        stateCookie("state-abc"),
         expect.objectContaining({ httpOnly: true, sameSite: "lax" }),
       );
       const redirectedTo = res.redirect.mock.calls[0][0] as string;
@@ -79,7 +102,7 @@ describe("Discord OAuth 로그인 state (CSRF 방어)", () => {
       const res = makeRes();
       const req = makeReq({
         query: { code: "c", state: "state-abc" },
-        cookies: { oauth_state: "state-abc" },
+        cookies: { oauth_state: stateCookie("state-abc") },
       });
 
       await controller.discordCallback(req as never, res as never);
@@ -110,7 +133,7 @@ describe("Discord OAuth 로그인 state (CSRF 방어)", () => {
       const res = makeRes();
       const req = makeReq({
         query: { code: "c", state: "attacker-state" },
-        cookies: { oauth_state: "victim-state" },
+        cookies: { oauth_state: stateCookie("victim-state") },
       });
 
       await controller.discordCallback(req as never, res as never);
@@ -134,7 +157,7 @@ describe("Discord OAuth 로그인 state (CSRF 방어)", () => {
       const res = makeRes();
       const req = makeReq({
         query: { code: "c", state: "state-abc" },
-        cookies: { oauth_state: "state-abc" },
+        cookies: { oauth_state: stateCookie("state-abc") },
       });
 
       await controller.discordCallback(req as never, res as never);
