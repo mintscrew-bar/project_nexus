@@ -47,7 +47,8 @@ export function DesktopShell() {
     useFriendStore.setState({ isOpen: open });
     applySocialWidth(open);
     const offFriends = useFriendStore.subscribe((state, prev) => {
-      if (state.routeHidden !== prev.routeHidden) applySocialWidth(state.isOpen);
+      if (state.routeHidden !== prev.routeHidden)
+        applySocialWidth(state.isOpen);
       if (state.isOpen === prev.isOpen) return;
       try {
         localStorage.setItem(SOCIAL_OPEN_KEY, state.isOpen ? "1" : "0");
@@ -64,6 +65,14 @@ export function DesktopShell() {
       offFriends();
       offAuth();
     };
+  }, []);
+
+  // 고정 크기 앱(창 크기를 세 가지 중에 고르는 0.1.5+) — 친구창이 본문을 덮지 않고 자리를 차지한다
+  useEffect(() => {
+    if (!getDesktopBridge()?.windowSize) return;
+    const html = document.documentElement;
+    html.classList.add("nx-fixed-size");
+    return () => html.classList.remove("nx-fixed-size");
   }, []);
 
   // 앱 틀을 그렸으니 기본(윈도우) 테두리를 숨기고, 앱 틀이 사라지면(앱 틀 없는 화면) 다시 보인다

@@ -23,6 +23,7 @@ import {
 import { useAuthStore } from "@/stores/auth-store";
 import { TournamentsTour } from "@/components/onboarding/TournamentsTour";
 import { AdSlotCard } from "@/components/ads/AdSlot";
+import { useDesktopMode } from "@/hooks/useDesktopMode";
 import { gameFromSlug, GAMES, type GameTitle } from "@nexus/types";
 
 export default function TournamentsPage({
@@ -74,18 +75,41 @@ export default function TournamentsPage({
     return () => setSearchRef(null);
   }, [setSearchRef]);
 
+  // 앱(1280×720 고정, 본문 920px)에선 제목을 한 줄로 줄이고 검색·필터를 제목 옆·아래에 붙인다
+  const desktop = useDesktopMode();
+
   return (
     <div className="flex-grow">
       {isAuthenticated && <TournamentsTour />}
-      <div className="w-full px-5 py-8 sm:px-6 md:py-10 lg:px-8">
-        <header className="grid gap-6 border-b border-bg-tertiary/70 pb-8 md:pb-10 lg:grid-cols-[minmax(18rem,1fr)_minmax(34rem,52rem)] lg:items-start">
+      <div
+        className={
+          desktop
+            ? "w-full px-6 py-5"
+            : "w-full px-5 py-8 sm:px-6 md:py-10 lg:px-8"
+        }
+      >
+        <header
+          className={
+            desktop
+              ? "grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-6 border-b border-bg-tertiary/70 pb-4"
+              : "grid gap-6 border-b border-bg-tertiary/70 pb-8 md:pb-10 lg:grid-cols-[minmax(18rem,1fr)_minmax(34rem,52rem)] lg:items-start"
+          }
+        >
           <div>
-            <h1 className="text-3xl font-bold tracking-[-0.035em] text-text-primary sm:text-4xl">
-              {game.label} 내전 방 목록
+            <h1
+              className={
+                desktop
+                  ? "whitespace-nowrap pt-1.5 text-2xl font-bold tracking-[-0.02em] text-text-primary"
+                  : "text-3xl font-bold tracking-[-0.035em] text-text-primary sm:text-4xl"
+              }
+            >
+              {desktop ? "내전" : `${game.label} 내전 방 목록`}
             </h1>
-            <p className="mt-3 max-w-xl text-sm leading-6 text-text-secondary">
-              참여할 내전 방을 선택하거나 새로 만들어보세요
-            </p>
+            {!desktop && (
+              <p className="mt-3 max-w-xl text-sm leading-6 text-text-secondary">
+                참여할 내전 방을 선택하거나 새로 만들어보세요
+              </p>
+            )}
           </div>
 
           <div className="min-w-0">
@@ -201,7 +225,10 @@ export default function TournamentsPage({
           </div>
         </header>
 
-        <section data-tour="tournaments-results" className="py-8">
+        <section
+          data-tour="tournaments-results"
+          className={desktop ? "py-5" : "py-8"}
+        >
           <RoomList
             gameTitle={gameTitle}
             onCreateRoom={openRoomCreation}

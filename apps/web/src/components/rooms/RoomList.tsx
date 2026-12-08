@@ -342,53 +342,85 @@ export function RoomList({
           )}
         </div>
 
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
-          {primaryOptions.map((option) => {
-            const Icon = option.icon;
-            const isSelected = primaryValue === option.value;
-
-            return (
-              <button
-                key={option.value}
-                type="button"
-                onClick={() =>
-                  selectPrimary(isSelected ? "ALL" : (option.value as never))
-                }
-                aria-pressed={isSelected}
-                className={cn(
-                  "group flex min-w-0 items-center gap-3 rounded-xl border p-4 text-left transition-all duration-150",
-                  isSelected
-                    ? "border-accent-primary/40 bg-accent-primary/10 shadow-[0_8px_24px_rgb(var(--color-accent-primary)/0.08)]"
-                    : "border-bg-tertiary/60 bg-bg-secondary/55 hover:border-bg-elevated hover:bg-bg-secondary",
-                )}
-              >
-                <span
+        {/* 앱(본문 920px)에선 설명 없이 한 줄 칩 — 설명은 마우스를 올리면 */}
+        {desktop ? (
+          <div className="flex flex-wrap gap-2">
+            {primaryOptions.map((option) => {
+              const Icon = option.icon;
+              const isSelected = primaryValue === option.value;
+              return (
+                <button
+                  key={option.value}
+                  type="button"
+                  title={option.description}
+                  onClick={() =>
+                    selectPrimary(isSelected ? "ALL" : (option.value as never))
+                  }
+                  aria-pressed={isSelected}
                   className={cn(
-                    "flex h-10 w-10 flex-none items-center justify-center rounded-lg transition-colors",
+                    "flex items-center gap-2 whitespace-nowrap rounded-lg px-3.5 py-2 text-[13px] font-semibold transition-colors",
                     isSelected
-                      ? "bg-accent-primary text-accent-on"
-                      : "bg-bg-elevated/50 text-text-secondary group-hover:text-text-primary",
+                      ? "bg-accent-primary/15 text-accent-primary"
+                      : "bg-bg-secondary/70 text-text-secondary hover:bg-bg-secondary hover:text-text-primary",
                   )}
                 >
                   <Icon className="h-4 w-4" />
-                </span>
-                <span className="min-w-0">
+                  {option.label}
+                </button>
+              );
+            })}
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+            {primaryOptions.map((option) => {
+              const Icon = option.icon;
+              const isSelected = primaryValue === option.value;
+
+              return (
+                <button
+                  key={option.value}
+                  type="button"
+                  onClick={() =>
+                    selectPrimary(isSelected ? "ALL" : (option.value as never))
+                  }
+                  aria-pressed={isSelected}
+                  className={cn(
+                    "group flex min-w-0 items-center gap-3 rounded-xl border p-4 text-left transition-all duration-150",
+                    isSelected
+                      ? "border-accent-primary/40 bg-accent-primary/10 shadow-[0_8px_24px_rgb(var(--color-accent-primary)/0.08)]"
+                      : "border-bg-tertiary/60 bg-bg-secondary/55 hover:border-bg-elevated hover:bg-bg-secondary",
+                  )}
+                >
                   <span
                     className={cn(
-                      "block truncate text-sm font-bold",
-                      isSelected ? "text-accent-primary" : "text-text-primary",
+                      "flex h-10 w-10 flex-none items-center justify-center rounded-lg transition-colors",
+                      isSelected
+                        ? "bg-accent-primary text-accent-on"
+                        : "bg-bg-elevated/50 text-text-secondary group-hover:text-text-primary",
                     )}
                   >
-                    {option.label}
+                    <Icon className="h-4 w-4" />
                   </span>
-                  <span className="mt-1 block truncate text-xs text-text-tertiary">
-                    {option.description}
+                  <span className="min-w-0">
+                    <span
+                      className={cn(
+                        "block truncate text-sm font-bold",
+                        isSelected
+                          ? "text-accent-primary"
+                          : "text-text-primary",
+                      )}
+                    >
+                      {option.label}
+                    </span>
+                    <span className="mt-1 block truncate text-xs text-text-tertiary">
+                      {option.description}
+                    </span>
                   </span>
-                </span>
-              </button>
-            );
-          })}
-        </div>
+                </button>
+              );
+            })}
+          </div>
+        )}
 
         {/* 팀 편성은 2순위 — 경기 모드를 고른 뒤에 좁히는 조건이다. */}
         {isPubg && (
