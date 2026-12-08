@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { useFriendStore } from "@/stores/friend-store";
 import { useAuthStore } from "@/stores/auth-store";
 import { getDesktopBridge } from "@/lib/desktop";
+import { DesktopWelcome } from "./welcome/DesktopWelcome";
 import { DesktopTitleBar } from "./DesktopTitleBar";
 import { DesktopNav } from "./DesktopNav";
 import { useDesktopAutoRoute } from "./useDesktopAutoRoute";
@@ -98,6 +99,8 @@ export function DesktopShell() {
   return (
     <>
       <DesktopTitleBar />
+      {/* 처음 켰을 때(로그인 전·라이엇 계정 없음) — 앱 틀 위를 덮는 3단계 안내 */}
+      <DesktopWelcome />
       {autoRoute.notice && (
         <div className="fixed left-1/2 top-12 z-[61] flex -translate-x-1/2 items-center gap-2 rounded-full bg-bg-elevated px-3 py-1.5 text-xs font-bold shadow-xl">
           게임이 끝났어요
