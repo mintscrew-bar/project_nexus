@@ -1880,7 +1880,14 @@ export function FriendsPanel() {
                       e.target.value as "ONLINE" | "AWAY" | "OFFLINE",
                     )
                   }
-                  className="mt-1 max-w-full rounded bg-bg-secondary text-xs text-accent-success focus:outline-none focus:ring-1 focus:ring-accent-primary"
+                  // 상태마다 색 — 온라인 초록 · 자리 비움 노랑 · 오프라인 회색(예전엔 늘 초록이었다)
+                  className={`mt-1 max-w-full rounded bg-bg-secondary text-xs focus:outline-none focus:ring-1 focus:ring-accent-primary ${
+                    myStatus === "ONLINE"
+                      ? "text-accent-success"
+                      : myStatus === "AWAY"
+                        ? "text-accent-gold"
+                        : "text-text-tertiary"
+                  }`}
                 >
                   <option value="ONLINE">● 온라인</option>
                   <option value="AWAY">● 자리 비움</option>
