@@ -427,7 +427,8 @@ function roomsTab() {
 }
 function shopHome() { return idleA(); }
 const v = new URLSearchParams(location.search).get("v") || "a";
-document.getElementById("app").innerHTML = ({ a: idleA, b: idleB, c: champ, d: result, e: lobby, f: idleA2, g: roomsTab })[v]();
+const views = new Map([["a", idleA], ["b", idleB], ["c", champ], ["d", result], ["e", lobby], ["f", idleA2], ["g", roomsTab]]);
+document.getElementById("app").innerHTML = (views.get(v) ?? idleA)();
 </script>
 </body>
 </html>
