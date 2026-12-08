@@ -34,7 +34,16 @@ export const BROADCAST_BACKGROUNDS = [
 ] as const;
 export type BroadcastBackground = (typeof BROADCAST_BACKGROUNDS)[number];
 
-export const BROADCAST_TRANSITIONS = ["wipe", "fade", "slide", "shutter", "diagonal", "center", "custom", "none"] as const;
+export const BROADCAST_TRANSITIONS = [
+  "wipe",
+  "fade",
+  "slide",
+  "shutter",
+  "diagonal",
+  "center",
+  "custom",
+  "none",
+] as const;
 export type BroadcastTransitionStyle = (typeof BROADCAST_TRANSITIONS)[number];
 
 export const BROADCAST_TRANSITION_SPEEDS = ["slow", "normal", "fast"] as const;
@@ -62,6 +71,8 @@ export interface BroadcastSettings {
   title: string | null;
   /** 하단바 보조 문구 (null 이면 진행 단계) */
   subtitle: string | null;
+  /** 하단바 문구 켜기 — 끄면 써 둔 문구를 두고 방 제목·진행 단계로 (방송 조작 「화면 문구」) */
+  titleOn: boolean;
   show: {
     lowerThird: boolean;
     bidLog: boolean;
@@ -77,12 +88,13 @@ export interface BroadcastSettings {
   /** 전체 크기 배율 0.8 ~ 1.2 */
   scale: number;
   font: BroadcastFont;
-  idle: {
-    /** 대기 화면 큰 문구 (null 이면 "곧 방송을 시작합니다") */
-    title: string | null;
-    subtitle: string | null;
-  };
-  breakScreen: {
+  /**
+   * 대기·휴식 화면 문구 — 둘 다 「지금은 경기 화면이 아니다」를 알리는 화면이라 하나로 쓴다.
+   * 끄거나 비우면 화면마다 기본 문구(대기 "곧 방송을 시작합니다", 휴식 "잠시 후 계속됩니다").
+   * (예전엔 idle·breakScreen 따로 — 정규화가 옮겨 준다)
+   */
+  pauseText: {
+    on: boolean;
     title: string | null;
     subtitle: string | null;
   };
@@ -121,6 +133,7 @@ export const DEFAULT_BROADCAST_SETTINGS: BroadcastSettings = {
   logoUrl: null,
   title: null,
   subtitle: null,
+  titleOn: true,
   show: {
     lowerThird: true,
     bidLog: true,
@@ -132,8 +145,7 @@ export const DEFAULT_BROADCAST_SETTINGS: BroadcastSettings = {
   preset: "default",
   scale: 1,
   font: "default",
-  idle: { title: null, subtitle: null },
-  breakScreen: { title: null, subtitle: null },
+  pauseText: { on: true, title: null, subtitle: null },
   background: {
     type: "aurora",
     intensity: 50,
@@ -141,7 +153,16 @@ export const DEFAULT_BROADCAST_SETTINGS: BroadcastSettings = {
     imageFit: "cover",
     imageDim: 40,
   },
-  transition: { style: "wipe", speed: "normal", showLabel: true, color: null, backgroundColor: null, videoUrl: null, durationMs: 2000, cutMs: 1000 },
+  transition: {
+    style: "wipe",
+    speed: "normal",
+    showLabel: true,
+    color: null,
+    backgroundColor: null,
+    videoUrl: null,
+    durationMs: 2000,
+    cutMs: 1000,
+  },
   // OBS 오디오 믹서에 소스가 새로 생기면 놀랄 수 있어 기본은 꺼 둔다
   sfx: { enabled: false, volume: 60 },
   nameDisplay: "nickname",
@@ -210,8 +231,13 @@ export function normalizeBroadcastSettings(raw: unknown): BroadcastSettings {
   const r = asRecord(raw);
   const colors = asRecord(r.colors);
   const show = asRecord(r.show);
+  // 대기·휴식 문구 — 새 모양(pauseText)이 있으면 그것, 없으면 옛 대기 문구(비었으면 옛 휴식 문구)
+  const hasPause = typeof r.pauseText === "object" && r.pauseText !== null;
   const idle = asRecord(r.idle);
   const breakScreen = asRecord(r.breakScreen);
+  const legacyPause =
+    text(idle.title, 40) || text(idle.subtitle, 60) ? idle : breakScreen;
+  const pause = hasPause ? asRecord(r.pauseText) : legacyPause;
   const background = asRecord(r.background);
   const transition = asRecord(r.transition);
   const sfx = asRecord(r.sfx);
@@ -228,6 +254,7 @@ export function normalizeBroadcastSettings(raw: unknown): BroadcastSettings {
         : null,
     title: text(r.title, 40),
     subtitle: text(r.subtitle, 60),
+    titleOn: bool(r.titleOn, d.titleOn),
     show: {
       lowerThird: bool(show.lowerThird, d.show.lowerThird),
       bidLog: bool(show.bidLog, d.show.bidLog),
@@ -239,10 +266,10 @@ export function normalizeBroadcastSettings(raw: unknown): BroadcastSettings {
     preset: oneOf(r.preset, BROADCAST_PRESETS, d.preset),
     scale: Math.round(clampNumber(r.scale, 0.8, 1.2, d.scale) * 100) / 100,
     font: oneOf(r.font, BROADCAST_FONTS, d.font),
-    idle: { title: text(idle.title, 40), subtitle: text(idle.subtitle, 60) },
-    breakScreen: {
-      title: text(breakScreen.title, 40),
-      subtitle: text(breakScreen.subtitle, 60),
+    pauseText: {
+      on: hasPause ? bool(pause.on, d.pauseText.on) : d.pauseText.on,
+      title: text(pause.title, 40),
+      subtitle: text(pause.subtitle, 60),
     },
     background: {
       type: oneOf(background.type, BROADCAST_BACKGROUNDS, d.background.type),
@@ -271,9 +298,22 @@ export function normalizeBroadcastSettings(raw: unknown): BroadcastSettings {
       showLabel: bool(transition.showLabel, d.transition.showLabel),
       color: color(transition.color),
       backgroundColor: color(transition.backgroundColor),
-      videoUrl: typeof transition.videoUrl === "string" && SAFE_URL.test(transition.videoUrl) ? transition.videoUrl.slice(0, 500) : null,
-      durationMs: Math.round(clampNumber(transition.durationMs, 500, 10000, 2000)),
-      cutMs: Math.round(clampNumber(transition.cutMs, 0, clampNumber(transition.durationMs, 500, 10000, 2000), Math.min(1000, clampNumber(transition.durationMs, 500, 10000, 2000)))),
+      videoUrl:
+        typeof transition.videoUrl === "string" &&
+        SAFE_URL.test(transition.videoUrl)
+          ? transition.videoUrl.slice(0, 500)
+          : null,
+      durationMs: Math.round(
+        clampNumber(transition.durationMs, 500, 10000, 2000),
+      ),
+      cutMs: Math.round(
+        clampNumber(
+          transition.cutMs,
+          0,
+          clampNumber(transition.durationMs, 500, 10000, 2000),
+          Math.min(1000, clampNumber(transition.durationMs, 500, 10000, 2000)),
+        ),
+      ),
     },
     sfx: {
       enabled: bool(sfx.enabled, d.sfx.enabled),
@@ -287,5 +327,22 @@ export function normalizeBroadcastSettings(raw: unknown): BroadcastSettings {
           .filter((item): item is string => item !== null)
           .slice(0, BROADCAST_ANNOUNCEMENT_PRESET_MAX)
       : [],
+  };
+}
+
+/**
+ * 화면에 쓸 설정 — 꺼 둔 문구는 비워(null) 기본 문구가 나오게 한다.
+ * 써 둔 문구는 원본 설정에 그대로 남는다(방송 조작 「화면 문구」에서 다시 켜면 돌아온다).
+ */
+export function withTextToggles(
+  settings: BroadcastSettings,
+): BroadcastSettings {
+  return {
+    ...settings,
+    title: settings.titleOn ? settings.title : null,
+    subtitle: settings.titleOn ? settings.subtitle : null,
+    pauseText: settings.pauseText.on
+      ? settings.pauseText
+      : { ...settings.pauseText, title: null, subtitle: null },
   };
 }

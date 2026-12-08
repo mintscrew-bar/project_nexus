@@ -443,16 +443,16 @@ export function IdleScene({ snapshot }: { snapshot: any }) {
           </div>
           <HudRule color={accent} />
           <h1 className="text-[86px] font-black leading-[0.96] tracking-normal text-white">
-            {settings.idle.title ?? "곧 방송을 시작합니다"}
+            {settings.pauseText.title ?? "곧 방송을 시작합니다"}
           </h1>
-          {(settings.idle.subtitle ??
+          {(settings.pauseText.subtitle ??
             (settings.show.englishLabels ? "Standby" : null)) && (
             <p
               className={`mt-8 text-2xl font-black text-white/36 ${
-                settings.idle.subtitle ? "" : "uppercase tracking-[0.34em]"
+                settings.pauseText.subtitle ? "" : "uppercase tracking-[0.34em]"
               }`}
             >
-              {settings.idle.subtitle ?? "Standby"}
+              {settings.pauseText.subtitle ?? "Standby"}
             </p>
           )}
         </div>
@@ -495,18 +495,16 @@ export function BreakScene({ snapshot }: { snapshot: any }) {
           </div>
           <HudRule color={accent} />
           <h1 className="text-[86px] font-black leading-[0.96] tracking-normal text-white">
-            {settings.breakScreen.title ?? "잠시 후 계속됩니다"}
+            {settings.pauseText.title ?? "잠시 후 계속됩니다"}
           </h1>
-          {(settings.breakScreen.subtitle ??
+          {(settings.pauseText.subtitle ??
             (settings.show.englishLabels ? "Be Right Back" : null)) && (
             <p
               className={`mt-8 text-2xl font-black text-white/36 ${
-                settings.breakScreen.subtitle
-                  ? ""
-                  : "uppercase tracking-[0.34em]"
+                settings.pauseText.subtitle ? "" : "uppercase tracking-[0.34em]"
               }`}
             >
-              {settings.breakScreen.subtitle ?? "Be Right Back"}
+              {settings.pauseText.subtitle ?? "Be Right Back"}
             </p>
           )}
           <BreakCountdown

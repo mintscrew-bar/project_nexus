@@ -34,6 +34,15 @@ import { useDesktopMode } from "@/hooks/useDesktopMode";
 
 const MESSAGE_TYPE = "nexus-broadcast-settings";
 
+/** 방송 조작(「화면 문구」·공지)에서 고치는 설정 — 꾸미기에선 다루지 않는다 */
+const CONTROL_KEYS: (keyof BroadcastSettings)[] = [
+  "title",
+  "subtitle",
+  "titleOn",
+  "pauseText",
+  "announcementPresets",
+];
+
 const PREVIEW_SCENES = [
   { key: "auction", label: "경매" },
   { key: "waiting", label: "대기실" },
@@ -193,6 +202,17 @@ export default function BroadcastSettingsEditor({
     }
   }, [saved]);
 
+  // 화면 문구·공지 프리셋은 방송 조작에서 고친다 — 꾸미기 편집본은 늘 서버 최신 값을 쓴다
+  // (꾸미기를 늦게 저장해도 조작에서 바꾼 문구를 옛 값으로 덮지 않게)
+  const effective = useMemo<BroadcastSettings>(() => {
+    if (!saved) return draft;
+    const latest = normalizeBroadcastSettings(saved);
+    const fromControl = Object.fromEntries(
+      CONTROL_KEYS.map((key) => [key, latest[key]]),
+    ) as Partial<BroadcastSettings>;
+    return { ...draft, ...fromControl };
+  }, [draft, saved]);
+
   const changedCount = useMemo(() => {
     const baseline = normalizeBroadcastSettings(
       saved ?? DEFAULT_BROADCAST_SETTINGS,
@@ -200,13 +220,14 @@ export default function BroadcastSettingsEditor({
     const normalizedDraft = normalizeBroadcastSettings(draft);
     return (Object.keys(draft) as (keyof BroadcastSettings)[]).filter(
       (key) =>
+        !CONTROL_KEYS.includes(key) &&
         JSON.stringify(baseline[key]) !== JSON.stringify(normalizedDraft[key]),
     ).length;
   }, [saved, draft]);
   const dirty = changedCount > 0;
 
   const save = useMutation({
-    mutationFn: () => broadcastApi.updateSettings(draft),
+    mutationFn: () => broadcastApi.updateSettings(effective),
     onSuccess: (next) => {
       queryClient.setQueryData(["broadcastSettings"], next);
       setDraft(next);
@@ -341,10 +362,10 @@ export default function BroadcastSettingsEditor({
   const frameRef = useRef<HTMLIFrameElement>(null);
   const post = useCallback(() => {
     frameRef.current?.contentWindow?.postMessage(
-      { type: MESSAGE_TYPE, settings: draft, sceneKey: scene },
+      { type: MESSAGE_TYPE, settings: effective, sceneKey: scene },
       window.location.origin,
     );
-  }, [draft, scene]);
+  }, [effective, scene]);
   useEffect(() => {
     post();
   }, [post]);
@@ -511,7 +532,7 @@ export default function BroadcastSettingsEditor({
               />
             )}
           </Section>
-          <Section title="색 · 로고 · 제목">
+          <Section title="색 · 로고">
             <div className="grid grid-cols-3 gap-3">
               <ColorField
                 label="강조색"
@@ -572,20 +593,9 @@ export default function BroadcastSettingsEditor({
                 </button>
               )}
             </div>
-            <TextField
-              label="하단바 제목"
-              placeholder="비우면 방 제목"
-              value={draft.title}
-              max={40}
-              onChange={(v) => set("title", v)}
-            />
-            <TextField
-              label="하단바 보조 문구"
-              placeholder="비우면 진행 단계(경매 중 등)"
-              value={draft.subtitle}
-              max={60}
-              onChange={(v) => set("subtitle", v)}
-            />
+            <p className="mt-2 text-xs text-text-tertiary">
+              하단바·대기·휴식 화면 문구는 「조작」 탭의 화면 문구에서 바꿔요.
+            </p>
           </Section>
 
           <Section title="보여줄 요소">
@@ -905,41 +915,6 @@ export default function BroadcastSettingsEditor({
               ]}
               value={draft.teamLabel}
               onChange={(v) => set("teamLabel", v)}
-            />
-          </Section>
-
-          <Section title="대기 · 휴식 화면 문구">
-            <TextField
-              label="방송 대기 제목"
-              placeholder="곧 방송을 시작합니다"
-              value={draft.idle.title}
-              max={40}
-              onChange={(v) => set("idle", { ...draft.idle, title: v })}
-            />
-            <TextField
-              label="방송 대기 보조 문구"
-              placeholder="Standby"
-              value={draft.idle.subtitle}
-              max={60}
-              onChange={(v) => set("idle", { ...draft.idle, subtitle: v })}
-            />
-            <TextField
-              label="휴식 제목"
-              placeholder="잠시 후 계속됩니다"
-              value={draft.breakScreen.title}
-              max={40}
-              onChange={(v) =>
-                set("breakScreen", { ...draft.breakScreen, title: v })
-              }
-            />
-            <TextField
-              label="휴식 보조 문구"
-              placeholder="Be Right Back"
-              value={draft.breakScreen.subtitle}
-              max={60}
-              onChange={(v) =>
-                set("breakScreen", { ...draft.breakScreen, subtitle: v })
-              }
             />
           </Section>
         </div>

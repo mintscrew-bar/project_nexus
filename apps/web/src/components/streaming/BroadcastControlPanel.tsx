@@ -42,7 +42,11 @@ import {
 import {
   BROADCAST_ANNOUNCEMENT_MAX,
   BROADCAST_ANNOUNCEMENT_PRESET_MAX,
+  DEFAULT_BROADCAST_SETTINGS,
+  normalizeBroadcastSettings,
+  type BroadcastSettings,
 } from "@nexus/types";
+import { ScreenTextPanel } from "./ScreenTextPanel";
 import { useToast } from "@/components/ui/Toast";
 import { useAuthStore } from "@/stores/auth-store";
 import Link from "next/link";
@@ -383,6 +387,36 @@ function BroadcastControlContent({ embedded = false }: { embedded?: boolean }) {
   const presets = previewMode
     ? mockPresets
     : (settingsQuery.data?.announcementPresets ?? []);
+
+  // 화면 문구(하단바·대기·휴식) — 방송 설정에 저장한다. 미리보기 모드는 화면 안에서만
+  const [mockSettings, setMockSettings] = useState<BroadcastSettings>(
+    DEFAULT_BROADCAST_SETTINGS,
+  );
+  const screenSettings: BroadcastSettings | null = previewMode
+    ? mockSettings
+    : settingsQuery.data
+      ? normalizeBroadcastSettings(settingsQuery.data)
+      : null;
+  const saveScreenText = async (
+    patch: Partial<BroadcastSettings>,
+  ): Promise<boolean> => {
+    if (previewMode) {
+      setMockSettings((current) => ({ ...current, ...patch }));
+      return true;
+    }
+    if (!screenSettings) return false;
+    try {
+      const saved = await broadcastApi.updateSettings({
+        ...screenSettings,
+        ...patch,
+      });
+      queryClient.setQueryData(["broadcastSettings"], saved);
+      return true;
+    } catch {
+      addToast("화면 문구를 저장하지 못했습니다.", "error");
+      return false;
+    }
+  };
 
   useEffect(() => {
     if (!announcementDirtyRef.current) {
@@ -884,6 +918,13 @@ function BroadcastControlContent({ embedded = false }: { embedded?: boolean }) {
                 팀이 정해지면 선수를 눌러 방송에 카드를 띄울 수 있습니다.
               </p>
             )}
+          </Panel>
+
+          <Panel title="화면 문구">
+            <ScreenTextPanel
+              settings={screenSettings}
+              onSave={saveScreenText}
+            />
           </Panel>
 
           <Panel title="공지 문구">

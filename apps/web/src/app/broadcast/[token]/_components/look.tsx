@@ -6,6 +6,7 @@ import {
   DEFAULT_BROADCAST_SETTINGS,
   DEFAULT_RED,
   normalizeBroadcastSettings,
+  withTextToggles,
   type BroadcastSettings,
 } from "@nexus/types";
 
@@ -38,7 +39,8 @@ export function resolveLook(
     clanTag?: string | null;
   } | null,
 ): BroadcastLook {
-  const settings = normalizeBroadcastSettings(rawSettings);
+  // 꺼 둔 문구(방송 조작 「화면 문구」)는 비워서 장면마다 기본 문구가 나오게
+  const settings = withTextToggles(normalizeBroadcastSettings(rawSettings));
   return {
     settings,
     accent: settings.colors.accent ?? theme?.accentColor ?? NEXUS_ACCENT,

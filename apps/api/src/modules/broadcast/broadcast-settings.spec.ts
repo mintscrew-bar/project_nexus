@@ -1,6 +1,7 @@
 import {
   DEFAULT_BROADCAST_SETTINGS,
   normalizeBroadcastSettings,
+  withTextToggles,
 } from "@nexus/types";
 
 describe("normalizeBroadcastSettings (방송 커스터마이징 정규화)", () => {
@@ -99,11 +100,69 @@ describe("normalizeBroadcastSettings (방송 커스터마이징 정규화)", () 
     const result = normalizeBroadcastSettings({
       title: "  금요 내전  ",
       subtitle: "",
-      idle: { title: "가".repeat(100) },
+      pauseText: { title: "가".repeat(100) },
     });
     expect(result.title).toBe("금요 내전");
     expect(result.subtitle).toBeNull();
-    expect(result.idle.title).toHaveLength(40);
+    expect(result.pauseText.title).toHaveLength(40);
+  });
+
+  it("대기·휴식 문구는 하나 — 옛 설정은 대기 문구를(비었으면 휴식 문구를) 옮기고 켜 둔다", () => {
+    const fromIdle = normalizeBroadcastSettings({
+      idle: { title: "곧 시작", subtitle: null },
+      breakScreen: { title: "쉬는 중", subtitle: "BRB" },
+    });
+    expect(fromIdle.pauseText).toEqual({
+      on: true,
+      title: "곧 시작",
+      subtitle: null,
+    });
+    const fromBreak = normalizeBroadcastSettings({
+      breakScreen: { title: "쉬는 중", subtitle: "BRB" },
+    });
+    expect(fromBreak.pauseText).toEqual({
+      on: true,
+      title: "쉬는 중",
+      subtitle: "BRB",
+    });
+    // 새 모양이 있으면 그것만 본다
+    expect(
+      normalizeBroadcastSettings({
+        pauseText: { on: false, title: "새 문구" },
+        idle: { title: "옛 문구" },
+      }).pauseText,
+    ).toEqual({ on: false, title: "새 문구", subtitle: null });
+  });
+
+  it("문구 켜기 — 기본은 켜짐(비어 있으면 어차피 기본 문구), 끄면 써 둔 문구를 지우지 않는다", () => {
+    expect(DEFAULT_BROADCAST_SETTINGS.titleOn).toBe(true);
+    expect(DEFAULT_BROADCAST_SETTINGS.pauseText.on).toBe(true);
+    const off = normalizeBroadcastSettings({
+      title: "금요 내전",
+      titleOn: false,
+    });
+    expect(off.titleOn).toBe(false);
+    expect(off.title).toBe("금요 내전");
+  });
+
+  it("화면에 쓸 문구 — 꺼 두면 기본 문구(null)로", () => {
+    const settings = normalizeBroadcastSettings({
+      title: "금요 내전",
+      subtitle: "시참",
+      titleOn: false,
+      pauseText: { on: true, title: "10분 뒤 재개" },
+    });
+    const shown = withTextToggles(settings);
+    expect(shown.title).toBeNull();
+    expect(shown.subtitle).toBeNull();
+    expect(shown.pauseText.title).toBe("10분 뒤 재개");
+    const pauseOff = withTextToggles({
+      ...settings,
+      pauseText: { ...settings.pauseText, on: false },
+    });
+    expect(pauseOff.pauseText.title).toBeNull();
+    // 원본은 그대로(설정 화면에선 써 둔 문구가 보여야 한다)
+    expect(settings.title).toBe("금요 내전");
   });
 
   it("공지 프리셋은 문자열만, 80자·6개까지 남긴다", () => {
