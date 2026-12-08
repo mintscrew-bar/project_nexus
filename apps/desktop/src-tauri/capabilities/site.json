@@ -1,10 +1,31 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "site",
-  "description": "넥서스 사이트(운영 출처 하나)에서만 앱 다리 명령을 부를 수 있다. 타우리 기본 API 는 주지 않는다.",
-  "windows": ["main", "site-*"],
+  "description": "넥서스 사이트(운영 출처 하나)에서만 앱 다리 명령을 부를 수 있다. 타우리 기본 API 는 주지 않는다. 앱 명령은 build.rs 목록과 여기 허용 목록에 둘 다 있어야 한다.",
+  "windows": [
+    "main",
+    "site-*"
+  ],
   "remote": {
-    "urls": ["https://labs-nexus.com/*"]
+    "urls": [
+      "https://labs-nexus.com/*"
+    ]
   },
-  "permissions": []
+  "permissions": [
+    "allow-desktop-version",
+    "allow-desktop-status",
+    "allow-desktop-pair",
+    "allow-desktop-unpair",
+    "allow-desktop-open-external",
+    "allow-desktop-set-autostart",
+    "allow-desktop-get-autostart",
+    "allow-desktop-window-minimize",
+    "allow-desktop-window-toggle-maximize",
+    "allow-desktop-window-close",
+    "allow-desktop-window-start-drag",
+    "allow-desktop-window-set-native-frame",
+    "allow-desktop-install-update",
+    "allow-desktop-window-size",
+    "allow-desktop-window-set-size"
+  ]
 }
