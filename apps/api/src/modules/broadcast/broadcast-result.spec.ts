@@ -186,6 +186,26 @@ describe("BroadcastService 결과 요약·선수 배지", () => {
     expect(await service.riotResult("m1", "a", "b")).toBeNull();
   });
 
+  it("임시 결과는 결과창 원본(raw)을 빼고 내보낸다", async () => {
+    const service = make({
+      match: {
+        findUnique: jest.fn().mockResolvedValue({
+          dataCollected: false,
+          participants: [],
+          teamStats: [],
+          provisionalResult: {
+            provisional: true,
+            winnerSide: "blue",
+            raw: { gameId: 1, teams: [] },
+          },
+        }),
+      },
+    });
+    const result: any = await service.riotResult("m1", "a", "b");
+    expect(result).toMatchObject({ provisional: true, winnerSide: "blue" });
+    expect(result.raw).toBeUndefined();
+  });
+
   it("선수 배지 — 랭킹 순위·점수와 칭찬 수·대표 태그", async () => {
     const service = make({
       nexusRanking: {

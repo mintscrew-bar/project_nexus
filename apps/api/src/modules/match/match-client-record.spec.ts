@@ -2,7 +2,15 @@ import { MatchDataCollectionService } from "./match-data-collection.service";
 
 /** 방장 앱 결과창 → 공식 전적(코드 없는 사설방도 전적이 채워지게) */
 describe("MatchDataCollectionService.saveFromClient", () => {
-  const stats = { CHAMPIONS_KILLED: 1, LEVEL: 10 };
+  const stats = {
+    CHAMPIONS_KILLED: 1,
+    NUM_DEATHS: 1,
+    ASSISTS: 1,
+    GOLD_EARNED: 5000,
+    MINIONS_KILLED: 100,
+    TOTAL_DAMAGE_DEALT_TO_CHAMPIONS: 8000,
+    LEVEL: 10,
+  };
   const player = (i: number) => ({
     puuid: `puuid-${i}`,
     gameName: `p${i}`,
@@ -105,5 +113,42 @@ describe("MatchDataCollectionService.saveFromClient", () => {
     const { service, save } = make(m);
     await expect(service.saveFromClient("m1")).resolves.toBe(true);
     expect(save).toHaveBeenCalled();
+  });
+});
+
+/** 토너먼트 API 가 꺼진 서버(기본) — 경기가 끝나면 참가자 대조 수집으로 간다. 거기서도 결과창 전적을 먼저 만든다 */
+describe("참가자 대조 수집 시작 때 결과창 공식 전적", () => {
+  const make = () => {
+    const service = new MatchDataCollectionService({} as never, {} as never);
+    const saveFromClient = jest
+      .spyOn(service, "saveFromClient")
+      .mockResolvedValue(true);
+    const runCrossref = jest
+      .spyOn(service as any, "runCrossref")
+      .mockResolvedValue(undefined);
+    return { service, saveFromClient, runCrossref };
+  };
+
+  it("결과창이 승패 입력 전에 왔어도(진행 중), 경기가 끝나 수집이 시작되면 결과창 전적을 먼저 만들고 Riot 기록도 계속 찾는다", async () => {
+    const { service, saveFromClient, runCrossref } = make();
+    await service.collectMatchDataByPuuidCrossref("m1");
+    expect(saveFromClient).toHaveBeenCalledWith("m1");
+    expect(runCrossref).toHaveBeenCalled();
+    expect(saveFromClient.mock.invocationCallOrder[0]).toBeLessThan(
+      runCrossref.mock.invocationCallOrder[0],
+    );
+  });
+
+  it("캐시만 보는 호출(전적 조회 이벤트)은 결과창 전적을 건드리지 않는다", async () => {
+    const { service, saveFromClient } = make();
+    await service.collectMatchDataByPuuidCrossref("m1", 1, { cacheOnly: true });
+    expect(saveFromClient).not.toHaveBeenCalled();
+  });
+
+  it("결과창 전적 만들기가 실패해도 Riot 수집은 이어간다", async () => {
+    const { service, saveFromClient, runCrossref } = make();
+    saveFromClient.mockRejectedValue(new Error("db"));
+    await service.collectMatchDataByPuuidCrossref("m1");
+    expect(runCrossref).toHaveBeenCalled();
   });
 });

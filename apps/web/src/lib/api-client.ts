@@ -3275,6 +3275,8 @@ export interface AdminInternalMatch {
   riotMatchId: string | null;
   gameDuration: number | null;
   dataCollected: boolean;
+  // client = 방장 롤 결과창으로 만든 전적(Riot 기록이 들어오면 riot)
+  dataSource?: string | null;
   collectAttempts: number;
   startedAt: string | null;
   completedAt: string | null;

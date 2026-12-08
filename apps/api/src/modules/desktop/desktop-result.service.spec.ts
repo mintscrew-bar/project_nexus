@@ -73,6 +73,17 @@ describe("DesktopResultService", () => {
     });
   });
 
+  it("결과창 원본(raw — 모든 선수 식별값·기록 79개)은 응답에 싣지 않는다", async () => {
+    const { service } = make([
+      completed({
+        provisionalResult: { ...provisional, raw: { gameId: 1, teams: [] } },
+      }),
+    ]);
+    const res: any = await service.lastResult("u1", NOW);
+    expect(res.result.provisional).toBe(true);
+    expect(res.result.raw).toBeUndefined();
+  });
+
   it("임시 결과가 없고 Riot 기록이 있으면 Riot 요약으로", async () => {
     const { service, broadcast } = make(
       [completed({ provisionalResult: null, dataCollected: true })],

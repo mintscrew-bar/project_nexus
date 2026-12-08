@@ -86,8 +86,12 @@ export class DesktopResultService {
     const redName =
       blueId === match.teamAId ? match.teamBName : match.teamAName;
 
-    const provisional = match.provisionalResult as
+    const stored = match.provisionalResult as
       ({ winnerSide?: "blue" | "red" } & Record<string, unknown>) | null;
+    // 결과창 원본(raw)은 공식 전적 만들기용 — 앱 응답엔 싣지 않는다
+    const provisional = stored
+      ? (({ raw: _raw, ...rest }) => rest)(stored)
+      : null;
     // 방송 결과 장면과 같은 우선순위 — Riot 기록이 있으면 그것, 없으면 임시 결과
     const result =
       (await this.broadcast.riotResult(match.id, blueId, redId)) ?? provisional;

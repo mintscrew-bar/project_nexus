@@ -495,7 +495,9 @@ function MatchDetailModal({
             {/* 이미 수집된 경기도 Riot 매치 ID 가 있으면 "다시 수집"으로 연다.
                 11-02 이전 저장분은 부계정·대타를 빼고 저장했다 — 다시 받으면 채워진다. */}
             {isAdmin &&
-              (!detail.dataCollected || !!detail.riotMatchId) &&
+              (!detail.dataCollected ||
+                !!detail.riotMatchId ||
+                detail.dataSource === "client") &&
               detail.status === "COMPLETED" && (
                 <button
                   type="button"
@@ -528,9 +530,12 @@ function MatchDetailModal({
                   }}
                   className="mt-2 rounded-lg bg-bg-tertiary px-3 py-1.5 text-xs font-medium text-text-secondary hover:text-text-primary disabled:opacity-50"
                 >
-                  {detail.dataCollected
-                    ? "다시 수집 (빠진 참가자 채우기)"
-                    : "수집 재시도 (시도 횟수 초기화)"}
+                  {/* 방장 결과창 전적은 Riot 기록을 찾아 덮어쓴다 */}
+                  {detail.dataSource === "client"
+                    ? "Riot 기록 찾기 (결과창 전적 덮어쓰기)"
+                    : detail.dataCollected
+                      ? "다시 수집 (빠진 참가자 채우기)"
+                      : "수집 재시도 (시도 횟수 초기화)"}
                 </button>
               )}
           </div>

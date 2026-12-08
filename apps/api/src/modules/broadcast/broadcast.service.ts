@@ -669,7 +669,10 @@ export class BroadcastService {
         string,
         unknown
       > | null;
-      return provisional?.provisional === true ? provisional : null;
+      if (provisional?.provisional !== true) return null;
+      // 결과창 원본(모든 선수 식별값·기록 79개)은 공식 전적 만들기용 — 오버레이·앱 응답엔 싣지 않는다
+      const { raw: _raw, ...shown } = provisional;
+      return shown;
     }
 
     const fromClient = match.dataSource === "client";

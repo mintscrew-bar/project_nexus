@@ -28,23 +28,45 @@ export interface ClientEog {
   teams: { isWinning: boolean; players: ClientEogPlayer[] }[];
 }
 
-/** 결과창 기록 79개가 모든 선수에게 있는지 — 옛 앱(0.1.2 이하) 결과창은 임시 결과로만 쓴다 */
+/** 공식 전적에 꼭 필요한 결과창 기록 — 하나라도 없으면 엉터리·옛 앱 결과창으로 본다 */
+const REQUIRED_STATS = [
+  "CHAMPIONS_KILLED",
+  "NUM_DEATHS",
+  "ASSISTS",
+  "GOLD_EARNED",
+  "MINIONS_KILLED",
+  "TOTAL_DAMAGE_DEALT_TO_CHAMPIONS",
+  "LEVEL",
+] as const;
+
+/**
+ * 공식 전적으로 써도 되는 결과창인지 — 옛 앱(0.1.2 이하)·엉터리 결과창은 임시 결과로만 쓴다.
+ * - 두 팀, 승리 팀은 정확히 하나
+ * - 모든 선수: puuid, 핵심 기록 전부, 선수 줄 KDA = 기록 속 KDA
+ */
 export function hasFullClientStats(eog: ClientEog): boolean {
-  return (
-    eog.teams.length === 2 &&
-    eog.teams.every(
-      (team) =>
-        team.players.length > 0 &&
-        team.players.every(
-          (p) => !!p.puuid && !!p.stats && Object.keys(p.stats).length > 0,
-        ),
-    )
+  if (eog.teams.length !== 2) return false;
+  if (eog.teams.filter((t) => t.isWinning).length !== 1) return false;
+  return eog.teams.every(
+    (team) =>
+      team.players.length > 0 &&
+      team.players.every((p) => {
+        const s = p.stats;
+        if (!p.puuid || !s) return false;
+        if (!REQUIRED_STATS.every((k) => typeof s[k] === "number"))
+          return false;
+        return (
+          s.CHAMPIONS_KILLED === p.kills &&
+          s.NUM_DEATHS === p.deaths &&
+          s.ASSISTS === p.assists
+        );
+      }),
   );
 }
 
 /**
  * 결과창 → Riot 경기 기록 모양. 공식 전적 저장 흐름(saveMatchData)에 그대로 넣는다.
- * 결과창에 없는 값(사용 골드·제어 와드 설치·멀티킬 횟수·퍼블·첫 포탑·드래곤·바론·전령·룬)은 0/false/빈 값.
+ * 결과창에 없는 값(멀티킬 횟수·퍼블·첫 포탑·드래곤·바론·전령·룬)은 0/false/빈 값.
  * 진영은 결과창 팀 순서(첫 팀 100 = 블루) — 저장 흐름이 참가자 puuid 로 넥서스 팀을 다시 맞춘다.
  */
 export function eogToMatchDto(eog: ClientEog): MatchDto {
@@ -76,7 +98,7 @@ export function eogToMatchDto(eog: ClientEog): MatchDto {
         totalMinionsKilled: n("MINIONS_KILLED"),
         neutralMinionsKilled: n("NEUTRAL_MINIONS_KILLED"),
         goldEarned: n("GOLD_EARNED"),
-        goldSpent: 0,
+        goldSpent: n("GOLD_SPENT"),
         totalDamageDealt: n("TOTAL_DAMAGE_DEALT"),
         totalDamageDealtToChampions: n("TOTAL_DAMAGE_DEALT_TO_CHAMPIONS"),
         totalDamageTaken: n("TOTAL_DAMAGE_TAKEN"),
@@ -85,7 +107,7 @@ export function eogToMatchDto(eog: ClientEog): MatchDto {
         visionScore: n("VISION_SCORE"),
         wardsPlaced: n("WARD_PLACED"),
         wardsKilled: n("WARD_KILLED"),
-        detectorWardsPlaced: 0,
+        detectorWardsPlaced: n("DETECTOR_WARDS_PLACED"),
         item0: item(0),
         item1: item(1),
         item2: item(2),

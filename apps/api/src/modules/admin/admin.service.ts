@@ -1480,6 +1480,7 @@ export class AdminService {
         collectAttempts: true,
         tournamentCode: true,
         riotMatchId: true,
+        dataSource: true,
       },
     });
     if (!match || !match.isInternal)
@@ -1489,7 +1490,10 @@ export class AdminService {
     // 이미 수집된 경기도 Riot 매치 ID 가 있으면 다시 받는다. 2026-11-02 이전 저장분은
     // 로스터와 매칭 안 된 참가자(부계정·대타)를 버렸다 — 다시 받으면 그 사람까지
     // 채워진다. 저장은 기존 행을 지우고 새로 쓰는 교체라 여러 번 해도 안전하다.
-    const recollect = match.dataCollected;
+    // 방장 결과창으로 만든 전적(client)은 Riot 매치 ID 가 없어도 참가자 대조로 Riot 기록을 다시 찾는다.
+    // 결과창 전적은 그대로 보이게 둔다 — 수집 대상엔 dataSource=client 로 이미 들어간다.
+    const fromClient = match.dataCollected && match.dataSource === "client";
+    const recollect = match.dataCollected && !fromClient;
     if (recollect && !match.riotMatchId)
       throw new BadRequestException(
         "Riot 매치 ID 가 없어 다시 수집할 수 없습니다.",
@@ -2138,6 +2142,8 @@ export class AdminService {
         patchVersion: true,
         gameDuration: true,
         dataCollected: true,
+        // client = 방장 결과창으로 만든 전적(Riot 기록이 아직 없음)
+        dataSource: true,
         collectAttempts: true,
         lastCollectAttemptAt: true,
         blueSideTeamId: true,

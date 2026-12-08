@@ -821,6 +821,11 @@ export class MatchDataCollectionService {
     if (this.crossrefInFlight.has(matchId)) return;
     this.crossrefInFlight.add(matchId);
     try {
+      // 토너먼트 API 가 꺼진 서버(기본)는 경기가 끝나면 여기로 온다 — 방장 결과창이 와 있으면 그걸로 먼저 공식 전적.
+      // (결과창은 보통 승패 입력 전에 와서, 결과창 수신 때는 경기가 아직 진행 중이다) Riot 기록은 아래에서 계속 찾는다.
+      if (!opts.cacheOnly) {
+        await this.saveFromClient(matchId).catch(() => false);
+      }
       await this.runCrossref(matchId, attemptNumber, opts);
     } finally {
       this.crossrefInFlight.delete(matchId);
@@ -1392,7 +1397,8 @@ export class MatchDataCollectionService {
         where: {
           isInternal: true,
           status: "COMPLETED",
-          dataCollected: false,
+          // 방장 결과창 전적(client)도 — 받아 둔 Riot 기록으로 공짜로 덮어쓴다
+          OR: [{ dataCollected: false }, { dataSource: "client" }],
           riotMatchId: null,
           completedAt: {
             gte: new Date(gameEndMs - CACHE_ACCEPT_MAX_DELTA_MS),

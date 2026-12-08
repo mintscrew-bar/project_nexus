@@ -238,6 +238,27 @@ describe("AdminService 스크림 조치", () => {
       });
     });
 
+    it("방장 결과창으로 만든 전적(client)은 Riot 매치 ID 가 없어도 참가자 대조로 다시 찾는다(전적은 그대로 둠)", async () => {
+      const { service, prisma } = makeService();
+      prisma.match.findUnique.mockResolvedValue({
+        ...base,
+        dataCollected: true,
+        dataSource: "client",
+        riotMatchId: null,
+        tournamentCode: null,
+      });
+      await expect(
+        service.retryMatchCollection("m1", "a"),
+      ).resolves.toMatchObject({
+        ok: true,
+        mode: "crossref",
+      });
+      const data = prisma.match.update.mock.calls[0][0].data;
+      expect(data.collectAttempts).toBe(0);
+      // 결과창 전적은 그대로 보이게 — 수집 대상엔 dataSource=client 로 이미 들어간다
+      expect(data.dataCollected).toBeUndefined();
+    });
+
     it.each([
       [
         "수집됐는데 매치 ID 없음",

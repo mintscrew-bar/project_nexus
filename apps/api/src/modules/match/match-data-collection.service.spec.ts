@@ -871,7 +871,8 @@ describe("MatchDataCollectionService", () => {
           expect.objectContaining({
             isInternal: true,
             status: "COMPLETED",
-            dataCollected: false,
+            // 방장 결과창 전적(client)도 — 받아 둔 Riot 기록으로 공짜로 덮어쓴다
+            OR: [{ dataCollected: false }, { dataSource: "client" }],
             riotMatchId: null,
           }),
         );

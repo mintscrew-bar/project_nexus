@@ -133,4 +133,35 @@ describe("eogToMatchDto", () => {
     (empty.teams[1].players[0] as any).stats = {};
     expect(hasFullClientStats(empty as any)).toBe(false);
   });
+
+  it("핵심 기록이 빠졌거나 KDA 가 기록과 다르면 공식 전적으로 쓰지 않는다(엉터리 결과창)", () => {
+    const missing = eog();
+    (missing.teams[0].players[0] as any).stats = { X: 1 };
+    expect(hasFullClientStats(missing as any)).toBe(false);
+
+    const kda = eog();
+    (kda.teams[1].players[2] as any).kills = 30; // stats.CHAMPIONS_KILLED 는 5
+    expect(hasFullClientStats(kda as any)).toBe(false);
+  });
+
+  it("승리 팀이 정확히 하나여야", () => {
+    const none = eog();
+    none.teams[0].isWinning = false;
+    expect(hasFullClientStats(none as any)).toBe(false);
+    const both = eog();
+    both.teams[1].isWinning = true;
+    expect(hasFullClientStats(both as any)).toBe(false);
+  });
+
+  it("사용 골드·제어 와드 설치는 결과창 기록에 있으면 그 값으로(없으면 0)", () => {
+    const e = eog();
+    Object.assign(e.teams[0].players[0].stats as any, {
+      GOLD_SPENT: 8700,
+      DETECTOR_WARDS_PLACED: 3,
+    });
+    const p = eogToMatchDto(e as any).info.participants[0];
+    expect(p.goldSpent).toBe(8700);
+    expect(p.detectorWardsPlaced).toBe(3);
+    expect(eogToMatchDto(e as any).info.participants[1].goldSpent).toBe(0);
+  });
 });
