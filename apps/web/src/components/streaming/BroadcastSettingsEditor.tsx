@@ -279,6 +279,14 @@ export default function BroadcastSettingsEditor({
         media.preload = "metadata";
         media.onloadedmetadata = () => finish();
         media.onerror = () => finish(new Error("올바른 WebM 영상이 아닙니다."));
+        // Only browser-generated, same-origin blob URLs may reach the video source.
+        if (
+          !objectUrl.startsWith("blob:") ||
+          new URL(objectUrl).origin !== window.location.origin
+        ) {
+          finish(new Error("올바른 영상 URL이 아닙니다."));
+          return;
+        }
         media.src = objectUrl;
       });
       if (
