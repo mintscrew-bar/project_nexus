@@ -16,7 +16,6 @@ import { ConfigService } from "@nestjs/config";
 import { AuthGuard } from "@nestjs/passport";
 import { Throttle } from "@nestjs/throttler";
 import { CookieOptions, Request, Response } from "express";
-import { createHash } from "node:crypto";
 import { AuthService } from "./auth.service";
 import { AgreeToTermsDto, ExchangeCodeDto, LoginDto, RegisterDto } from "./dto";
 import { CurrentUser } from "./decorators/current-user.decorator";
@@ -131,14 +130,8 @@ export class AuthController {
       `${this.configService.get("API_URL") || "http://localhost:4000"}/api/auth/discord/callback`;
 
     const state = await this.authService.issueOAuthLoginState();
-    res.cookie(
-      "oauth_state",
-      createHash("sha256").update(state).digest("hex"),
-      {
-        ...this.getOAuthStateCookieOptions(),
-        httpOnly: true,
-      },
-    );
+    // state 는 비밀번호가 아니라 한 번 쓰고 버리는 무작위 값(Redis 1회 소비) — 해시하지 않고 HttpOnly 쿠키로 브라우저에 묶는다
+    res.cookie("oauth_state", state, this.getOAuthStateCookieOptions());
 
     const discordAuthUrl =
       `https://discord.com/api/oauth2/authorize` +
@@ -171,9 +164,7 @@ export class AuthController {
     res.clearCookie("oauth_state", this.getOAuthStateCookieOptions());
 
     const stateMatchesBrowser =
-      !!state &&
-      !!stateCookie &&
-      createHash("sha256").update(state).digest("hex") === stateCookie;
+      !!state && !!stateCookie && state === stateCookie;
     const stateConsumed =
       stateMatchesBrowser &&
       (await this.authService.consumeOAuthLoginState(state));
