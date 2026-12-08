@@ -13,7 +13,7 @@ const PLATFORM: Record<string, { label: string; className: string }> = {
 };
 
 /** 방송 중인 스트리머 — 시참 내전 방이 있으면 참가, 없으면 방송 보기(기본 브라우저) */
-export function LiveStreamers() {
+export function LiveStreamers({ count = 3 }: { count?: number }) {
   const router = useRouter();
   const { data } = useQuery({
     queryKey: ["desktop", "live-streamers"],
@@ -23,8 +23,7 @@ export function LiveStreamers() {
   const lives = (data ?? [])
     .filter((s) => s.live?.isLive)
     .sort((a, b) => (b.live?.viewerCount ?? 0) - (a.live?.viewerCount ?? 0))
-    .slice(0, 3);
-  if (lives.length === 0) return null;
+    .slice(0, count);
 
   const watch = (s: StreamerListItem) => {
     const bridge = getDesktopBridge();
@@ -33,81 +32,76 @@ export function LiveStreamers() {
   };
 
   return (
-    <section className="rounded-2xl bg-bg-tertiary p-[18px]">
-      <div className="mb-3 flex items-center justify-between">
+    <section className="rounded-lg bg-bg-tertiary px-4 py-3.5" data-home-live>
+      <div className="mb-1.5 flex items-center justify-between">
         <h2 className="text-[13px] font-extrabold text-text-secondary">
-          방송 중인 스트리머
+          방송 중
         </h2>
         <Link
           href="/streamers"
-          className="text-xs font-bold text-accent-primary"
+          className="whitespace-nowrap text-xs font-bold text-accent-primary"
         >
           전체 보기 →
         </Link>
       </div>
-      <div className="grid grid-cols-3 gap-2.5">
-        {lives.map((s) => {
-          const platform = PLATFORM[s.platform] ?? {
-            label: s.platform,
-            className: "bg-bg-elevated",
-          };
-          const thumb = s.live?.thumbnailUrl ?? s.channelImageUrl;
-          return (
-            <div
-              key={s.userId}
-              className="overflow-hidden rounded-xl bg-bg-elevated"
+      {lives.length === 0 && (
+        <p className="py-3 text-[13px] text-text-muted">
+          지금 방송 중인 스트리머가 없어요
+        </p>
+      )}
+      {lives.map((s) => {
+        const platform = PLATFORM[s.platform] ?? {
+          label: s.platform,
+          className: "bg-bg-elevated",
+        };
+        const thumb = s.live?.thumbnailUrl ?? s.channelImageUrl;
+        // 시참 내전 방이 있으면 참가, 없으면 방송 보기(기본 브라우저)
+        const act = () =>
+          s.activeRoom
+            ? router.push(
+                `/${GAMES[s.activeRoom.gameTitle ?? "LOL"].slug}/tournaments/${s.activeRoom.id}/lobby`,
+              )
+            : watch(s);
+        return (
+          <button
+            key={s.userId}
+            type="button"
+            onClick={act}
+            className="-mx-2 grid w-[calc(100%+1rem)] grid-cols-[96px_minmax(0,1fr)] items-center gap-2.5 rounded-md px-2 py-1.5 text-left transition-colors hover:bg-bg-elevated"
+          >
+            <span
+              className="relative h-[54px] w-24 overflow-hidden rounded bg-bg-secondary bg-cover bg-center"
+              style={thumb ? { backgroundImage: `url(${thumb})` } : undefined}
             >
-              <div
-                className="relative h-[92px] bg-bg-secondary bg-cover bg-center"
-                style={thumb ? { backgroundImage: `url(${thumb})` } : undefined}
-              >
-                <span className="absolute left-2 top-2 rounded bg-accent-danger px-1.5 py-0.5 text-[10px] font-black text-white">
-                  LIVE
-                </span>
+              <span className="absolute left-1 top-1 rounded-sm bg-accent-danger px-1 text-[9px] font-black text-white">
+                LIVE
+              </span>
+            </span>
+            <span className="min-w-0">
+              <span className="block truncate text-[12px] font-extrabold text-text-primary">
+                {s.username}
+              </span>
+              <span className="block truncate text-[11px] text-text-muted">
+                {s.live?.title ?? s.channelName}
+              </span>
+              <span className="block whitespace-nowrap text-[11px] text-text-muted">
                 <span
-                  className={`absolute right-2 top-2 rounded px-1.5 py-0.5 text-[10px] font-black ${platform.className}`}
+                  className={`mr-1 rounded-sm px-1 text-[9px] font-black ${platform.className}`}
                 >
                   {platform.label}
                 </span>
-                {s.live?.viewerCount != null && (
-                  <span className="absolute bottom-2 right-2 rounded bg-black/70 px-1.5 py-0.5 text-[10px] font-extrabold text-white">
-                    {s.live.viewerCount.toLocaleString()}명 시청
+                {s.live?.viewerCount != null &&
+                  `${s.live.viewerCount.toLocaleString()}명 시청`}
+                {s.activeRoom && (
+                  <span className="ml-1 font-bold text-accent-primary">
+                    · 시참 내전 참가
                   </span>
                 )}
-              </div>
-              <div className="px-2.5 pb-2.5 pt-2">
-                <p className="truncate text-[13px] font-black text-text-primary">
-                  {s.username}
-                </p>
-                <p className="truncate text-xs text-text-secondary">
-                  {s.live?.title ?? s.channelName}
-                </p>
-                {s.activeRoom ? (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      router.push(
-                        `/${GAMES[s.activeRoom!.gameTitle ?? "LOL"].slug}/tournaments/${s.activeRoom!.id}/lobby`,
-                      )
-                    }
-                    className="mt-2 h-7 w-full rounded-lg bg-accent-primary text-xs font-extrabold text-white"
-                  >
-                    시참 내전 참가
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => watch(s)}
-                    className="mt-2 h-7 w-full rounded-lg bg-bg-secondary text-xs font-extrabold text-text-primary"
-                  >
-                    방송 보기
-                  </button>
-                )}
-              </div>
-            </div>
-          );
-        })}
-      </div>
+              </span>
+            </span>
+          </button>
+        );
+      })}
     </section>
   );
 }
