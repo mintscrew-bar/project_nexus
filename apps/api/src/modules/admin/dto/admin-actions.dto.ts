@@ -22,6 +22,19 @@ import { KeepRaw } from "../../../common/keep-raw.decorator";
  * 정상 입력을 거부하는 게 아니다. 서비스 안의 검사는 방어용으로 그대로 둔다.
  */
 
+/** 관리자 계정 삭제 — 확인으로 닉네임을 그대로 다시 받는다 */
+export class DeleteUserDto {
+  @KeepRaw()
+  @IsString({ message: "확인 닉네임은 문자열이어야 합니다." })
+  @MaxLength(64, { message: "확인 닉네임이 너무 깁니다." })
+  confirmUsername!: string;
+
+  @KeepRaw()
+  @IsString({ message: "삭제 사유는 문자열이어야 합니다." })
+  @MaxLength(500, { message: "삭제 사유는 500자 이하여야 합니다." })
+  reason!: string;
+}
+
 /** 유저 정지 */
 export class BanUserDto {
   // 빈 문자열을 막지 않는다 — 기존에도 받았고, 화면의 "기타" 직접 입력이 비어 올 수 있다.

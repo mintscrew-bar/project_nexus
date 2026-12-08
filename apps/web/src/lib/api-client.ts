@@ -3494,6 +3494,18 @@ export const adminApi = {
     const response = await apiClient.post(`/admin/users/${userId}/unban`);
     return response.data;
   },
+  /** 관리자 계정 삭제(회원 탈퇴와 같은 처리) — 닉네임을 그대로 다시 받아 실수를 막는다 */
+  deleteUser: async (
+    userId: string,
+    confirmUsername: string,
+    reason: string,
+  ): Promise<{ ok: true; username: string }> => {
+    const response = await apiClient.post(`/admin/users/${userId}/delete`, {
+      confirmUsername,
+      reason,
+    });
+    return response.data;
+  },
   restrictUser: async (userId: string, restrictedUntil: string) => {
     const response = await apiClient.post(`/admin/users/${userId}/restrict`, {
       restrictedUntil,

@@ -44,6 +44,7 @@ import {
 import {
   AddBotsDto,
   BanUserDto,
+  DeleteUserDto,
   ChangeMatchWinnerDto,
   DeleteInternalMatchDto,
   BotCleanupDto,
@@ -321,6 +322,22 @@ export class AdminController {
       req.user.sub,
       body.reason,
       body.banUntil,
+    );
+  }
+
+  /** 관리자 계정 삭제(회원 탈퇴와 같은 처리) — 관리자만, 닉네임 확인 */
+  @Post("users/:id/delete")
+  @Roles(UserRole.ADMIN)
+  deleteUser(
+    @Param("id") targetUserId: string,
+    @Body() body: DeleteUserDto,
+    @Request() req: any,
+  ) {
+    return this.adminService.deleteUser(
+      targetUserId,
+      req.user.sub,
+      body.confirmUsername,
+      body.reason,
     );
   }
 

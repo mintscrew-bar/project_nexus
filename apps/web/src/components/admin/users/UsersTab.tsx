@@ -67,6 +67,37 @@ export function UsersTab({
   const [banReasonCustom, setBanReasonCustom] = useState("");
   const [restrictModal, setRestrictModal] = useState<AdminUser | null>(null);
   const [detailUser, setDetailUser] = useState<AdminUser | null>(null);
+  // 관리자 계정 삭제 — 로그인을 못 해 스스로 탈퇴할 수 없는 사용자의 요청을 대신 처리
+  const [deleteTarget, setDeleteTarget] = useState<AdminUser | null>(null);
+  const [deleteConfirm, setDeleteConfirm] = useState("");
+  const [deleteReason, setDeleteReason] = useState("");
+  const [deleting, setDeleting] = useState(false);
+  const closeDelete = () => {
+    setDeleteTarget(null);
+    setDeleteConfirm("");
+    setDeleteReason("");
+  };
+  const handleDelete = async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    try {
+      await adminApi.deleteUser(
+        deleteTarget.id,
+        deleteConfirm,
+        deleteReason.trim(),
+      );
+      setUsers((prev) => prev.filter((x) => x.id !== deleteTarget.id));
+      addToast(`${deleteTarget.username} 계정을 삭제했습니다`, "success");
+      closeDelete();
+    } catch (error: any) {
+      addToast(
+        error?.response?.data?.message ?? "계정을 삭제하지 못했습니다",
+        "error",
+      );
+    } finally {
+      setDeleting(false);
+    }
+  };
   const [restrictUntil, setRestrictUntil] = useState("");
   // 개인 메시지/공지 발송 모달
   const [messageOpen, setMessageOpen] = useState(false);
@@ -868,6 +899,16 @@ export function UsersTab({
                                     제재
                                   </Button>
                                 )}
+                                {/* 계정 삭제 — 관리자만, 다른 관리자는 안 됨(서버도 막는다). 로그인 못 하는 사용자의 탈퇴 요청용 */}
+                                {isAdmin && u.role !== "ADMIN" && (
+                                  <Button
+                                    size="sm"
+                                    variant="danger"
+                                    onClick={() => setDeleteTarget(u)}
+                                  >
+                                    삭제
+                                  </Button>
+                                )}
                               </div>
                             )}
                             <Button
@@ -1091,6 +1132,63 @@ export function UsersTab({
           size="lg"
         >
           <UserDetailContent user={detailUser} />
+        </Modal>
+      )}
+
+      {deleteTarget && (
+        <Modal
+          title={`${deleteTarget.username} 계정 삭제`}
+          onClose={closeDelete}
+        >
+          <div className="space-y-3" data-admin-delete-user>
+            <p className="break-keep text-sm text-text-secondary">
+              회원 탈퇴와 같은 처리예요. 계정과 연결된 데이터가 함께 지워지거나
+              끊기고, 되돌리려면 백업에서 복구해야 해요.
+            </p>
+            <div>
+              <label className="mb-1 block text-xs text-text-muted">
+                사유 *
+              </label>
+              <input
+                type="text"
+                value={deleteReason}
+                maxLength={500}
+                onChange={(e) => setDeleteReason(e.target.value)}
+                placeholder="예: 디스코드 로그인이 안 돼 본인이 삭제 요청"
+                className="w-full rounded-lg bg-bg-tertiary px-3 py-2 text-sm text-text-primary focus:outline-none focus:ring-1 focus:ring-accent-primary"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs text-text-muted">
+                확인 — 닉네임{" "}
+                <b className="text-text-primary">{deleteTarget.username}</b> 을
+                그대로 입력하세요
+              </label>
+              <input
+                type="text"
+                value={deleteConfirm}
+                onChange={(e) => setDeleteConfirm(e.target.value)}
+                aria-label="확인 닉네임"
+                className="w-full rounded-lg bg-bg-tertiary px-3 py-2 text-sm text-text-primary focus:outline-none focus:ring-1 focus:ring-red-500"
+              />
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <Button variant="outline" onClick={closeDelete}>
+                취소
+              </Button>
+              <Button
+                variant="danger"
+                onClick={handleDelete}
+                disabled={
+                  deleting ||
+                  !deleteReason.trim() ||
+                  deleteConfirm.trim() !== deleteTarget.username
+                }
+              >
+                {deleting ? "삭제하는 중…" : "계정 삭제"}
+              </Button>
+            </div>
+          </div>
         </Modal>
       )}
 

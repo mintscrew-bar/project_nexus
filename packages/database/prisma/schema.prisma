@@ -2009,6 +2009,7 @@ enum AdminAction {
   SHOP_BUNDLE // 상점 묶음 상품 만들기·바꾸기
   MATCH_DELETE // 내전 기록 삭제(무효 매치) — 메달 회수·전적 재계산 포함
   MATCH_RESULT_EDIT // 내전 승패 수정
+  USER_DELETE // 관리자 계정 삭제(로그인 못 하는 사용자의 탈퇴 요청 대신 처리)
 }
 
 enum VoteType {

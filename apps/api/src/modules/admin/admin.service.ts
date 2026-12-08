@@ -559,6 +559,46 @@ export class AdminService {
     return result;
   }
 
+  /**
+   * 관리자 계정 삭제 — 로그인을 못 해 스스로 탈퇴할 수 없는 사용자의 요청을 대신 처리한다.
+   * 회원 탈퇴(UserService.deleteAccount)와 같은 처리: 사용자 행을 지우고 연관 데이터는 DB 규칙대로(Cascade·SetNull).
+   * 실수 방지 — 닉네임을 그대로 다시 받고, 자기 자신·다른 관리자는 지울 수 없다.
+   * 기록을 먼저 남긴다(지운 뒤엔 누구였는지 알 수 없다).
+   */
+  async deleteUser(
+    targetUserId: string,
+    requesterId: string,
+    confirmUsername: string,
+    reason: string,
+  ) {
+    if (targetUserId === requesterId)
+      throw new BadRequestException("자신의 계정은 여기서 지울 수 없습니다.");
+    const user = await this.prisma.user.findUnique({
+      where: { id: targetUserId },
+      select: { id: true, username: true, role: true },
+    });
+    if (!user) throw new NotFoundException("유저를 찾을 수 없습니다.");
+    if (user.role === "ADMIN")
+      throw new ForbiddenException("다른 관리자 계정은 지울 수 없습니다.");
+    if (confirmUsername.trim() !== user.username)
+      throw new BadRequestException(
+        "확인 닉네임이 계정 닉네임과 다릅니다. 그대로 입력해 주세요.",
+      );
+
+    await this.logAction(
+      requesterId,
+      AdminAction.USER_DELETE,
+      "user",
+      user.id,
+      {
+        username: user.username,
+        reason,
+      },
+    );
+    await this.prisma.user.delete({ where: { id: user.id } });
+    return { ok: true as const, username: user.username };
+  }
+
   async banUser(
     targetUserId: string,
     requesterId: string,
