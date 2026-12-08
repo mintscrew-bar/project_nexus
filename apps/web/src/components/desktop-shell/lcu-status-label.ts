@@ -10,7 +10,14 @@ export interface LcuStatusLabel {
   text: string;
 }
 
-export function lcuStatusLabel(status: DesktopStatus | null): LcuStatusLabel {
+export function lcuStatusLabel(
+  status: DesktopStatus | null,
+  bridgeError?: string | null,
+): LcuStatusLabel {
+  // 사이트가 앱 본체에 상태를 묻지 못함 — 롤과는 별개 문제라 따로 알린다(설정 → 데스크톱 앱 「앱 진단」)
+  if (!status && bridgeError) {
+    return { tone: "wait", text: "앱 연결 오류" };
+  }
   if (!status || status.lcu !== "connected") {
     return { tone: "wait", text: "롤 대기 중" };
   }

@@ -12,6 +12,8 @@ export interface DesktopBridgeState {
   ready: boolean;
   bridge: NexusDesktopBridge | null;
   status: DesktopStatus | null;
+  /** 앱 본체에 상태를 묻다 실패한 이유 — 있으면 사이트↔앱 통로가 막힌 것(진단용) */
+  error: string | null;
 }
 
 // 다리는 본체가 페이지 스크립트보다 먼저 넣어 두고 바뀌지 않는다 — 구독할 변화가 없다
@@ -31,18 +33,22 @@ export function useDesktopBridge(): DesktopBridgeState {
     readBridgeOnServer,
   );
   const [status, setStatus] = useState<DesktopStatus | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!bridge) return;
     let alive = true;
     const apply = (next: DesktopStatus) => {
-      if (alive) setStatus(next);
+      if (!alive) return;
+      setStatus(next);
+      setError(null);
     };
     bridge
       .status()
       .then(apply)
-      .catch(() => {
-        // 본체가 아직 준비 전이면 다음 상태 알림을 기다린다
+      .catch((reason: unknown) => {
+        // 본체가 아직 준비 전이면 다음 상태 알림을 기다린다. 이유는 남겨 둔다(앱 진단·제목 표시줄)
+        if (alive) setError(describeBridgeError(reason));
       });
     const unsubscribe = bridge.onStatus(apply);
     return () => {
@@ -55,5 +61,17 @@ export function useDesktopBridge(): DesktopBridgeState {
     ready: bridge !== undefined,
     bridge: bridge ?? null,
     status: bridge ? status : null,
+    error: bridge ? error : null,
   };
+}
+
+/** 앱 본체 명령이 실패한 이유를 사람이 읽을 글로 — 문자열·Error·그 밖의 값 */
+export function describeBridgeError(reason: unknown): string {
+  if (typeof reason === "string") return reason;
+  if (reason instanceof Error) return reason.message;
+  try {
+    return JSON.stringify(reason);
+  } catch {
+    return String(reason);
+  }
 }

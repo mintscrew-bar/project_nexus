@@ -20,8 +20,8 @@ const TONE_DOT: Record<"ok" | "wait" | "live", string> = {
  * 빈 곳을 끌면 창이 움직이고, 두 번 누르면 최대화. 오른쪽에 친구창·창 버튼.
  */
 export function DesktopTitleBar() {
-  const { bridge, status } = useDesktopBridge();
-  const label = lcuStatusLabel(status);
+  const { bridge, status, error } = useDesktopBridge();
+  const label = lcuStatusLabel(status, error);
   const socialOpen = useFriendStore((s) => s.isOpen && !s.routeHidden);
   const toggleSocial = useFriendStore((s) => s.togglePanel);
   // 로그아웃이면 친구창이 없다 — 버튼도 숨긴다
@@ -54,7 +54,11 @@ export function DesktopTitleBar() {
       <span className="ml-2.5 text-[13px] font-black tracking-[0.08em] text-text-primary">
         NEXUS
       </span>
-      <span className="ml-5 inline-flex items-center gap-2 whitespace-nowrap rounded-full bg-bg-tertiary px-3 py-1 text-xs font-semibold text-text-secondary">
+      <span
+        title={error ?? undefined}
+        data-lcu-label={label.text}
+        className="ml-5 inline-flex items-center gap-2 whitespace-nowrap rounded-full bg-bg-tertiary px-3 py-1 text-xs font-semibold text-text-secondary"
+      >
         <span className={cn("h-2 w-2 rounded-full", TONE_DOT[label.tone])} />
         {label.text}
       </span>

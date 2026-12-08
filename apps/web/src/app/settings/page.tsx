@@ -48,6 +48,7 @@ import { AddAccountModal } from "@/components/domain/AddAccountModal";
 import { BroadcastTokenSection } from "./_components/BroadcastTokenSection";
 import { DesktopAppSection } from "./_components/DesktopAppSection";
 import { WindowSizeSection } from "./_components/WindowSizeSection";
+import { DesktopDiagnostics } from "./_components/DesktopDiagnostics";
 import { StreamerSettingsSection } from "./_components/StreamerSettingsSection";
 import { CosmeticFxSection } from "./_components/CosmeticFxSection";
 import { useRiotStore } from "@/stores/riot-store";
@@ -1438,6 +1439,14 @@ export default function SettingsPage() {
                     </div>
                   </CardContent>
                 </Card>
+                {/* 앱 안에서만 — 사이트↔앱 본체 통로 진단(실제 PC 문제를 원격으로 보려고) */}
+                {desktop && (
+                  <Card>
+                    <CardContent className="pt-5">
+                      <DesktopDiagnostics />
+                    </CardContent>
+                  </Card>
+                )}
 
                 {/* 약관은 전용 페이지로 연결 — 내용 이중 관리 방지 */}
                 <LegalLink href="/terms" label="서비스 이용약관" />
