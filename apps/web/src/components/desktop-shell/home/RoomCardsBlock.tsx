@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import { GAMES } from "@nexus/types";
-import { cn } from "@/lib/utils";
 import { desktopApi, roomApi } from "@/lib/api-client";
 import { useAuthStore } from "@/stores/auth-store";
 import { roomStatusLabel } from "./room-progress";
@@ -19,29 +18,16 @@ const TEAM_MODE: Record<string, string> = {
 const lobbyHref = (room: { id: string; gameTitle?: string | null }) =>
   `/${GAMES[(room.gameTitle ?? "LOL") as "LOL" | "PUBG"].slug}/tournaments/${room.id}/lobby`;
 
-/** 자리 막대 — 10칸이 넘으면 비율 막대로 */
+/** 자리 막대 — 인원과 상관없이 막대 하나에 채운 비율(10인·40인 방이 같은 모양) */
 function Seats({ current, max }: { current: number; max: number }) {
-  if (max > 12) {
-    return (
-      <div className="h-[5px] rounded-sm bg-bg-elevated">
-        <div
-          className="h-full rounded-sm bg-accent-primary"
-          style={{ width: `${Math.min(100, (current / max) * 100)}%` }}
-        />
-      </div>
-    );
-  }
   return (
-    <div className="flex gap-[3px]">
-      {Array.from({ length: max }, (_, i) => (
-        <span
-          key={i}
-          className={cn(
-            "h-[5px] flex-1 rounded-sm",
-            i < current ? "bg-accent-primary" : "bg-bg-elevated",
-          )}
-        />
-      ))}
+    <div className="h-1.5 overflow-hidden rounded-sm bg-bg-elevated">
+      <div
+        className="h-full rounded-sm bg-accent-primary"
+        style={{
+          width: `${max > 0 ? Math.min(100, (current / max) * 100) : 0}%`,
+        }}
+      />
     </div>
   );
 }
