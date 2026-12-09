@@ -25,7 +25,6 @@
     "allow-desktop-window-start-drag",
     "allow-desktop-window-set-native-frame",
     "allow-desktop-install-update",
-    "allow-desktop-window-size",
-    "allow-desktop-window-set-size"
+    "allow-desktop-window-size"
   ]
 }

@@ -70,7 +70,6 @@ fn main() {
             bridge::desktop_window_set_native_frame,
             bridge::desktop_install_update,
             bridge::desktop_window_size,
-            bridge::desktop_window_set_size,
         ])
         .setup(move |app| {
             let handle = app.handle().clone();

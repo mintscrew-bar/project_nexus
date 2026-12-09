@@ -64,9 +64,8 @@
     // 앱 틀(제목 표시줄) — 기본 제목 표시줄을 끄고 사이트가 그린다
     windowMinimize: function () { return invoke("desktop_window_minimize"); },
     windowToggleMaximize: function () { return invoke("desktop_window_toggle_maximize"); },
-    // 본창 크기 — 롤 클라이언트처럼 세 가지 중에서(있으면 고정 크기 앱: 최대화 없음)
+    // 본창 크기 — 하나(1600×900)로 고정. 있으면 고정 크기 앱(최대화 없음)
     windowSize: function () { return invoke("desktop_window_size"); },
-    windowSetSize: function (id) { return invoke("desktop_window_set_size", { id: id }); },
     windowClose: function () { return invoke("desktop_window_close"); },
     windowStartDrag: function () { return invoke("desktop_window_start_drag"); },
     // 앱 틀이 그려지면 기본 테두리를 숨기고, 앱 틀이 없는 화면이면 다시 보인다

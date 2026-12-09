@@ -233,67 +233,27 @@ pub fn desktop_window_set_native_frame(
     webview.set_decorations(show).map_err(|e| e.to_string())
 }
 
-/// 창 크기 선택지 하나 — 설정 화면이 그린다
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct WindowSizeOption {
-    id: &'static str,
-    width: u32,
-    height: u32,
-    /// 이 화면(작업 표시줄 뺀 곳)에 들어가는지 — 안 들어가면 고를 수 없다
-    fits: bool,
-}
-
+/// 본창 크기 정보 — 크기는 하나(1600×900)라 고를 것은 없다. 이 명령이 있으면 사이트는 고정 크기 앱으로 본다
+/// (최대화 버튼을 숨김). 옛 사이트 화면이 고를 칸을 그리지 않게 options 는 비워 둔다.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct WindowSizeInfo {
-    current: &'static str,
-    options: Vec<WindowSizeOption>,
+    current: String,
+    options: Vec<()>,
+    zoom: f64,
 }
 
-/// 본창 크기(롤 클라이언트처럼 1024×576 · 1280×720 · 1600×900) — 지금 크기와 고를 수 있는 것
 #[tauri::command]
 pub fn desktop_window_size(
-    app: AppHandle,
     webview: WebviewWindow,
     request: Request<'_>,
 ) -> Result<WindowSizeInfo, String> {
     from_site(&webview, &request)?;
-    let main = app
-        .get_webview_window(window::MAIN)
-        .ok_or("본창이 없습니다")?;
-    let (ww, wh) = crate::window_size::work_area(&main);
     Ok(WindowSizeInfo {
-        current: crate::window_size::current().id(),
-        options: nexus_core::WindowSize::ALL
-            .iter()
-            .map(|size| {
-                let (w, h) = size.logical();
-                WindowSizeOption {
-                    id: size.id(),
-                    width: w as u32,
-                    height: h as u32,
-                    fits: size.fits(ww, wh),
-                }
-            })
-            .collect(),
+        current: "1600x900".into(),
+        options: Vec::new(),
+        zoom: crate::window_size::current_zoom(),
     })
-}
-
-/// 본창 크기 바꾸기 — 다음에 켤 때도 이 크기
-#[tauri::command]
-pub fn desktop_window_set_size(
-    app: AppHandle,
-    webview: WebviewWindow,
-    request: Request<'_>,
-    id: String,
-) -> Result<(), String> {
-    from_site(&webview, &request)?;
-    let size = nexus_core::WindowSize::parse(&id).ok_or("모르는 크기입니다")?;
-    let main = app
-        .get_webview_window(window::MAIN)
-        .ok_or("본창이 없습니다")?;
-    crate::window_size::choose(&app, &main, size)
 }
 
 /// 제목 표시줄 「다시 시작」 — 받아 둔 새 버전을 설치하고 다시 켠다.

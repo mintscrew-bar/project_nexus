@@ -29,7 +29,8 @@ export function WindowSizeSection() {
     };
   }, [bridge]);
 
-  if (!info) return null;
+  // 0.1.7 부터 창 크기는 하나(1600×900)라 고를 게 없다 — 고를 수 있는 옛 앱(0.1.5·0.1.6)에서만 보인다
+  if (!info || info.options.length < 2) return null;
 
   const choose = async (id: string) => {
     if (!bridge?.windowSetSize) return;

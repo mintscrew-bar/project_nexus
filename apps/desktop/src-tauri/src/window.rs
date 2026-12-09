@@ -60,9 +60,9 @@ fn route(app: &AppHandle, url: &Url, site: &Url) -> bool {
 static NEXT_SECONDARY: AtomicU32 = AtomicU32::new(1);
 
 fn create(app: &AppHandle, start: Url) {
-    // 본창은 롤 클라이언트처럼 고정 크기 셋 중 하나 — 만든 뒤 저장한 크기로 맞춘다(window_size)
-    if let Some(window) = build_site_window(app, MAIN, start, (1280.0, 720.0)) {
-        crate::window_size::apply_saved(app, &window);
+    // 본창은 하나의 고정 크기(1600×900, 작은 화면이면 같은 비율로 줄임) — window_size
+    if let Some(window) = build_site_window(app, MAIN, start, (1600.0, 900.0)) {
+        crate::window_size::apply_fit(&window);
     }
 }
 
@@ -89,7 +89,7 @@ fn build_site_window(
         // 기본 테두리로 시작한다 — 본창은 사이트 앱 틀이 그려지면 숨기고(다리), 보조 창은 그대로 쓴다.
         // 사이트가 안 떠도(서버 오류·오프라인) 창을 옮기고 닫을 수 있다
         .inner_size(size.0, size.1)
-        // 본창은 크기를 끌어 바꾸지 않는다(설정에서 세 가지 중 고른다, 최대화 없음 — 롤 클라이언트처럼).
+        // 본창은 크기를 끌어 바꾸지 않는다(크기 하나, 최대화 없음).
         // 보조 창(방송 조작 등)은 평범한 창
         .resizable(!is_main)
         .maximizable(!is_main)
@@ -97,7 +97,7 @@ fn build_site_window(
         // 넥서스 출처에서만 window.nexusDesktop 을 연다(스크립트 안에서 출처 확인)
         .initialization_script(crate::bridge::init_script(label == MAIN))
         .on_navigation(move |url| route(&opener, url, &site))
-        // 페이지를 새로 열 때마다 본창 확대 배율을 다시 건다(사이트는 늘 1280×720 기준으로 그린다)
+        // 페이지를 새로 열 때마다 본창 확대 배율을 다시 건다(사이트는 늘 1600×900 기준으로 그린다)
         .on_page_load(move |webview, payload| {
             if is_main
                 && matches!(
@@ -105,7 +105,7 @@ fn build_site_window(
                     PageLoadEvent::Started | PageLoadEvent::Finished
                 )
             {
-                let _ = webview.set_zoom(crate::window_size::current().zoom());
+                let _ = webview.set_zoom(crate::window_size::current_zoom());
             }
         })
         // target=_blank·window.open — 바깥 주소는 브라우저, 앱 안 주소는 같은 규칙의 창을 하나 더,

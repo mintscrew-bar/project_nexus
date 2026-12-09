@@ -226,75 +226,36 @@ pub fn presence_due(
     now.is_some() && since_sent >= heartbeat
 }
 
-/// 앱 창 크기 — 롤 클라이언트처럼 16:9 세 가지 중에서 고른다(사용자 결정 2026-12-08).
-/// 사이트는 언제나 1280×720(논리 픽셀) 기준으로 그리고, 창이 통째로 확대·축소한다.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum WindowSize {
-    Small,
-    Medium,
-    Large,
+/// 앱 창 크기 — 하나로 고정(2026-12-09 사용자 결정: 「앱창 크기 그냥 하나로 하자」).
+/// 사이트는 늘 1600×900(논리 픽셀) 기준으로 그린다.
+pub const WINDOW_BASE_WIDTH: f64 = 1600.0;
+pub const WINDOW_BASE_HEIGHT: f64 = 900.0;
+
+/// 실제로 쓸 창 크기와 웹뷰 확대 배율
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct WindowFit {
+    pub width: f64,
+    pub height: f64,
+    /// 창 폭 ÷ 1600 — 사이트가 보는 화면 폭이 늘 1600 이 되게
+    pub zoom: f64,
 }
 
-/// 사이트가 그리는 기준 폭 — 이 폭에서 배율 1
-pub const WINDOW_BASE_WIDTH: f64 = 1280.0;
-
-impl WindowSize {
-    pub const ALL: [WindowSize; 3] = [WindowSize::Small, WindowSize::Medium, WindowSize::Large];
-    /// 처음 켤 때(들어가면)
-    pub const DEFAULT: WindowSize = WindowSize::Medium;
-
-    /// 창 안쪽 크기(논리 픽셀 — 윈도우 배율을 곱하기 전)
-    pub fn logical(self) -> (f64, f64) {
-        match self {
-            WindowSize::Small => (1024.0, 576.0),
-            WindowSize::Medium => (1280.0, 720.0),
-            WindowSize::Large => (1600.0, 900.0),
-        }
+/// 화면 작업 영역(작업 표시줄 뺀 곳, 논리 픽셀)에 맞춘 창 — 들어가면 1600×900,
+/// 안 들어가면 들어가는 가장 큰 16:9 로 줄이고 내용도 같은 비율로 줄인다
+pub fn fit_window(work_width: f64, work_height: f64) -> WindowFit {
+    let scale = (work_width / WINDOW_BASE_WIDTH)
+        .min(work_height / WINDOW_BASE_HEIGHT)
+        .min(1.0);
+    // 아주 작은 화면이어도 글자가 읽히는 선(0.6배)까지만
+    let scale = if scale.is_finite() {
+        scale.max(0.6)
+    } else {
+        1.0
+    };
+    let width = (WINDOW_BASE_WIDTH * scale).floor();
+    WindowFit {
+        width,
+        height: (WINDOW_BASE_HEIGHT * scale).floor(),
+        zoom: width / WINDOW_BASE_WIDTH,
     }
-
-    /// 웹뷰 확대 배율 — 사이트가 보는 화면 폭이 늘 1280 이 되게
-    pub fn zoom(self) -> f64 {
-        self.logical().0 / WINDOW_BASE_WIDTH
-    }
-
-    /// 저장·다리용 이름 ("1280x720")
-    pub fn id(self) -> &'static str {
-        match self {
-            WindowSize::Small => "1024x576",
-            WindowSize::Medium => "1280x720",
-            WindowSize::Large => "1600x900",
-        }
-    }
-
-    pub fn parse(raw: &str) -> Option<WindowSize> {
-        let raw = raw.trim();
-        WindowSize::ALL.into_iter().find(|size| size.id() == raw)
-    }
-
-    /// 화면 작업 영역(작업 표시줄 뺀 곳, 논리 픽셀)에 창이 다 들어가는지
-    pub fn fits(self, work_width: f64, work_height: f64) -> bool {
-        let (w, h) = self.logical();
-        w <= work_width && h <= work_height
-    }
-}
-
-/// 켤 때 쓸 창 크기 — 저장한 크기가 화면에 들어가면 그것, 아니면 들어가는 것 중 가장 큰 것(기본보다 크진 않게),
-/// 아무것도 안 들어가면 가장 작은 것
-pub fn choose_window_size(
-    saved: Option<WindowSize>,
-    work_width: f64,
-    work_height: f64,
-) -> WindowSize {
-    if let Some(size) = saved {
-        if size.fits(work_width, work_height) {
-            return size;
-        }
-    }
-    let ceiling = saved.unwrap_or(WindowSize::DEFAULT);
-    WindowSize::ALL
-        .into_iter()
-        .rev()
-        .filter(|size| size.logical().0 <= ceiling.logical().0)
-        .find(|size| size.fits(work_width, work_height))
-        .unwrap_or(WindowSize::Small)
 }

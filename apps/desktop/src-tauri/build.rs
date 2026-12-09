@@ -19,7 +19,6 @@ fn main() {
             "desktop_window_set_native_frame",
             "desktop_install_update",
             "desktop_window_size",
-            "desktop_window_set_size",
         ]),
     ))
     .expect("타우리 빌드 준비 실패");

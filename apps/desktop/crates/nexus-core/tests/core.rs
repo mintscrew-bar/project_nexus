@@ -283,38 +283,23 @@ fn presence_due_sends_on_change_and_heartbeat() {
     assert!(!presence_due(&None, &None, Duration::from_secs(600), hb));
 }
 
-// 창 크기 — 롤 클라이언트처럼 16:9 세 가지, 화면은 1280×720 기준으로 통째로 확대·축소
+// 창 크기 — 하나(1600×900)로 고정. 화면에 안 들어가면 들어가는 가장 큰 16:9 로 줄이고 내용도 같은 비율로(2026-12-09 사용자 결정)
 #[test]
-fn window_presets_like_lol_client() {
-    assert_eq!(WindowSize::ALL.len(), 3);
-    assert_eq!(WindowSize::Small.logical(), (1024.0, 576.0));
-    assert_eq!(WindowSize::Medium.logical(), (1280.0, 720.0));
-    assert_eq!(WindowSize::Large.logical(), (1600.0, 900.0));
-    // 사이트는 언제나 1280×720 으로 그린다 — 작은 창 0.8배, 큰 창 1.25배
-    assert_eq!(WindowSize::Small.zoom(), 0.8);
-    assert_eq!(WindowSize::Medium.zoom(), 1.0);
-    assert_eq!(WindowSize::Large.zoom(), 1.25);
-    assert_eq!(WindowSize::parse("1600x900"), Some(WindowSize::Large));
-    assert_eq!(WindowSize::parse(" 1024x576\n"), Some(WindowSize::Small));
-    assert_eq!(WindowSize::parse("800x600"), None);
-    assert_eq!(WindowSize::Large.id(), "1600x900");
+fn window_is_one_size_1600x900() {
+    let fit = fit_window(1920.0, 1040.0);
+    assert_eq!((fit.width, fit.height), (1600.0, 900.0));
+    assert_eq!(fit.zoom, 1.0);
 }
 
 #[test]
-fn window_size_fits_work_area() {
-    // 1920×1080 화면 125% 배율 → 작업 영역 약 1536×824(논리) — 1600×900 은 안 들어간다
-    assert!(WindowSize::Medium.fits(1536.0, 824.0));
-    assert!(!WindowSize::Large.fits(1536.0, 824.0));
-    // 저장한 크기가 들어가면 그대로, 안 들어가면 들어가는 것 중 가장 큰 것, 아무것도 안 들어가면 가장 작은 것
-    assert_eq!(
-        choose_window_size(Some(WindowSize::Large), 1920.0, 1040.0),
-        WindowSize::Large
-    );
-    assert_eq!(
-        choose_window_size(Some(WindowSize::Large), 1536.0, 824.0),
-        WindowSize::Medium
-    );
-    assert_eq!(choose_window_size(None, 2560.0, 1400.0), WindowSize::Medium);
-    assert_eq!(choose_window_size(None, 1200.0, 700.0), WindowSize::Small);
-    assert_eq!(choose_window_size(None, 900.0, 500.0), WindowSize::Small);
+fn window_shrinks_to_fit_small_screens() {
+    // 1920×1080 화면 125% 배율 → 작업 영역 약 1536×824(논리) — 높이에 맞춰 줄인다
+    let fit = fit_window(1536.0, 824.0);
+    assert!(fit.width <= 1536.0 && fit.height <= 824.0);
+    // 16:9 그대로, 내용도 같은 비율로 줄어 사이트는 늘 1600 폭으로 그린다
+    assert!((fit.width / fit.height - 16.0 / 9.0).abs() < 0.01);
+    assert!((fit.width / fit.zoom - 1600.0).abs() < 1.0);
+    assert!(fit.zoom < 1.0 && fit.zoom > 0.85);
+    // 화면 정보를 모르면(아주 큰 값) 기본 크기
+    assert_eq!(fit_window(f64::MAX, f64::MAX).zoom, 1.0);
 }
