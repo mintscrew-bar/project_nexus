@@ -21,42 +21,9 @@ import {
   useRecordsHistory,
   useRecordsProfile,
 } from "./records-data";
-
-const TIER_KO: Record<string, string> = {
-  IRON: "아이언",
-  BRONZE: "브론즈",
-  SILVER: "실버",
-  GOLD: "골드",
-  PLATINUM: "플래티넘",
-  EMERALD: "에메랄드",
-  DIAMOND: "다이아몬드",
-  MASTER: "마스터",
-  GRANDMASTER: "그랜드마스터",
-  CHALLENGER: "챌린저",
-};
+import { Stat, TIER_KO } from "./parts";
 
 type Tab = "inhouse" | "riot";
-
-/** 숫자 블록 하나 — 라벨 · 큰 숫자 · 보조 글자 */
-function Stat({
-  label,
-  value,
-  sub,
-}: {
-  label: string;
-  value: string;
-  sub?: string;
-}) {
-  return (
-    <div className="flex min-w-0 flex-col justify-between rounded-lg bg-bg-tertiary px-4 py-3">
-      <span className="text-xs font-bold text-text-muted">{label}</span>
-      <span className="text-[22px] font-extrabold leading-tight tabular-nums text-text-primary">
-        {value}
-      </span>
-      <span className="truncate text-[11px] text-text-muted">{sub ?? ""}</span>
-    </div>
-  );
-}
 
 /**
  * 데스크톱 앱 전적 탭(시안 R2 — docs/features/desktop-app-mockups/records.html?v=r2).
