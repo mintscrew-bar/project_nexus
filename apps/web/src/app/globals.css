@@ -2926,6 +2926,15 @@ html.cfx-off .nfx-root {
 .nexus-desktop.nx-no-frame body {
   padding: 0;
 }
+/*
+ * 화면 가운데 뜨는 창(Modal·승리 화면·프로필 창 등, data-app-overlay) — 본문 자리 안에서만 가운데.
+ * 창 겹이 화면 전체(inset-0)를 잡으면 왼쪽 메뉴(z-55)·제목 표시줄(z-60) 밑으로
+ * 넓은 창의 왼쪽 72px·위 40px 이 들어가 잘렸다(경기 상세 창, 2026-12-09).
+ */
+.nexus-desktop [data-app-overlay] {
+  top: 40px;
+  left: 72px;
+}
 /* 친구창 — 본문 위에 겹쳐 뜨는 패널 */
 .nexus-desktop [data-desktop-social] {
   box-shadow: -18px 0 40px rgb(0 0 0 / 0.5);

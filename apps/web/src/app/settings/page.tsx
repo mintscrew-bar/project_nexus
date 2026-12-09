@@ -1504,7 +1504,10 @@ export default function SettingsPage() {
 
       {/* 이의신청 모달 */}
       {isAppealModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60">
+        <div
+          data-app-overlay
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60"
+        >
           <div className="bg-bg-secondary rounded-xl p-6 w-full max-w-md shadow-xl border border-bg-tertiary">
             <h2 className="text-lg font-bold text-text-primary mb-2">
               이의신청

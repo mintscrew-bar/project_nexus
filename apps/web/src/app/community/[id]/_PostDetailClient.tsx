@@ -1188,7 +1188,10 @@ export default function PostDetailClient() {
 
       {/* 신고 모달 */}
       {reportTarget && (
-        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 p-4">
+        <div
+          data-app-overlay
+          className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 p-4"
+        >
           <div className="bg-bg-secondary border border-bg-elevated rounded-xl w-full max-w-sm shadow-xl">
             <div className="flex items-center justify-between px-4 py-3 border-b border-bg-tertiary">
               <h3 className="text-sm font-semibold text-text-primary flex items-center gap-2">

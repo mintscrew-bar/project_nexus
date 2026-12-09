@@ -734,7 +734,10 @@ export function PlayerProfileModal({
 
           {/* ─── 유저 신고 모달 ──────────────────────────────────── */}
           {reportOpen && (
-            <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
+            <div
+              data-app-overlay
+              className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
+            >
               <div className="w-full max-w-sm rounded-xl border border-bg-elevated bg-bg-secondary shadow-xl">
                 {/* 헤더 */}
                 <div className="flex items-center justify-between border-b border-bg-tertiary px-4 py-3">

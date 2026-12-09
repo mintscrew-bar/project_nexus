@@ -274,7 +274,10 @@ export function Modal({
   size?: "md" | "lg";
 }) {
   return (
-    <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4">
+    <div
+      data-app-overlay
+      className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4"
+    >
       <div
         className={cn(
           "max-h-[90vh] w-full overflow-y-auto rounded-xl border border-bg-tertiary bg-bg-secondary",
