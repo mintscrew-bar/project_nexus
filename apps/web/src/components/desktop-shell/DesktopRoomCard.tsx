@@ -60,9 +60,9 @@ type CardParticipant = {
 /**
  * 데스크톱 앱 방 카드(시안 T1b — docs/features/desktop-app-mockups/room-cards.html).
  * 왼쪽 인원 칸: 맨 위 팀 구성 방식, 큰 인원 숫자, 칸 자체가 채운 비율만큼 아래서 차오른다.
- * 오른쪽: 방 이름(비공개 자물쇠) → 방장 → 참가자 얼굴·친구 수 → 상태와 들어가기 버튼.
- * 색은 회색·흰색 바탕 — 강조색은 버튼과 내 방, 빨강은 방송 중 점에만.
- * 버튼 없이 카드 전체를 눌러도 들어간다. 들어갈 수 없는 방(진행 중인 남의 방)은 눌리지 않는다(room-entry).
+ * 오른쪽: 방 이름(비공개 자물쇠) → 방장 → 참가자 얼굴·친구 수 → 상태(마우스를 올리면 「들어가기 →」).
+ * 색은 회색·흰색 바탕 — 강조색은 내 방과 올렸을 때 글자, 빨강은 방송 중 점에만.
+ * 버튼은 두지 않는다 — 카드 전체를 누르면 들어간다(2026-12-09 사용자 결정). 들어갈 수 없는 방(진행 중인 남의 방)은 눌리지 않는다(room-entry).
  */
 export function DesktopRoomCard({
   room,
@@ -212,20 +212,14 @@ export function DesktopRoomCard({
               {room.streamerMode ? " · 스트리머 모드" : ""}
             </span>
           )}
+          {/* 버튼 없이 카드 전체가 들어가기 — 마우스를 올리면 무엇을 하는지만 글자로 */}
           {canEnter && (
-            <span
-              className={cn(
-                "ml-auto whitespace-nowrap rounded-md px-3.5 py-1.5 text-xs font-extrabold",
-                room.isPrivate && !mine
-                  ? "bg-bg-elevated text-text-primary"
-                  : "bg-accent-primary text-white",
-              )}
-            >
+            <span className="ml-auto whitespace-nowrap text-xs font-extrabold text-accent-primary opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">
               {mine
-                ? "돌아가기"
+                ? "돌아가기 →"
                 : enterAs === "watch" && isFull
-                  ? "관전하기"
-                  : "들어가기"}
+                  ? "관전하기 →"
+                  : "들어가기 →"}
             </span>
           )}
         </div>
