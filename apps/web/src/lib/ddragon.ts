@@ -112,13 +112,14 @@ export function invalidateDdragonVersion(): void {
 // ────────────────────────────────────────────────────────────
 
 const DDRAGON_CDN = "https://ddragon.leagueoflegends.com/cdn";
-const COMMUNITY_DRAGON_PERK =
-  "https://raw.communitydragon.org/latest/plugins/rcp-be-lol-game-data/global/default/v1/perk-images";
 
 /**
- * 룬 아이콘 CDN URL.
+ * 룬 아이콘 URL.
  * - iconPath가 있으면(룬 메타데이터에서 가져온 경우) 공식 DDragon 사용
- * - 없으면(rune ID 만 알 때) Community Dragon의 ID 기반 URL 사용
+ * - 없으면(rune ID 만 알 때) 로컬 아이콘 /icons/perks/{ID}.png — 계열·룬·능력치 파편 전부
+ *   scripts/update-ddragon-assets.mjs 가 매일 받아 둔다.
+ *   (예전엔 Community Dragon 의 perk-images/{ID}.png 를 썼는데 그런 주소가 없어 전부 404 —
+ *    전적의 룬 그림이 모두 비어 보였다. 2026-12-10)
  */
 export function runeIconUrl(opts: {
   iconPath?: string;
@@ -127,8 +128,7 @@ export function runeIconUrl(opts: {
   if (opts.iconPath) {
     return `${DDRAGON_CDN}/img/${opts.iconPath}`;
   }
-  // Community Dragon: ID 기반으로 안정적으로 접근 가능
-  return `${COMMUNITY_DRAGON_PERK}/${opts.runeId}.png`;
+  return `/icons/perks/${opts.runeId}.png`;
 }
 
 /** 아이템 아이콘 CDN URL */
@@ -151,7 +151,7 @@ export function summonerSpellIconUrl(
 
 /** 룬 스타일(계열) 아이콘 CDN URL */
 export function runeStyleIconUrl(styleId: number): string {
-  return `${COMMUNITY_DRAGON_PERK}/${styleId}.png`;
+  return `/icons/perks/${styleId}.png`;
 }
 
 /**

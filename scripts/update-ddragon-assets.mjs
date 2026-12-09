@@ -10,6 +10,7 @@
  *   - icons/items/{아이템ID}.png        (item.json 의 전체 키)
  *   - icons/spells/{주문키}.png         (summoner.json 의 image.full)
  *   - icons/perks/{룬ID}.png            (runesReforged.json 의 계열·룬 icon 경로)
+ *   - icons/perks/{파편ID}.png          (능력치 파편 — DDragon 에 없어 Community Dragon 에서)
  *   - src/lib/ddragon-champion-ids.ts   (숫자 ID → 챔피언 키 표)
  *   - api data-dragon.service.ts 의 FALLBACK_DDRAGON_VERSION 상수
  *
@@ -36,6 +37,12 @@ const API_DDRAGON_FILE = path.join(
   "apps/api/src/modules/riot/data-dragon.service.ts",
 );
 const BASE = "https://ddragon.leagueoflegends.com";
+/**
+ * 능력치 파편(5001~5013)은 runesReforged.json 에 없다 — Community Dragon 의 perks.json 에서 그림 경로를 찾는다.
+ * (룬 ID 로 바로 가는 perk-images/{ID}.png 주소는 없다 — 404. 2026-12-10 룬 그림이 전부 비어 보이던 원인)
+ */
+const CDRAGON =
+  "https://raw.communitydragon.org/latest/plugins/rcp-be-lol-game-data/global/default";
 /** 동시 다운로드 수. DDragon 은 정적 CDN 이라 여유 있지만 과하게 몰지 않는다 */
 const CONCURRENCY = 16;
 
@@ -124,6 +131,15 @@ async function main() {
         });
       }
     }
+  }
+  // 능력치 파편 — perks.json 의 iconPath(/lol-game-data/assets/...)를 Community Dragon 주소로(경로는 소문자)
+  const cdPerks = await (await fetch(`${CDRAGON}/v1/perks.json`)).json();
+  for (const perk of cdPerks) {
+    if (perk.id < 5000 || perk.id >= 5100 || !perk.iconPath) continue;
+    perkJobs.push({
+      url: `${CDRAGON}/${perk.iconPath.replace("/lol-game-data/assets/", "").toLowerCase()}`,
+      file: path.join(ICONS, "perks", `${perk.id}.png`),
+    });
   }
   failures += await downloadAll(perkJobs, "룬");
 
