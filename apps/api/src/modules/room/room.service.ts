@@ -1762,6 +1762,8 @@ export class RoomService {
                 id: true,
                 userId: true,
                 role: true,
+                // 앱 방 카드의 참가자 얼굴·친구 표시 — 사진·닉네임만
+                user: { select: { avatar: true, username: true } },
               },
             },
           },

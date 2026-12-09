@@ -1598,6 +1598,20 @@ describe("RoomService", () => {
     });
   });
 
+  describe("listRoomsPage — 앱 방 카드 참가자 얼굴", () => {
+    it("참가자마다 사진·닉네임을 함께 받는다(앱 방 카드 얼굴·친구 표시)", async () => {
+      prisma.room.findMany = jest.fn().mockResolvedValue([]);
+      prisma.room.count = jest.fn().mockResolvedValue(0);
+      await service.listRoomsPage({ limit: 10 });
+      const include = prisma.room.findMany.mock.calls[0][0].include;
+      expect(include.participants.select).toMatchObject({
+        userId: true,
+        role: true,
+        user: { select: { avatar: true, username: true } },
+      });
+    });
+  });
+
   describe("updateRoomSettings — 정원 검증", () => {
     const pubgRoom = (mode: string, maxParticipants: number) => ({
       id: "room-1",
