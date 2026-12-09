@@ -8,6 +8,8 @@ interface DesktopRoomCardProps {
   currentUserId?: string;
   /** 사이트 방 카드와 같은 들어가기 동작 */
   onClick: () => void;
+  /** 놓이는 자리에 맞춘 바탕 — 같은 색 블록 안(앱 홈)에선 한 단계 다르게 */
+  className?: string;
 }
 
 const STATUS_TEXT: Record<string, string> = {
@@ -47,6 +49,7 @@ export function DesktopRoomCard({
   room,
   currentUserId,
   onClick,
+  className,
 }: DesktopRoomCardProps) {
   const { currentPlayers, isFull, canEnter, enterAs, occupancy } = getRoomEntry(
     room,
@@ -69,6 +72,7 @@ export function DesktopRoomCard({
         mine &&
           "bg-gradient-to-r from-accent-primary/20 via-accent-primary/5 to-transparent",
         canEnter ? "cursor-pointer hover:bg-bg-elevated" : "opacity-75",
+        className,
       )}
     >
       <div className="flex flex-wrap gap-1.5">

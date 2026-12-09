@@ -10,6 +10,10 @@ export interface RoomEntryInput {
   maxParticipants: number;
   allowSpectators?: boolean;
   participants?: { userId?: string; role?: string }[];
+  /** 참가자 목록이 없는 요약(앱 홈의 참가 중인 방) — 인원 수 */
+  currentPlayers?: number;
+  /** 참가자 목록이 없는 요약에서 내가 참가 중인지(앱 홈의 참가 중인 방) */
+  joined?: boolean;
 }
 
 export type RoomEnterAs = "return" | "join" | "watch" | null;
@@ -19,12 +23,14 @@ export function getRoomEntry(
   currentUserId?: string | null,
 ) {
   const participants = room.participants ?? [];
-  const currentPlayers = participants.filter(
-    (p) => p.role !== "SPECTATOR",
-  ).length;
+  // 참가자 목록이 오면 그것으로 세고, 없는 요약이면 인원 수를 그대로 쓴다
+  const currentPlayers = room.participants
+    ? participants.filter((p) => p.role !== "SPECTATOR").length
+    : (room.currentPlayers ?? 0);
   const isFull = currentPlayers >= room.maxParticipants;
   const isParticipant =
-    !!currentUserId && participants.some((p) => p.userId === currentUserId);
+    !!room.joined ||
+    (!!currentUserId && participants.some((p) => p.userId === currentUserId));
   const canJoinAsPlayer = room.status === "WAITING" && !isFull;
   const canWatch =
     room.status === "WAITING" && isFull && room.allowSpectators !== false;

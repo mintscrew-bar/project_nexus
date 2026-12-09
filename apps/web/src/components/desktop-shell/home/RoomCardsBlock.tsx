@@ -5,32 +5,11 @@ import { useQuery } from "@tanstack/react-query";
 import { GAMES } from "@nexus/types";
 import { desktopApi, roomApi } from "@/lib/api-client";
 import { useAuthStore } from "@/stores/auth-store";
-import { roomStatusLabel } from "./room-progress";
-
-const TEAM_MODE: Record<string, string> = {
-  AUCTION: "경매",
-  SNAKE_DRAFT: "스네이크",
-  AUTO_BALANCE: "자동 밸런스",
-  CAPTAIN_DRAFT: "팀장 드래프트",
-  FREE_SELECT: "자유 팀 선택",
-};
+import { useRouter } from "next/navigation";
+import { DesktopRoomCard } from "@/components/desktop-shell/DesktopRoomCard";
 
 const lobbyHref = (room: { id: string; gameTitle?: string | null }) =>
   `/${GAMES[(room.gameTitle ?? "LOL") as "LOL" | "PUBG"].slug}/tournaments/${room.id}/lobby`;
-
-/** 자리 막대 — 인원과 상관없이 막대 하나에 채운 비율(10인·40인 방이 같은 모양) */
-function Seats({ current, max }: { current: number; max: number }) {
-  return (
-    <div className="h-1.5 overflow-hidden rounded-sm bg-bg-elevated">
-      <div
-        className="h-full rounded-sm bg-accent-primary"
-        style={{
-          width: `${max > 0 ? Math.min(100, (current / max) * 100) : 0}%`,
-        }}
-      />
-    </div>
-  );
-}
 
 /**
  * 앱 홈 「들어갈 수 있는 내전」(시안 M2 오른쪽 위) — 방 카드 두 장.
@@ -38,6 +17,8 @@ function Seats({ current, max }: { current: number; max: number }) {
  */
 export function RoomCardsBlock() {
   const loggedIn = useAuthStore((s) => s.isAuthenticated);
+  const userId = useAuthStore((s) => s.user?.id);
+  const router = useRouter();
   const { data: home } = useQuery({
     queryKey: ["desktop", "home"],
     queryFn: desktopApi.home,
@@ -55,8 +36,8 @@ export function RoomCardsBlock() {
     (r) => r.id !== active?.id,
   );
   const cards = [
-    ...(active ? [{ ...active, mine: true }] : []),
-    ...open.map((r) => ({ ...r, mine: false })),
+    ...(active ? [{ ...active, joined: true }] : []),
+    ...open,
   ].slice(0, 2);
 
   return (
@@ -88,46 +69,17 @@ export function RoomCardsBlock() {
           지금 모집 중인 내전이 없어요. 방을 열어 친구를 불러 보세요.
         </p>
       ) : (
+        // 내전 탭과 같은 카드 — 배지(참가 중·스트리머 모드·방송 중·비공개·Discord·방식)·들어가기 규칙이 같다
         <div className="grid min-h-0 flex-1 grid-cols-2 gap-3">
-          {cards.map((room) => {
-            const current =
-              room.currentPlayers ?? room.participants?.length ?? 0;
-            return (
-              <Link
-                key={room.id}
-                href={lobbyHref(room)}
-                className="group flex min-w-0 flex-col gap-2 rounded-md bg-bg-secondary p-3.5 transition-colors hover:bg-bg-elevated"
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <b className="truncate text-sm text-text-primary">
-                    {room.name}
-                  </b>
-                  {room.mine ? (
-                    <span className="whitespace-nowrap rounded-sm bg-accent-success/15 px-1.5 py-0.5 text-[10px] font-extrabold text-accent-success">
-                      참가 중 · {roomStatusLabel(room.status)}
-                    </span>
-                  ) : room.streamerMode ? (
-                    <span className="whitespace-nowrap rounded-sm bg-accent-danger/15 px-1.5 py-0.5 text-[10px] font-extrabold text-accent-danger">
-                      방송 중
-                    </span>
-                  ) : null}
-                </div>
-                <span className="truncate text-xs text-text-muted">
-                  {TEAM_MODE[room.teamMode] ?? room.teamMode}
-                  {room.hostName ? ` · 방장 ${room.hostName}` : ""}
-                </span>
-                <Seats current={current} max={room.maxParticipants} />
-                <div className="mt-auto flex items-center justify-between">
-                  <span className="text-sm font-extrabold tabular-nums text-text-primary">
-                    {current}/{room.maxParticipants}명
-                  </span>
-                  <span className="rounded-md bg-accent-primary px-3 py-1.5 text-xs font-extrabold text-white">
-                    {room.mine ? "방으로 가기" : "입장"}
-                  </span>
-                </div>
-              </Link>
-            );
-          })}
+          {cards.map((room) => (
+            <DesktopRoomCard
+              key={room.id}
+              room={room}
+              currentUserId={userId}
+              onClick={() => router.push(lobbyHref(room))}
+              className="bg-bg-secondary"
+            />
+          ))}
         </div>
       )}
     </section>
