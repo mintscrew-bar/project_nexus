@@ -4,7 +4,6 @@ import Image from "next/image";
 import Link from "next/link";
 import { useAuthStore } from "@/stores/auth-store";
 import { useRiotStore } from "@/stores/riot-store";
-import { Avatar } from "@/components/ui/Avatar";
 import { UserAvatarDecoration } from "@/components/cosmetics/UserAvatarDecoration";
 import { UserName } from "@/components/cosmetics/UserName";
 import { LiveBanner } from "@/components/cosmetics/live-banner";
@@ -15,6 +14,9 @@ import {
 import { useUserLoadout } from "@/components/cosmetics/useCosmeticLoadouts";
 import { getTierIcon } from "@/lib/tier-icon";
 import { useMyRanking } from "./home-data";
+
+/** 프로필 사진 지름 — 아바타 테두리 장식도 이 크기로 맞춘다 */
+const AVATAR_PX = 88;
 
 const TIER_KO: Record<string, string> = {
   IRON: "아이언",
@@ -68,9 +70,20 @@ export function ProfileBlock() {
       {/* 아래쪽만 어둡게 — 배경 그림은 넓게 보이고, 이름·티어는 아래에서 읽힌다 */}
       <div className="absolute inset-0 -z-10 bg-gradient-to-t from-bg-secondary/95 via-bg-secondary/25 to-transparent" />
 
-      <div className="flex h-full items-end gap-8 pb-7 pl-9 pr-5">
-        <UserAvatarDecoration userId={user?.id} size={88}>
-          <Avatar src={user?.avatar} alt="" size="xl" />
+      <div className="flex h-full items-end gap-12 pb-7 pl-10 pr-5">
+        {/* 테두리 장식은 사진 지름 기준으로 그린다 — 사진도 같은 88px(Avatar 는 64px 까지라 직접) */}
+        <UserAvatarDecoration userId={user?.id} size={AVATAR_PX}>
+          <span
+            className="block overflow-hidden rounded-full bg-bg-tertiary"
+            style={{ width: AVATAR_PX, height: AVATAR_PX }}
+          >
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={user?.avatar || "/images/placeholders/non-avatar-128.png"}
+              alt=""
+              className="h-full w-full object-cover"
+            />
+          </span>
         </UserAvatarDecoration>
         <div className="min-w-0">
           <Link
