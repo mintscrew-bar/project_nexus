@@ -522,7 +522,7 @@ export function RoomList({
         )
       ) : desktop ? (
         // 데스크톱 앱 — 두 줄 카드, 내가 참가 중인 방을 맨 앞에
-        <div className="grid grid-cols-2 gap-3 animate-fade-in">
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(420px,1fr))] gap-3 animate-fade-in">
           {[...visibleRooms]
             .sort(
               (a, b) =>

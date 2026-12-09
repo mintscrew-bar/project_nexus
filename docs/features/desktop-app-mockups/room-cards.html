@@ -1,0 +1,316 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>내전 방 카드 시안 — 구성·디자인 후보</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  :root { --bg0:#0b0b0b; --bg1:#141414; --bg2:#1b1b1b; --bg3:#242424; --bg4:#2e2e2e; --t1:#f0f0f0; --t2:#b4b4b4; --t3:#868686; --accent:#667EEA; --ok:#00c853; --live:#e11d48; --chzzk:#00ffa3; --discord:#5865F2; }
+  body { font-family: Pretendard, sans-serif; color: var(--t1); background: var(--bg1); font-size: 13px; width: 1240px; padding: 24px; }
+  h2 { font-size: 15px; font-weight: 800; margin: 0 0 4px; }
+  .desc { color: var(--t3); font-size: 12px; margin-bottom: 12px; }
+  .set { background: var(--bg3); border-radius: 8px; padding: 16px; margin-bottom: 22px; }
+  .row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+  .num { font-variant-numeric: tabular-nums; }
+  .muted { color: var(--t3); }
+  .av { width: 20px; height: 20px; border-radius: 50%; background-size: cover; background-position: center; flex: none; }
+  svg.i { width: 14px; height: 14px; stroke: currentColor; fill: none; stroke-width: 2; flex: none; }
+
+  /* A — 인원이 주인공: 왼쪽 큰 숫자 칸, 오른쪽 이름·방장·방식, 상태는 아이콘 */
+  .A { display: grid; grid-template-columns: 92px 1fr; background: var(--bg2); border-radius: 8px; overflow: hidden; min-height: 112px; }
+  .A .cnt { display: flex; flex-direction: column; justify-content: center; align-items: center; background: var(--bg4); }
+  .A .cnt b { font-size: 26px; font-weight: 800; line-height: 1; }
+  .A .cnt span { font-size: 11px; color: var(--t3); margin-top: 4px; }
+  .A .cnt .bar { width: 56px; height: 3px; background: rgba(255,255,255,.12); border-radius: 2px; margin-top: 8px; overflow: hidden; }
+  .A .cnt .bar i { display: block; height: 100%; background: var(--accent); }
+  .A .body { padding: 12px 14px; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+  .A .top { display: flex; align-items: center; gap: 8px; }
+  .A .name { font-size: 15px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .A .meta { display: flex; align-items: center; gap: 6px; color: var(--t2); font-size: 12px; }
+  .A .flags { display: flex; gap: 10px; margin-top: auto; font-size: 11px; color: var(--t3); align-items: center; }
+  .A .flags span { display: inline-flex; align-items: center; gap: 4px; }
+  .A.mine .cnt { background: rgba(102,126,234,.22); }
+  .A.mine .cnt b { color: #c7d2fe; }
+
+  /* B — 방송 썸네일이 있으면 위에, 없으면 방식 그림 띠. 아래 정보 + 들어가기 버튼 */
+  .B { background: var(--bg2); border-radius: 8px; overflow: hidden; display: flex; flex-direction: column; }
+  .B .hero { height: 86px; position: relative; background-size: cover; background-position: center 30%; }
+  .B .hero::after { content: ""; position: absolute; inset: 0; background: linear-gradient(transparent 30%, rgba(27,27,27,.95)); }
+  .B .hero .tag { position: absolute; left: 10px; top: 10px; z-index: 1; display: flex; gap: 6px; }
+  .B .hero .tag span { font-size: 10px; font-weight: 900; padding: 2px 6px; border-radius: 3px; }
+  .B .hero .mode { position: absolute; right: 10px; bottom: 8px; z-index: 1; font-size: 11px; font-weight: 700; color: var(--t2); }
+  .B .body { padding: 2px 14px 12px; display: flex; flex-direction: column; gap: 6px; }
+  .B .name { font-size: 15px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: -14px; position: relative; z-index: 1; }
+  .B .meta { display: flex; align-items: center; gap: 6px; color: var(--t2); font-size: 12px; }
+  .B .foot { display: flex; align-items: center; gap: 10px; margin-top: 4px; }
+  .B .foot .bar { flex: 1; height: 4px; background: var(--bg4); border-radius: 2px; overflow: hidden; }
+  .B .foot .bar i { display: block; height: 100%; background: var(--accent); }
+  .B .btn { height: 28px; padding: 0 12px; border-radius: 5px; background: var(--accent); color: #fff; font-weight: 800; font-size: 12px; display: grid; place-items: center; }
+  .B .btn.ghost { background: var(--bg4); }
+
+  /* C — 한 줄 표(목록형): 방식 아이콘 칸 · 이름/방장 · 상태 글자 · 인원 · 버튼 */
+  .C { display: grid; grid-template-columns: 40px 1fr auto; gap: 12px; align-items: center; background: var(--bg2); border-radius: 8px; padding: 12px 14px; }
+  .C .ico { width: 40px; height: 40px; border-radius: 6px; background: var(--bg4); display: grid; place-items: center; color: var(--t2); }
+  .C .ico svg { width: 20px; height: 20px; }
+  .C .name { font-size: 14px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: flex; align-items: center; gap: 6px; }
+  .C .meta { color: var(--t3); font-size: 12px; margin-top: 3px; display: flex; align-items: center; gap: 6px; white-space: nowrap; overflow: hidden; }
+  .C .side { text-align: right; }
+  .C .side b { font-size: 16px; font-weight: 800; display: block; }
+  .C .side small { font-size: 11px; color: var(--t3); }
+  .C.mine { box-shadow: inset 0 0 0 1px rgba(102,126,234,.6); background: linear-gradient(90deg, rgba(102,126,234,.16), var(--bg2) 60%); }
+  /* A1 — 원형 게이지 */
+  .A1 .cnt { position: relative; }
+  .ring { width: 64px; height: 64px; border-radius: 50%; display: grid; place-items: center; }
+  .ring > div { width: 54px; height: 54px; border-radius: 50%; background: var(--bg4); display: flex; flex-direction: column; align-items: center; justify-content: center; }
+  .ring b { font-size: 18px; font-weight: 800; line-height: 1; }
+  .ring span { font-size: 10px; color: var(--t3); margin-top: 2px; }
+  .A1 .host { display: flex; align-items: center; gap: 8px; }
+  .A1 .host .av { width: 26px; height: 26px; }
+  /* A2 — 상태 색 칸 */
+  .A2 { grid-template-columns: 96px 1fr; }
+  .A2 .cnt { gap: 2px; }
+  .A2 .cnt .mi { color: var(--t2); margin-bottom: 4px; } .A2 .cnt .mi svg { width: 18px; height: 18px; }
+  .A2.wait .cnt { background: #262626; }
+  .A2.team .cnt { background: rgba(102,126,234,.24); } .A2.team .cnt b { color: #c7d2fe; }
+  .A2.live .cnt { background: linear-gradient(180deg, rgba(225,29,72,.28), rgba(225,29,72,.10)); } .A2.live .cnt b { color: #fecdd3; }
+  .A2 .go { margin-left: auto; font-size: 12px; font-weight: 800; color: var(--accent); white-space: nowrap; }
+  /* A3 — 참가자 얼굴 */
+  .faces { display: flex; align-items: center; }
+  .faces .av { width: 22px; height: 22px; border: 2px solid var(--bg2); margin-left: -6px; }
+  .faces .av:first-child { margin-left: 0; }
+  .faces .more { margin-left: 6px; font-size: 11px; color: var(--t3); font-weight: 700; }
+  .fr { font-size: 11px; font-weight: 800; color: #86efac; margin-left: 8px; display: inline-flex; align-items: center; gap: 4px; }
+  /* T1 — 가로형 키우기 */
+  .T1 { display: grid; grid-template-columns: 120px 1fr; background: var(--bg2); border-radius: 10px; overflow: hidden; min-height: 168px; }
+  .T1 .cnt { display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 2px; }
+  .T1 .cnt .mi { color: var(--t2); margin-bottom: 6px; } .T1 .cnt .mi svg { width: 20px; height: 20px; }
+  .T1 .cnt b { font-size: 34px; font-weight: 800; line-height: 1; }
+  .T1 .cnt span { font-size: 12px; color: var(--t3); }
+  .T1 .cnt .bar { width: 72px; height: 4px; background: rgba(255,255,255,.12); border-radius: 2px; margin-top: 10px; overflow: hidden; }
+  .T1 .cnt .bar i { display: block; height: 100%; background: var(--accent); }
+  .T1.wait .cnt { background: #262626; } .T1.team .cnt { background: rgba(102,126,234,.24); } .T1.team .cnt b { color: #c7d2fe; }
+  .T1.live .cnt { background: linear-gradient(180deg, rgba(225,29,72,.30), rgba(225,29,72,.10)); } .T1.live .cnt b { color: #fecdd3; }
+  .T1 .body { padding: 16px 18px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+  .T1 .name { font-size: 17px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .T1 .meta { display: flex; align-items: center; gap: 7px; color: var(--t2); font-size: 13px; }
+  .T1 .meta .av { width: 22px; height: 22px; }
+  .T1 .foot { margin-top: auto; display: flex; align-items: center; gap: 12px; font-size: 12px; color: var(--t3); }
+  .T1 .foot span { display: inline-flex; align-items: center; gap: 5px; }
+  .T1 .go { margin-left: auto; height: 30px; padding: 0 14px; border-radius: 6px; background: var(--accent); color: #fff; font-weight: 800; display: grid; place-items: center; }
+  .T1 .go.ghost { background: var(--bg4); color: var(--t1); }
+  .T1 .faces .av { width: 26px; height: 26px; }
+  /* T2 — 세로형 */
+  .T2 { background: var(--bg2); border-radius: 10px; padding: 16px 18px; display: flex; flex-direction: column; gap: 10px; min-height: 196px; }
+  .T2 .head { display: flex; align-items: center; gap: 10px; }
+  .T2 .chip { display: inline-flex; align-items: baseline; gap: 4px; padding: 6px 10px; border-radius: 6px; }
+  .T2 .chip b { font-size: 22px; font-weight: 800; line-height: 1; }
+  .T2 .chip span { font-size: 12px; color: var(--t3); }
+  .T2.wait .chip { background: #262626; } .T2.team .chip { background: rgba(102,126,234,.24); } .T2.team .chip b { color: #c7d2fe; }
+  .T2.live .chip { background: rgba(225,29,72,.22); } .T2.live .chip b { color: #fecdd3; }
+  .T2 .mode { display: inline-flex; align-items: center; gap: 6px; color: var(--t2); font-size: 12px; font-weight: 700; }
+  .T2 .mode svg { width: 16px; height: 16px; }
+  .T2 .state { margin-left: auto; font-size: 12px; font-weight: 800; display: inline-flex; align-items: center; gap: 5px; }
+  .T2 .name { font-size: 17px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .T2 .meta { display: flex; align-items: center; gap: 7px; color: var(--t2); font-size: 13px; }
+  .T2 .meta .av { width: 22px; height: 22px; }
+  .T2 .bar { height: 4px; background: var(--bg4); border-radius: 2px; overflow: hidden; } .T2 .bar i { display: block; height: 100%; background: var(--accent); }
+  .T2 .foot { display: flex; align-items: center; gap: 10px; margin-top: auto; }
+  .T2 .go { margin-left: auto; height: 30px; padding: 0 14px; border-radius: 6px; background: var(--accent); color: #fff; font-weight: 800; display: grid; place-items: center; font-size: 12px; }
+  .T2 .faces .av { width: 26px; height: 26px; }
+  /* T1a·T1b — 색·위계 정리: 회색·흰 바탕, 강조색은 버튼·내 방만, 빨강은 방송만 */
+  .R { display: grid; grid-template-columns: 112px 1fr; background: var(--bg2); border-radius: 10px; overflow: hidden; min-height: 168px; }
+  .R .cnt { position: relative; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 3px; background: #222; }
+  .R.mine .cnt { background: rgba(102,126,234,.12); }
+  .R.live .cnt { background: rgba(225,29,72,.10); }
+  .R .cnt .mi { color: var(--t3); margin-bottom: 4px; position: relative; } .R .cnt .mi svg { width: var(--mi, 18px); height: var(--mi, 18px); stroke-width: 1.6; }
+  .R .cnt b { font-size: 32px; font-weight: 800; line-height: 1; color: var(--t1); position: relative; }
+  .R .cnt small { font-size: 12px; color: var(--t3); position: relative; }
+  .R .cnt .bar { width: 64px; height: 3px; background: rgba(255,255,255,.10); border-radius: 2px; margin-top: 10px; overflow: hidden; position: relative; }
+  .R .cnt .bar i { display: block; height: 100%; background: rgba(255,255,255,.55); }
+  .R.mine .cnt .bar i { background: var(--accent); }
+  .R .fill { position: absolute; left: 0; right: 0; bottom: 0; background: rgba(255,255,255,.06); }
+  .R.mine .fill { background: rgba(102,126,234,.20); } .R.live .fill { background: rgba(225,29,72,.16); }
+  .R .body { padding: 16px 18px; display: flex; flex-direction: column; gap: 9px; min-width: 0; }
+  .R .name { font-size: 17px; font-weight: 800; color: var(--t1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: flex; align-items: center; gap: 6px; }
+  .R .name svg { color: var(--t3); }
+  .R .meta { display: flex; align-items: center; gap: 7px; color: var(--t3); font-size: 12.5px; }
+  .R .meta .av { width: 20px; height: 20px; } .R .meta b { color: var(--t2); font-weight: 600; }
+  .R .faces .av { width: 24px; height: 24px; border-color: var(--bg2); }
+  .R .fr2 { margin-left: 10px; font-size: 12px; color: var(--t2); display: inline-flex; align-items: center; gap: 5px; }
+  .R .foot { margin-top: auto; display: flex; align-items: center; gap: 12px; font-size: 12px; color: var(--t3); }
+  .R .foot .st { display: inline-flex; align-items: center; gap: 5px; }
+  .R .mname { position: relative; display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 700; color: var(--t2); margin-bottom: 6px; white-space: nowrap; }
+  .R .go { margin-left: auto; height: 30px; padding: 0 14px; border-radius: 6px; font-weight: 800; display: grid; place-items: center; font-size: 12px; }
+  .R .go.primary { background: var(--accent); color: #fff; }
+  .R .go.quiet { background: var(--bg4); color: var(--t1); }
+  .dot { width: 7px; height: 7px; border-radius: 50%; display: inline-block; flex: none; }
+</style>
+</head>
+<body>
+<div id="out"></div>
+<script>
+const splash = (k) => `https://ddragon.leagueoflegends.com/cdn/img/champion/centered/${k}_0.jpg`;
+const avatar = (k) => `https://ddragon.leagueoflegends.com/cdn/14.24.1/img/champion/${k}.png`;
+const I = {
+  lock: '<svg class="i" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>',
+  discord: '<svg class="i" viewBox="0 0 24 24" style="fill:#8ea1ff;stroke:none"><path d="M19 6a15 15 0 0 0-4-1l-.5 1a13 13 0 0 0-5 0L9 5a15 15 0 0 0-4 1C2.5 10 2 14 2.3 18a15 15 0 0 0 4.6 2.3l1-1.6-1.6-.8.4-.3a10 10 0 0 0 8.6 0l.4.3-1.6.8 1 1.6A15 15 0 0 0 21.7 18c.4-4.6-.6-8.6-2.7-12ZM9 15.2c-.9 0-1.6-.8-1.6-1.8S8.1 11.6 9 11.6s1.6.8 1.6 1.8-.7 1.8-1.6 1.8Zm6 0c-.9 0-1.6-.8-1.6-1.8s.7-1.8 1.6-1.8 1.6.8 1.6 1.8-.7 1.8-1.6 1.8Z"/></svg>',
+  eye: '<svg class="i" viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>',
+  gavel: '<svg viewBox="0 0 24 24" style="stroke:currentColor;fill:none;stroke-width:1.8"><path d="m14 4 6 6M11 7l6 6M4 20l7-7M9 9l6 6-3 3-6-6z"/></svg>',
+  scale: '<svg viewBox="0 0 24 24" style="stroke:currentColor;fill:none;stroke-width:1.8"><path d="M12 4v16M5 8h14M5 8l-3 6a3 3 0 0 0 6 0zM19 8l-3 6a3 3 0 0 0 6 0z"/></svg>',
+  swap: '<svg viewBox="0 0 24 24" style="stroke:currentColor;fill:none;stroke-width:1.8"><path d="M4 8h14l-3-3M20 16H6l3 3"/></svg>',
+};
+const ROOMS = [
+  { name: "저녁 5:5 내전", host: "넥서스", hostC: "Garen", mode: "자동 밸런스", modeI: I.scale, cur: 10, max: 10, status: "팀 구성 중", mine: true, splash: "Garen" },
+  { name: "토요 40인 대규모 내전", host: "레서판다는귀여워", hostC: "Ahri", mode: "경매", modeI: I.gavel, cur: 23, max: 40, status: "대기 중", live: "치지직", streamer: true, discord: true, splash: "Ahri", thumb: splash("Ahri") },
+  { name: "칼바람 친선 내전", host: "테스트 진행자", hostC: "Teemo", mode: "자유 팀 선택", modeI: I.swap, cur: 4, max: 10, status: "대기 중", private: true, splash: "Teemo" },
+];
+const pct = (r) => Math.round((r.cur / r.max) * 100);
+const host = (r) => `<span class="av" style="background-image:url(${avatar(r.hostC)})"></span>${r.host}`;
+
+const A = (r) => `<div class="A ${r.mine ? "mine" : ""}">
+  <div class="cnt"><b class="num">${r.cur}</b><span class="num">/ ${r.max}명</span><div class="bar"><i style="width:${pct(r)}%"></i></div></div>
+  <div class="body">
+    <div class="top"><span class="name">${r.name}</span></div>
+    <div class="meta">${host(r)}<span class="muted">· ${r.mode}</span></div>
+    <div class="flags">
+      ${r.mine ? `<span style="color:#a5b4fc;font-weight:800"><i class="dot" style="background:var(--accent)"></i>참가 중 · ${r.status}</span>` : `<span>${r.status}</span>`}
+      ${r.live ? `<span style="color:#fb7185;font-weight:800"><i class="dot" style="background:var(--live)"></i>${r.live} 방송 중</span>` : ""}
+      ${r.streamer && !r.live ? `<span>스트리머 모드</span>` : ""}
+      ${r.discord ? `<span>${I.discord}Discord</span>` : ""}
+      ${r.private ? `<span>${I.lock}비공개</span>` : ""}
+    </div>
+  </div></div>`;
+
+const B = (r) => `<div class="B">
+  <div class="hero" style="background-image:url(${r.thumb || splash(r.splash)});${r.thumb ? "" : "filter:saturate(.35) brightness(.7)"}">
+    <div class="tag">
+      ${r.mine ? `<span style="background:var(--accent);color:#fff">참가 중</span>` : ""}
+      ${r.live ? `<span style="background:var(--live);color:#fff">LIVE · ${r.live}</span>` : ""}
+      ${r.private ? `<span style="background:rgba(0,0,0,.6);color:var(--t2)">비공개</span>` : ""}
+    </div>
+    <span class="mode">${r.mode}${r.discord ? " · Discord" : ""}</span>
+  </div>
+  <div class="body">
+    <span class="name">${r.name}</span>
+    <div class="meta">${host(r)}<span class="muted">· ${r.status}</span></div>
+    <div class="foot"><span class="num" style="font-weight:800">${r.cur}/${r.max}</span><span class="bar"><i style="width:${pct(r)}%"></i></span><span class="btn ${r.mine ? "" : r.private ? "ghost" : ""}">${r.mine ? "돌아가기" : "들어가기"}</span></div>
+  </div></div>`;
+
+const C = (r) => `<div class="C ${r.mine ? "mine" : ""}">
+  <div class="ico">${r.modeI}</div>
+  <div style="min-width:0">
+    <div class="name">${r.private ? I.lock : ""}${r.name}</div>
+    <div class="meta">${host(r)} · ${r.mode}
+      ${r.live ? `· <span style="color:#fb7185;font-weight:700"><i class="dot" style="background:var(--live)"></i> 방송 중</span>` : ""}
+      ${r.discord ? `· ${I.discord}` : ""}</div>
+  </div>
+  <div class="side"><b class="num">${r.cur}<span class="muted" style="font-size:12px;font-weight:600">/${r.max}</span></b><small>${r.mine ? "참가 중 · " : ""}${r.status}</small></div>
+</div>`;
+
+const CHAMPS = ["Ahri","Garen","LeeSin","Jinx","Thresh","Yasuo","Lux","Darius","Ezreal","Teemo","Akali","Vayne"];
+const statusKind = (r) => r.live ? "live" : r.status === "대기 중" ? "wait" : "team";
+const ring = (r) => `<div class="ring" style="background:conic-gradient(${r.mine ? "#8b9cf5" : "var(--accent)"} ${pct(r)}%, rgba(255,255,255,.1) 0)"><div><b class="num">${r.cur}</b><span class="num">/${r.max}</span></div></div>`;
+const flagsLine = (r) => `<div class="flags">
+      ${r.mine ? `<span style="color:#a5b4fc;font-weight:800"><i class="dot" style="background:var(--accent)"></i>참가 중 · ${r.status}</span>` : `<span>${r.status}</span>`}
+      ${r.live ? `<span style="color:#fb7185;font-weight:800"><i class="dot" style="background:var(--live)"></i>${r.live} 방송 중</span>` : ""}
+      ${r.discord ? `<span>${I.discord}Discord</span>` : ""}
+      ${r.private ? `<span>${I.lock}비공개</span>` : ""}
+    </div>`;
+const A1 = (r) => `<div class="A A1 ${r.mine ? "mine" : ""}">
+  <div class="cnt">${ring(r)}</div>
+  <div class="body">
+    <span class="name">${r.name}</span>
+    <div class="host"><span class="av" style="background-image:url(${avatar(r.hostC)})"></span><span style="font-weight:700">${r.host}</span><span class="muted">· ${r.mode}</span></div>
+    ${flagsLine(r)}
+  </div></div>`;
+const A2 = (r) => `<div class="A A2 ${statusKind(r)} ${r.mine ? "mine" : ""}">
+  <div class="cnt"><span class="mi">${r.modeI}</span><b class="num">${r.cur}</b><span class="num">/ ${r.max}명</span><div class="bar"><i style="width:${pct(r)}%"></i></div></div>
+  <div class="body">
+    <span class="name">${r.private ? I.lock + " " : ""}${r.name}</span>
+    <div class="meta">${host(r)}<span class="muted">· ${r.mode}</span></div>
+    <div class="flags">
+      ${r.mine ? `<span style="color:#a5b4fc;font-weight:800">참가 중 · ${r.status}</span>` : r.live ? `<span style="color:#fb7185;font-weight:800"><i class="dot" style="background:var(--live)"></i>${r.live} 방송 중</span>` : `<span>${r.status}</span>`}
+      ${r.discord ? `<span>${I.discord}</span>` : ""}
+      <span class="go">${r.mine ? "돌아가기 →" : "들어가기 →"}</span>
+    </div>
+  </div></div>`;
+const A3 = (r, i) => {
+  const shown = Math.min(5, r.cur);
+  const faces = Array.from({ length: shown }, (_, k) => CHAMPS[(k + i * 3) % CHAMPS.length]);
+  const friends = r.mine ? 2 : r.live ? 1 : 0;
+  return `<div class="A ${r.mine ? "mine" : ""}">
+  <div class="cnt"><b class="num">${r.cur}</b><span class="num">/ ${r.max}명</span><div class="bar"><i style="width:${pct(r)}%"></i></div></div>
+  <div class="body">
+    <span class="name">${r.private ? I.lock + " " : ""}${r.name}</span>
+    <div class="meta">${host(r)}<span class="muted">· ${r.mode}</span></div>
+    <div style="display:flex;align-items:center"><div class="faces">${faces.map((c) => `<span class="av" style="background-image:url(${avatar(c)})"></span>`).join("")}</div>${r.cur > shown ? `<span class="faces"><span class="more">+${r.cur - shown}</span></span>` : ""}${friends ? `<span class="fr"><i class="dot" style="background:#22c55e"></i>친구 ${friends}명</span>` : ""}</div>
+    ${flagsLine(r).replace('<div class="flags">', '<div class="flags" style="margin-top:2px">')}
+  </div></div>`;
+};
+const facesHtml = (r, i) => {
+  const shown = Math.min(5, r.cur);
+  const faces = Array.from({ length: shown }, (_, k) => CHAMPS[(k + i * 3) % CHAMPS.length]);
+  const friends = r.mine ? 2 : r.live ? 1 : 0;
+  return `<div style="display:flex;align-items:center"><div class="faces">${faces.map((c) => `<span class="av" style="background-image:url(${avatar(c)})"></span>`).join("")}</div>${r.cur > shown ? `<span class="faces"><span class="more">+${r.cur - shown}</span></span>` : ""}${friends ? `<span class="fr"><i class="dot" style="background:#22c55e"></i>친구 ${friends}명</span>` : ""}</div>`;
+};
+const stateText = (r) => r.mine ? `<span style="color:#a5b4fc;font-weight:800"><i class="dot" style="background:var(--accent)"></i>참가 중 · ${r.status}</span>` : r.live ? `<span style="color:#fb7185;font-weight:800"><i class="dot" style="background:var(--live)"></i>${r.live} 방송 중</span>` : `<span>${r.status}</span>`;
+const T1 = (r, i) => `<div class="T1 ${statusKind(r)}">
+  <div class="cnt"><span class="mi">${r.modeI}</span><b class="num">${r.cur}</b><span class="num">/ ${r.max}명</span><div class="bar"><i style="width:${pct(r)}%"></i></div></div>
+  <div class="body">
+    <span class="name">${r.private ? I.lock + " " : ""}${r.name}</span>
+    <div class="meta">${host(r)}<span class="muted">· ${r.mode}</span></div>
+    ${facesHtml(r, i)}
+    <div class="foot">${stateText(r)}${r.discord ? `<span>${I.discord}</span>` : ""}<span class="go ${r.private ? "ghost" : ""}">${r.mine ? "돌아가기" : "들어가기"}</span></div>
+  </div></div>`;
+const T2 = (r, i) => `<div class="T2 ${statusKind(r)}">
+  <div class="head"><span class="chip"><b class="num">${r.cur}</b><span class="num">/ ${r.max}</span></span><span class="mode">${r.modeI}${r.mode}</span><span class="state">${r.mine ? `<span style="color:#a5b4fc">참가 중</span>` : r.live ? `<i class="dot" style="background:var(--live)"></i><span style="color:#fb7185">${r.live} 방송</span>` : r.private ? `${I.lock}<span class="muted">비공개</span>` : `<span class="muted">${r.status}</span>`}</span></div>
+  <span class="name">${r.name}</span>
+  <div class="meta">${host(r)}${r.discord ? `<span class="muted">· ${I.discord}</span>` : ""}</div>
+  <span class="bar"><i style="width:${pct(r)}%"></i></span>
+  <div class="foot">${facesHtml(r, i)}<span class="go">${r.mine ? "돌아가기" : "들어가기"}</span></div>
+</div>`;
+const R = (fillMode) => (r, i) => {
+  const shown = Math.min(5, r.cur);
+  const faces = Array.from({ length: shown }, (_, k) => CHAMPS[(k + i * 3) % CHAMPS.length]);
+  const friends = r.mine ? 2 : r.live ? 1 : 0;
+  const kind = r.mine ? "mine" : r.live ? "live" : "";
+  const st = r.mine ? `<span class="st" style="color:#a5b4fc;font-weight:700">참가 중 · ${r.status}</span>`
+    : r.live ? `<span class="st" style="color:var(--t2)"><i class="dot" style="background:var(--live)"></i>${r.live} 방송 중</span>`
+    : `<span class="st">${r.status}</span>`;
+  return `<div class="R ${kind}">
+  <div class="cnt">${fillMode ? `<span class="fill" style="height:${pct(r)}%"></span>` : ""}<span class="mi">${r.modeI}</span><b class="num">${r.cur}</b><small class="num">/ ${r.max}명</small>${fillMode ? "" : `<div class="bar"><i style="width:${pct(r)}%"></i></div>`}</div>
+  <div class="body">
+    <span class="name">${r.private ? I.lock : ""}${r.name}</span>
+    <div class="meta"><span class="av" style="background-image:url(${avatar(r.hostC)})"></span><b>${r.host}</b>· ${r.mode}${r.discord ? ` · ${I.discord.replace("fill:#8ea1ff", "fill:#868686")}` : ""}</div>
+    <div style="display:flex;align-items:center"><div class="faces">${faces.map((c) => `<span class="av" style="background-image:url(${avatar(c)})"></span>`).join("")}</div>${r.cur > shown ? `<span class="faces"><span class="more">+${r.cur - shown}</span></span>` : ""}${friends ? `<span class="fr2"><i class="dot" style="background:#22c55e;width:6px;height:6px"></i>친구 ${friends}명</span>` : ""}</div>
+    <div class="foot">${st}<span class="go ${r.private ? "quiet" : "primary"}">${r.mine ? "돌아가기" : "들어가기"}</span></div>
+  </div></div>`;
+};
+const Rsize = (px) => (r, i) => R(true)(r, i).replace('<span class="mi">', `<span class="mi" style="--mi:${px}px">`);
+// 모드 이름을 인원 칸에 — 방장 줄의 「· 방식」은 뺀다
+const Rname = (withIcon) => (r, i) => R(true)(r, i)
+  .replace(/<span class="mi">[\s\S]*?<\/span>(?=<b class="num">)/, `<span class="mname">${withIcon ? r.modeI.replace("<svg ", '<svg style="width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:1.8" ') : ""}${r.mode}</span>`)
+  .replace(`· ${r.mode}`, "");
+const sets = [
+  ["T1b · 모드 이름만", "", Rname(false)],
+  ["T1b · 아이콘 + 모드 이름", "", Rname(true)],
+  ["T1b · 아이콘 28px (비교)", "", Rsize(28)],
+  ["T1b · 방식 아이콘 22px", "", Rsize(22)],
+  ["T1b · 방식 아이콘 28px", "", Rsize(28)],
+  ["T1b · 방식 아이콘 34px (숫자와 같은 무게)", "", Rsize(34)],
+  ["T1a — 정리: 옅은 칸 + 가는 막대", "칸 바탕은 회색(내 방은 옅은 강조색, 방송 방은 옅은 빨강), 숫자는 늘 흰색. 강조색은 버튼·내 방, 빨강은 방송 점만. 위계: 이름 → 인원 → 방장·방식 → 얼굴 → 상태·버튼.", R(false)],
+  ["T1b — 정리: 칸이 차오름", "T1a 와 같고, 막대 대신 인원 칸 자체가 아래서부터 채운 비율만큼 차오른다.", R(true)],
+  ["T1 — 가로형 키우기 (A2+A3)", "높이 168px, 인원 칸 120px(상태 색·방식 아이콘), 이름 17px, 줄 사이 10px. 참가자 얼굴·친구, 아래 상태와 들어가기 버튼.", T1],
+  ["T2 — 세로형 (A2+A3)", "위 줄: 인원 딱지(상태 색)·방식·상태, 이어서 이름 → 방장 → 채움 막대 → 참가자 얼굴·친구와 들어가기 버튼.", T2],
+  ["A — 인원이 주인공", "왼쪽 큰 숫자 칸(인원·채움 막대), 오른쪽 이름·방장(얼굴)·방식. 배지 대신 아래 한 줄에 점·아이콘 글자. 카드 전체를 누르면 들어감.", A],
+  ["B — 그림이 있는 카드", "위에 방송 썸네일(방송 중이면) 또는 방장 대표 챔피언 그림 띠, 그 위에 LIVE·참가 중·비공개 딱지. 아래 이름·방장·인원 막대·들어가기 버튼.", B],
+  ["A1 — 인원 칸을 원형 게이지로", "숫자를 둥근 채움 게이지가 감싼다. 방장 얼굴을 키우고 상태는 아래 한 줄.", A1],
+  ["A2 — 상태에 따라 칸 색", "대기는 회색, 팀 구성·경기 중은 강조색, 방송 중은 빨간 기운. 인원 칸 위에 방식 아이콘, 오른쪽 끝 「들어가기 →」.", A2],
+  ["A3 — 누가 있는지 보이게", "이름 아래 참가자 얼굴 몇 명 + 「+18」, 친구가 있으면 「친구 2명」. 들어갈 이유가 보인다.", A3],
+  ["C — 한 줄 목록형", "방식 아이콘 칸 · 이름(비공개 자물쇠)·방장·방식·방송 점 · 오른쪽 인원 숫자와 상태. 카드가 낮아 홈·내전 탭에서 많이 보인다.", C],
+];
+document.getElementById("out").innerHTML = sets.map(([t, d, fn]) => `<div class="set"><h2>${t}</h2><p class="desc">${d}</p><div class="row">${ROOMS.map((r, i) => fn(r, i)).join("")}</div></div>`).join("");
+</script>
+</body>
+</html>

@@ -43,7 +43,7 @@ export function RoomCardsBlock() {
   return (
     <section
       data-home-rooms
-      className="flex h-[236px] shrink-0 flex-col rounded-lg bg-bg-tertiary px-4 py-3.5"
+      className="flex h-[248px] shrink-0 flex-col rounded-lg bg-bg-tertiary px-4 py-3.5"
     >
       <div className="mb-3 flex items-center justify-between">
         <h2 className="text-[13px] font-extrabold text-text-secondary">
