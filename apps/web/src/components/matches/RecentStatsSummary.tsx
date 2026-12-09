@@ -333,9 +333,12 @@ function StatsDisplay({ stats, showCsPerMin }: { stats: SummaryStats; showCsPerM
   ];
 
   return (
-    <div className="space-y-4">
+    // 넓은 칸(lg 이상)에선 왼쪽 숫자·최근 챔피언 | 오른쪽 그래프 — 그래프가 칸 폭 비율로 커져
+    // 한 줄로 쌓으면 카드가 650px 가까이 됐다(앱 1600×900 첫 화면을 다 먹음). 좁은 화면은 위→아래 그대로.
+    <div className="flex flex-col gap-4 lg:grid lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:items-start lg:gap-5">
+      <div className="contents lg:flex lg:flex-col lg:gap-4">
       {/* ─── 핵심 통계 요약 (항상 표시) ─── */}
-      <div className="flex items-center gap-4">
+      <div className="order-1 flex items-center gap-4 lg:order-none">
         <WinRateDonut winRate={stats.winRate} />
         <div className="flex-1 space-y-1">
           <div className="text-sm">
@@ -358,39 +361,9 @@ function StatsDisplay({ stats, showCsPerMin }: { stats: SummaryStats; showCsPerM
         </div>
       </div>
 
-      {/* ─── 차트 섹션 — 탭으로 한 번에 하나만 표시 (#22) ─── */}
-      {chartTabs.length > 0 && (
-        <div className="bg-bg-tertiary/20 rounded-xl p-3">
-          {/* 차트 선택 탭 버튼 */}
-          <div className="flex gap-1 mb-3">
-            {chartTabs.map(tab => (
-              <button
-                key={tab.key}
-                onClick={() => setChartTab(tab.key)}
-                className={`px-2.5 py-1 rounded text-[11px] font-medium transition-colors ${
-                  effectiveChartTab === tab.key
-                    ? "bg-bg-elevated text-text-primary shadow-sm"
-                    : "text-text-tertiary hover:text-text-secondary"
-                }`}
-              >
-                {tab.label}
-              </button>
-            ))}
-            <span className="ml-auto text-[10px] text-text-muted self-center">
-              최근 {stats.games.length}게임
-            </span>
-          </div>
-
-          {/* 선택된 차트만 렌더링 */}
-          {effectiveChartTab === "trend" && <WinLossTrendChart games={stats.games} />}
-          {effectiveChartTab === "kda" && <KDATrendChart games={stats.games} />}
-          {effectiveChartTab === "cs" && <CsPerMinTrendChart games={stats.games} />}
-        </div>
-      )}
-
       {/* ─── 최근 플레이 챔피언 (항상 표시) ─── */}
       {stats.mostChampions.length > 0 && (
-        <div>
+        <div className="order-3 lg:order-none">
           <p className="text-xs text-text-tertiary mb-2 font-medium">최근 플레이 챔피언</p>
           <div className="space-y-1.5">
             {stats.mostChampions.map((champ) => (
@@ -417,6 +390,37 @@ function StatsDisplay({ stats, showCsPerMin }: { stats: SummaryStats; showCsPerM
               </div>
             ))}
           </div>
+        </div>
+      )}
+      </div>
+
+      {/* ─── 차트 섹션 — 탭으로 한 번에 하나만 표시 (#22) ─── */}
+      {chartTabs.length > 0 && (
+        <div className="order-2 bg-bg-tertiary/20 rounded-xl p-3 lg:order-none">
+          {/* 차트 선택 탭 버튼 */}
+          <div className="flex gap-1 mb-3">
+            {chartTabs.map(tab => (
+              <button
+                key={tab.key}
+                onClick={() => setChartTab(tab.key)}
+                className={`px-2.5 py-1 rounded text-[11px] font-medium transition-colors ${
+                  effectiveChartTab === tab.key
+                    ? "bg-bg-elevated text-text-primary shadow-sm"
+                    : "text-text-tertiary hover:text-text-secondary"
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+            <span className="ml-auto text-[10px] text-text-muted self-center">
+              최근 {stats.games.length}게임
+            </span>
+          </div>
+
+          {/* 선택된 차트만 렌더링 */}
+          {effectiveChartTab === "trend" && <WinLossTrendChart games={stats.games} />}
+          {effectiveChartTab === "kda" && <KDATrendChart games={stats.games} />}
+          {effectiveChartTab === "cs" && <CsPerMinTrendChart games={stats.games} />}
         </div>
       )}
     </div>
