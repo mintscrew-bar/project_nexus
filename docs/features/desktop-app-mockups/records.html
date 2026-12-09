@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>넥서스 앱 전적 탭 시안 (1600×900)</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  :root { --bg0:#0b0b0b; --bg1:#141414; --bg2:#1b1b1b; --bg3:#242424; --bg4:#2e2e2e; --t1:#f0f0f0; --t2:#b4b4b4; --t3:#868686; --accent:#667EEA; --win:#4f8cff; --lose:#ef4444; --gold:#f4c430; --ok:#00c853; }
+  html, body { width: 1600px; height: 900px; overflow: hidden; background: var(--bg0); }
+  body { font-family: Pretendard, sans-serif; color: var(--t1); font-size: 13px; }
+  .num { font-variant-numeric: tabular-nums; } .muted { color: var(--t3); }
+  .app { width: 1600px; height: 900px; display: grid; grid-template-rows: 40px 1fr; grid-template-columns: 72px 1fr; }
+  .titlebar { grid-column: 1 / 3; display: flex; align-items: center; gap: 12px; padding-left: 14px; }
+  .titlebar img { width: 22px; height: 22px; border-radius: 6px; }
+  .brand { font-weight: 900; letter-spacing: .08em; font-size: 13px; }
+  .status { display: flex; align-items: center; gap: 8px; margin-left: 14px; padding: 4px 10px; border-radius: 6px; background: var(--bg2); font-size: 12px; font-weight: 600; color: var(--t2); }
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); display: inline-block; }
+  .winbtns { margin-left: auto; display: flex; height: 40px; } .winbtns span { width: 46px; display: grid; place-items: center; color: var(--t2); }
+  .side { display: flex; flex-direction: column; align-items: center; gap: 4px; padding-top: 8px; }
+  .nav { width: 56px; height: 54px; border-radius: 10px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; color: var(--t3); font-size: 11px; font-weight: 700; }
+  .nav svg { width: 21px; height: 21px; stroke: currentColor; fill: none; stroke-width: 1.8; }
+  .nav.on { background: var(--bg2); color: #fff; } .nav.on svg { stroke: var(--accent); }
+  .main { background: var(--bg1); border-top-left-radius: 10px; overflow: hidden; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+  .blk { background: var(--bg3); border-radius: 8px; padding: 14px 16px; overflow: hidden; display: flex; flex-direction: column; min-height: 0; }
+  .blk h3 { font-size: 13px; font-weight: 800; color: var(--t2); margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center; flex: none; }
+  .blk h3 a { color: var(--accent); font-size: 12px; font-weight: 700; }
+  .scroll { overflow: hidden; flex: 1; min-height: 0; position: relative; }
+  .scroll::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 26px; background: linear-gradient(transparent, var(--bg3)); }
+  /* 맨 위 줄: 검색 + 내 계정 */
+  .topline { display: flex; align-items: center; gap: 12px; flex: none; }
+  .topline h1 { font-size: 22px; font-weight: 800; }
+  .search { flex: 1; height: 40px; border-radius: 8px; background: var(--bg2); display: flex; align-items: center; padding: 0 14px; color: var(--t3); gap: 8px; max-width: 520px; }
+  .acc { display: flex; align-items: center; gap: 8px; background: var(--bg2); border-radius: 8px; height: 40px; padding: 0 12px; font-weight: 700; }
+  .acc img { width: 22px; height: 22px; border-radius: 50%; }
+  .tabs { display: flex; gap: 4px; }
+  .tabs span { padding: 7px 12px; border-radius: 6px; font-size: 12px; font-weight: 700; color: var(--t3); }
+  .tabs span.on { background: var(--bg4); color: var(--t1); }
+  /* 숫자 */
+  .stat { background: var(--bg3); border-radius: 8px; padding: 12px 14px; display: flex; flex-direction: column; gap: 2px; }
+  .stat .k { font-size: 11.5px; color: var(--t3); font-weight: 700; }
+  .stat .v { font-size: 22px; font-weight: 800; }
+  .stat .s { font-size: 11px; color: var(--t3); }
+  /* 경기 줄 */
+  .m { display: grid; grid-template-columns: 52px 44px 1fr auto auto auto; gap: 12px; align-items: center; padding: 9px 12px; border-radius: 6px; margin-bottom: 6px; }
+  .m.w { background: rgba(79,140,255,.08); } .m.l { background: rgba(239,68,68,.07); }
+  .m .res b { display: block; font-size: 13px; } .m .res small { font-size: 11px; color: var(--t3); }
+  .m img.c { width: 44px; height: 44px; border-radius: 8px; }
+  .m .nm b { font-size: 13px; } .m .nm small { display: block; font-size: 11px; color: var(--t3); }
+  .m .kda { text-align: right; } .m .kda b { font-size: 15px; } .m .kda small { display: block; font-size: 11px; color: var(--t3); }
+  .items { display: flex; gap: 2px; } .items img, .items i { width: 24px; height: 24px; border-radius: 4px; display: block; background: var(--bg4); }
+  .q { font-size: 11px; font-weight: 700; color: var(--t2); }
+  /* 챔피언 줄 */
+  .ch { display: grid; grid-template-columns: 36px 1fr auto auto; gap: 10px; align-items: center; padding: 7px 0; }
+  .ch + .ch { border-top: 1px solid rgba(255,255,255,.05); }
+  .ch img { width: 36px; height: 36px; border-radius: 6px; }
+  .ch b { font-size: 13px; } .ch small { font-size: 11px; color: var(--t3); display: block; }
+  .wr { font-weight: 800; text-align: right; } .wr small { font-weight: 500; }
+  /* 라인 */
+  .lane { display: grid; grid-template-columns: 54px 1fr 64px; gap: 10px; align-items: center; padding: 6px 0; font-size: 12px; }
+  .lane .b { height: 8px; border-radius: 3px; background: var(--bg4); overflow: hidden; } .lane .b i { display: block; height: 100%; background: var(--win); }
+  /* 추이 */
+  .trend { display: flex; align-items: flex-end; gap: 6px; height: 100%; padding-top: 6px; }
+  .trend span { flex: 1; border-radius: 3px 3px 0 0; }
+  .prof { display: flex; align-items: center; gap: 12px; }
+  .prof .av { width: 56px; height: 56px; border-radius: 50%; background: linear-gradient(135deg,#667EEA,#a78bfa); display: grid; place-items: center; font-weight: 900; font-size: 18px; }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+const V = "14.24.1";
+const ic = (k) => `https://ddragon.leagueoflegends.com/cdn/${V}/img/champion/${k}.png`;
+const it = (n) => `https://ddragon.leagueoflegends.com/cdn/${V}/img/item/${n}.png`;
+const svg = (d) => `<svg viewBox="0 0 24 24">${d}</svg>`;
+const NAV = [["홈", '<path d="M3 11 12 4l9 7v9H3z"/>'], ["내전", '<circle cx="9" cy="8" r="3.5"/><path d="M2 20c0-4 3-6 7-6s7 2 7 6"/>'], ["전적", '<path d="M3 3v18h18"/><path d="m7 15 4-5 3 3 5-7"/>'], ["상점", '<path d="M5 8h14l-1 13H6z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/>'], ["방송", '<rect x="3" y="4" width="18" height="13" rx="2"/><path d="m10 8 5 2.5-5 2.5z"/>'], ["설정", '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/>']];
+const shell = (main) => `<div class="app"><div class="titlebar"><img src="logo.png"><span class="brand">NEXUS</span><span class="status"><span class="dot"></span>롤 연결됨 · 로비</span><div class="winbtns"><span>—</span><span>✕</span></div></div>
+  <div class="side">${NAV.map(([n, d], i) => `<div class="nav ${i === 2 ? "on" : ""}">${svg(d)}${n}</div>`).join("")}</div><div class="main">${main}</div></div>`;
+
+const M = [
+  [true, "내전", "Ahri", "아리", "미드", "8/3/12", "6.67", "211 CS · 킬관여 62%", "1일 전 · 32:15", [3157, 3020, 6655, 3089, 4645, 0]],
+  [false, "솔로 랭크", "LeeSin", "리 신", "정글", "4/6/9", "2.17", "199 CS · 58%", "1일 전 · 30:51", [3071, 3047, 6692, 3814, 0, 0]],
+  [true, "내전", "Jinx", "징크스", "원딜", "10/2/8", "9.00", "175 CS · 50%", "2일 전 · 28:03", [3031, 3006, 3085, 3094, 3036, 0]],
+  [true, "솔로 랭크", "Orianna", "오리아나", "미드", "6/1/9", "15.0", "230 CS · 55%", "3일 전 · 29:40", [6655, 3020, 3157, 3089, 0, 0]],
+  [false, "내전", "Viego", "비에고", "정글", "3/5/6", "1.80", "160 CS · 47%", "4일 전 · 26:12", [6692, 3047, 3071, 0, 0, 0]],
+  [true, "자유 랭크", "Ahri", "아리", "미드", "11/4/7", "4.50", "240 CS · 60%", "5일 전 · 33:02", [3157, 3020, 6655, 3089, 3135, 0]],
+  [true, "내전", "Sylas", "사일러스", "미드", "9/5/10", "3.80", "198 CS · 64%", "6일 전 · 31:20", [3152, 3020, 3157, 0, 0, 0]],
+];
+const mrow = ([w, q, c, cn, pos, kda, r, cs, when, items]) => `<div class="m ${w ? "w" : "l"}"><div class="res"><b style="color:${w ? "var(--win)" : "var(--lose)"}">${w ? "승리" : "패배"}</b><small class="q">${q}</small></div><img class="c" src="${ic(c)}"><div class="nm" style="min-width:0"><b>${cn}</b><small>${pos} · ${when}</small></div><div class="items">${items.map((n) => n ? `<img src="${it(n)}">` : "<i></i>").join("")}</div><div class="kda num"><b>${kda}</b><small>${r} KDA</small></div><div class="kda num" style="min-width:120px"><small>${cs}</small></div></div>`;
+const CHAMPS = [["Ahri", "아리", 18, 67, "4.8"], ["Sylas", "사일러스", 9, 56, "3.6"], ["Orianna", "오리아나", 7, 71, "5.2"], ["LeeSin", "리 신", 6, 50, "2.9"], ["Jinx", "징크스", 5, 60, "4.1"], ["Viego", "비에고", 4, 25, "2.2"]];
+const chrow = ([c, n, g, wr, kda]) => `<div class="ch"><img src="${ic(c)}"><div><b>${n}</b><small>${g}판 · KDA ${kda}</small></div><span></span><div class="wr num" style="color:${wr >= 60 ? "var(--win)" : wr < 50 ? "var(--lose)" : "var(--t1)"}">${wr}%<small class="muted"> 승률</small></div></div>`;
+const LANES = [["미드", 64, 22], ["정글", 52, 11], ["원딜", 58, 7], ["탑", 40, 4], ["서폿", 50, 2]];
+const laneRow = ([n, wr, g]) => `<div class="lane"><span style="color:var(--t2);font-weight:700">${n}</span><span class="b"><i style="width:${wr}%"></i></span><span class="num muted" style="text-align:right">${wr}% · ${g}판</span></div>`;
+const stat = (k, v, s) => `<div class="stat"><span class="k">${k}</span><span class="v num">${v}</span><span class="s">${s}</span></div>`;
+const STATS = [["내전 승률", "60.7%", "28전 17승 11패"], ["평균 KDA", "4.64", "킬관여 58%"], ["평균 피해량", "24,180", "분당 812"], ["평균 CS", "7.1", "분당"], ["평균 시야", "28.4", "분당 1.0"], ["칭찬", "14", "샷콜 7"]];
+const topline = (tabs = true) => `<div class="topline"><h1>전적</h1><div class="acc"><img src="${ic("Ahri")}">하루마루<span class="muted">#KR1</span><span style="color:var(--gold);font-size:12px">에메랄드 II</span></div>${tabs ? `<div class="tabs" style="margin-left:8px"><span class="on">전체</span><span>내전</span><span>솔로 랭크</span><span>자유 랭크</span><span>일반</span></div>` : ""}<div class="search" style="margin-left:auto">⌕ 소환사 이름#태그 또는 넥서스 닉네임</div></div>`;
+const trend = () => `<div class="trend">${[1,1,0,1,1,0,1,0,1,1,1,0,1,1,0,1,1,1,0,1].map((w, i) => `<span style="height:${30 + ((i * 37) % 60)}%;background:${w ? "rgba(79,140,255,.55)" : "rgba(239,68,68,.45)"}"></span>`).join("")}</div>`;
+
+// R1 — OP.GG 처럼: 왼쪽 좁은 열(요약·챔피언·라인), 오른쪽 넓은 경기 목록
+function r1() {
+  return shell(`${topline()}
+  <div style="display:grid;grid-template-columns:400px 1fr;gap:12px;flex:1;min-height:0">
+    <div style="display:flex;flex-direction:column;gap:12px;min-height:0">
+      <div class="blk" style="flex:none"><h3>내전 요약 <a>최근 20판</a></h3><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">${STATS.slice(0, 4).map(([k, v, s]) => `<div><span class="muted" style="font-size:11px;font-weight:700">${k}</span><b class="num" style="display:block;font-size:20px">${v}</b><span class="muted" style="font-size:11px">${s}</span></div>`).join("")}</div></div>
+      <div class="blk" style="flex:1"><h3>챔피언 <a>전체 →</a></h3><div class="scroll">${CHAMPS.map(chrow).join("")}</div></div>
+      <div class="blk" style="flex:none"><h3>라인</h3>${LANES.map(laneRow).join("")}</div>
+    </div>
+    <div class="blk"><h3>경기 기록 <span class="muted" style="font-weight:600">최근 20판 · 13승 7패</span></h3><div class="scroll">${M.map(mrow).join("")}</div></div>
+  </div>`);
+}
+// R2 — 대시보드: 위 숫자 여섯 + 추이, 아래 경기 목록(왼) · 챔피언·라인(오)
+function r2() {
+  return shell(`${topline()}
+  <div style="display:grid;grid-template-columns:repeat(6,1fr) 1.6fr;gap:12px;flex:none;height:96px">${STATS.map((s) => stat(...s)).join("")}<div class="blk" style="padding:10px 14px"><h3 style="margin-bottom:2px">최근 20판 승패</h3>${trend()}</div></div>
+  <div style="display:grid;grid-template-columns:1fr 420px;gap:12px;flex:1;min-height:0">
+    <div class="blk"><h3>경기 기록</h3><div class="scroll">${M.map(mrow).join("")}</div></div>
+    <div style="display:flex;flex-direction:column;gap:12px;min-height:0">
+      <div class="blk" style="flex:1"><h3>챔피언 <a>전체 →</a></h3><div class="scroll">${CHAMPS.map(chrow).join("")}</div></div>
+      <div class="blk" style="flex:none"><h3>라인</h3>${LANES.map(laneRow).join("")}</div>
+    </div>
+  </div>`);
+}
+// R3 — 내전과 랭크를 나란히: 프로필 줄 아래 왼쪽 내전 기록, 오른쪽 랭크 기록(각자 요약 줄)
+function r3() {
+  const col = (title, q, sub, stats) => `<div class="blk"><h3>${title} <span class="muted" style="font-weight:600">${sub}</span></h3>
+    <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:10px">${stats.map(([k, v]) => `<div style="background:var(--bg2);border-radius:6px;padding:8px 10px"><span class="muted" style="font-size:11px;font-weight:700">${k}</span><b class="num" style="display:block;font-size:17px">${v}</b></div>`).join("")}</div>
+    <div class="scroll">${M.filter((m) => q(m[1])).concat(M.filter((m) => q(m[1]))).map(mrow).join("")}</div></div>`;
+  return shell(`${topline(false)}
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;flex:1;min-height:0">
+    ${col("내전", (x) => x === "내전", "28전 17승 11패 · 랭킹 12위", [["승률", "60.7%"], ["KDA", "4.64"], ["킬관여", "58%"], ["칭찬", "14"]])}
+    ${col("랭크·일반", (x) => x !== "내전", "솔로 에메랄드 II · 최근 20판", [["승률", "55%"], ["KDA", "3.21"], ["CS", "7.4"], ["시야", "1.0"]])}
+  </div>`);
+}
+const v = new URLSearchParams(location.search).get("v") || "r1";
+let view;
+switch (v) { case "r2": view = r2(); break; case "r3": view = r3(); break; default: view = r1(); }
+document.getElementById("app").innerHTML = view;
+</script>
+</body>
+</html>

@@ -25,6 +25,9 @@ import { useToast } from "@/components/ui/Toast";
 import { statsApi } from "@/lib/api-client";
 import { MatchesTour } from "@/components/onboarding/PrimaryPageTours";
 import { AdSlotCard } from "@/components/ads/AdSlot";
+import { useDesktopMode } from "@/hooks/useDesktopMode";
+import { useAuthStore } from "@/stores/auth-store";
+import { DesktopRecords } from "@/components/desktop-shell/records/DesktopRecords";
 import { useIsClient } from "@/hooks/useIsClient";
 
 interface RecentSearch {
@@ -557,6 +560,16 @@ function LolMatchesPage() {
  */
 export default function MatchesPage() {
   const pathname = usePathname();
+  // 앱에선 전적 탭을 누르면 검색 첫 화면 대신 내 전적이 바로(시안 R2). 「?view=search」면 검색 화면
+  const desktop = useDesktopMode();
+  const loggedIn = useAuthStore((s) => s.isAuthenticated);
+  const isClient = useIsClient();
+  const wantsSearch =
+    isClient &&
+    new URLSearchParams(window.location.search).get("view") === "search";
+  if (!pathname.startsWith("/pubg/") && desktop && loggedIn && !wantsSearch) {
+    return <DesktopRecords />;
+  }
   return pathname.startsWith("/pubg/") ? (
     // PubgMatchesPage 가 useSearchParams(?user=)를 쓰므로 Suspense 가 필요하다.
     <Suspense
