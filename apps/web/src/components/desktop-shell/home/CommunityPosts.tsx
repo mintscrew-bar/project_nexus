@@ -22,19 +22,20 @@ const dateLabel = (iso: string) => {
 
 /** 앱 홈 커뮤니티 — 최근 글 몇 줄. 누르면 그 글로 */
 export function CommunityPosts({ count }: { count: number }) {
+  // 남은 높이를 다 쓰고 넘치면 블록 안에서만 스크롤(시안 M2 오른쪽 아래)
   const { data } = useQuery({
     queryKey: ["desktop", "community-posts"],
-    queryFn: () => communityApi.getPosts({ gameTitle: "LOL", limit: 6 }),
+    queryFn: () => communityApi.getPosts({ gameTitle: "LOL", limit: 12 }),
     refetchInterval: 120_000,
   });
   const posts: any[] = (data?.posts ?? []).slice(0, count);
 
   return (
     <section
-      className="rounded-lg bg-bg-tertiary px-4 py-3.5"
+      className="flex min-h-0 flex-1 flex-col rounded-lg bg-bg-tertiary px-4 py-3.5"
       data-home-community
     >
-      <div className="mb-1 flex items-center justify-between">
+      <div className="mb-1 flex shrink-0 items-center justify-between">
         <h2 className="text-[13px] font-extrabold text-text-secondary">
           커뮤니티
         </h2>
@@ -45,32 +46,34 @@ export function CommunityPosts({ count }: { count: number }) {
           전체 보기 →
         </Link>
       </div>
-      {posts.length === 0 ? (
-        <p className="py-3 text-[13px] text-text-muted">아직 글이 없어요</p>
-      ) : (
-        posts.map((post) => {
-          const category = CATEGORY[post.category] ?? CATEGORY.FREE;
-          return (
-            <Link
-              key={post.id}
-              href={`/community/${post.id}`}
-              className="-mx-2 flex items-center gap-2.5 rounded-md px-2 py-2 transition-colors hover:bg-bg-elevated"
-            >
-              <span
-                className={`whitespace-nowrap rounded px-1.5 py-0.5 text-[10px] font-extrabold ${category.className}`}
+      <div className="-mr-2 min-h-0 flex-1 overflow-y-auto pr-2">
+        {posts.length === 0 ? (
+          <p className="py-3 text-[13px] text-text-muted">아직 글이 없어요</p>
+        ) : (
+          posts.map((post) => {
+            const category = CATEGORY[post.category] ?? CATEGORY.FREE;
+            return (
+              <Link
+                key={post.id}
+                href={`/community/${post.id}`}
+                className="-mx-2 flex items-center gap-2.5 rounded-md px-2 py-2 transition-colors hover:bg-bg-elevated"
               >
-                {category.label}
-              </span>
-              <span className="min-w-0 flex-1 truncate text-[13px] font-semibold text-text-primary">
-                {post.title}
-              </span>
-              <span className="whitespace-nowrap text-[11px] text-text-muted">
-                {dateLabel(post.createdAt)}
-              </span>
-            </Link>
-          );
-        })
-      )}
+                <span
+                  className={`whitespace-nowrap rounded px-1.5 py-0.5 text-[10px] font-extrabold ${category.className}`}
+                >
+                  {category.label}
+                </span>
+                <span className="min-w-0 flex-1 truncate text-[13px] font-semibold text-text-primary">
+                  {post.title}
+                </span>
+                <span className="whitespace-nowrap text-[11px] text-text-muted">
+                  {dateLabel(post.createdAt)}
+                </span>
+              </Link>
+            );
+          })
+        )}
+      </div>
     </section>
   );
 }

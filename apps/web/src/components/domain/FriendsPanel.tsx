@@ -1860,9 +1860,16 @@ export function FriendsPanel() {
 
   return (
     <>
-      {/* Backdrop — 앱에서는 늘 붙어 있는 패널이라 덮개가 없다 */}
-      {isOpen && !desktop && (
-        <div className="fixed inset-0 z-40" onClick={handleClosePanel} />
+      {/* 바깥을 누르면 닫는 덮개 — 앱에서는 제목 표시줄(창 옮기기·친구 버튼)은 덮지 않는다 */}
+      {isOpen && (!desktop || !routeHidden) && (
+        <div
+          className={
+            desktop
+              ? "fixed inset-x-0 bottom-0 top-10 z-40"
+              : "fixed inset-0 z-40"
+          }
+          onClick={handleClosePanel}
+        />
       )}
 
       {/* Slide-in Panel */}
