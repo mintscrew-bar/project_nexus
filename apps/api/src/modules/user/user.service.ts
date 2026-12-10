@@ -864,6 +864,33 @@ export class UserService {
     return user?.avatar || null;
   }
 
+  /**
+   * 프로필 능력치(맞라이너 대비 성장·파밍·딜·시야·교전) — 대표 롤 계정 기준.
+   * 롤 계정을 숨긴 사람은 본인 말고는 null(능력치도 솔로랭크 전적에서 나온다).
+   */
+  async getLaneAbilities(userId: string, requesterId?: string) {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: {
+        id: true,
+        settings: { select: { showRiotAccounts: true } },
+        riotAccounts: {
+          where: { isPrimary: true },
+          select: { puuid: true },
+          take: 1,
+        },
+      },
+    });
+    if (!user) return null;
+    const isOwner = requesterId === userId;
+    if (!isOwner && user.settings && !user.settings.showRiotAccounts) {
+      return null;
+    }
+    const puuid = user.riotAccounts[0]?.puuid ?? null;
+    if (!puuid) return null;
+    return this.balanceScores.getLaneAbilities(puuid);
+  }
+
   async getProfileBannerUrl(userId: string): Promise<string | null> {
     const user = await this.prisma.user.findUnique({
       where: { id: userId },

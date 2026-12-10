@@ -34,7 +34,7 @@ const APEX_TIERS = new Set(["MASTER", "GRANDMASTER", "CHALLENGER"]);
  * 재야 "서포터는 다 못한다"는 결론이 나오지 않는다. 값은 메타에 따라 조금씩
  * 움직이지만 밸런스 점수 규모에 영향을 줄 만큼은 아니라 상수로 둔다.
  */
-const LANE_METRIC_DEVIATIONS: Record<
+export const LANE_METRIC_DEVIATIONS: Record<
   string,
   {
     goldPerMin: number;
@@ -93,7 +93,7 @@ const LANE_EDGE_TIER_POINTS = 5;
 const LANE_EDGE_MAX_POINTS = 6;
 
 /** 라인 우위를 믿기 시작하는 판수 기준 (10판이면 절반만 반영) */
-const LANE_EDGE_PRIOR_GAMES = 10;
+export const LANE_EDGE_PRIOR_GAMES = 10;
 
 export const BALANCE_ROLES: Role[] = [
   Role.TOP,

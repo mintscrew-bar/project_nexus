@@ -8,6 +8,10 @@ import {
   type BalanceLaneEdgeInput,
 } from "./balance-score.util";
 import { TEST_BOT_USER_WHERE } from "./test-bot.util";
+import {
+  calculateLaneAbilities,
+  type LaneAbilities,
+} from "./lane-ability.util";
 
 /** 솔로랭크 큐 ID — 자유랭크(440)는 라인 실력 신호가 약해 쓰지 않는다 */
 const RANKED_SOLO_QUEUE_ID = 420;
@@ -217,6 +221,14 @@ export class BalanceScoreService {
       this.logger.warn(`라인 대결 지표 집계 실패 puuid=${puuid}: ${message}`);
       return [];
     }
+  }
+
+  /**
+   * 프로필 능력치 — 라인별 점수의 「맞라이너 대비」 다섯 지표를 따로(lane-ability.util).
+   * 읽을 때 계산한다: 계정 하나 집계라 수 ms, 프로필을 열 때만 부른다.
+   */
+  async getLaneAbilities(puuid: string | null): Promise<LaneAbilities | null> {
+    return calculateLaneAbilities(await this.loadLaneEdges(puuid));
   }
 
   /**

@@ -273,6 +273,15 @@ export class UserController {
     );
   }
 
+  /** 프로필 능력치 — 맞라이너 대비 다섯 지표(라인별 점수와 같은 기준) */
+  @Get(":id/abilities")
+  async getLaneAbilities(
+    @CurrentUser("sub") requesterId: string,
+    @Param("id") id: string,
+  ) {
+    return this.userService.getLaneAbilities(id, requesterId);
+  }
+
   @Get(":id/stats")
   async getUserStats(
     @CurrentUser("sub") requesterId: string,
