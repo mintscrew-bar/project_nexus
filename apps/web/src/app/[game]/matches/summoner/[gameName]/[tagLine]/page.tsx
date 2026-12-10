@@ -42,7 +42,11 @@ import { RoleRecordList } from "@/components/domain/RoleRecordList";
 import RiotMatchList from "@/components/matches/RiotMatchList";
 import { AdSlotCard } from "@/components/ads/AdSlot";
 import { useDesktopMode } from "@/hooks/useDesktopMode";
-import { DesktopSummonerHeader } from "@/components/desktop-shell/records/DesktopSummonerHeader";
+import { SummonerHeader } from "@/components/matches/SummonerHeader";
+import {
+  useRecentStats,
+  type RecentTab,
+} from "@/components/matches/recent-stats";
 
 type QueueGroup = "ranked" | "normal" | "aram" | "custom" | "all";
 
@@ -89,7 +93,7 @@ export default function SummonerStatsPage() {
   const router = useRouter();
   const gamePrefix = useGamePrefix();
   const queryClient = useQueryClient();
-  // 데스크톱 앱이면 머리를 앱 틀(DesktopSummonerHeader)로
+  // 데스크톱 앱이면 머리 첫 줄에 검색창을 넣고 칸 여섯을 한 줄로(SummonerHeader)
   const desktop = useDesktopMode();
   const { addToast } = useToast();
   const gameName = decodeURIComponent(params.gameName as string).replace(
@@ -250,6 +254,17 @@ export default function SummonerStatsPage() {
     queryFn: () => matchApi.getUserMatchHistory(nexusUserId!, 20, 0),
     staleTime: 2 * 60 * 1000,
     enabled: !!nexusUserId,
+  });
+
+  // 「최근 전적 요약」 큐 탭 — 머리의 플레이 지표 칸(킬 관여·분당 골드)도 같은 큐를 따른다.
+  // 같은 queryKey 라 요약 칸과 머리가 한 번만 받아 온다.
+  const [summaryTab, setSummaryTab] = useState<RecentTab>("soloRanked");
+  const recentSummary = useRecentStats({
+    gameName,
+    tagLine,
+    puuid: summoner?.puuid,
+    nexusMatches,
+    tab: summoner?.puuid ? summaryTab : "nexus",
   });
 
   const { data: fetchStatus } = useQuery<FetchStatusResponse>({
@@ -609,7 +624,7 @@ export default function SummonerStatsPage() {
           ? isLoadingChampionStats || isFetchingChampionStats
           : false;
 
-  // 검색창·새로고침 — 웹 머리와 앱 머리(DesktopSummonerHeader)가 같은 것을 쓴다
+  // 검색창·새로고침 — 웹 머리와 앱 머리(SummonerHeader)가 같은 것을 쓴다
   const searchBox = (
     <div
       ref={searchContainerRef}
@@ -711,7 +726,7 @@ export default function SummonerStatsPage() {
 
   return (
     <div className="min-h-screen">
-      {/* Search Header — 앱에선 아래 DesktopSummonerHeader 첫 줄로 들어간다 */}
+      {/* Search Header — 앱에선 아래 SummonerHeader 첫 줄로 들어간다 */}
       {!desktop && (
         <div className="border-b border-bg-tertiary bg-bg-secondary">
           <div className="container mx-auto px-4 py-3">
@@ -731,209 +746,44 @@ export default function SummonerStatsPage() {
       )}
 
       <div className="max-w-screen-2xl mx-auto px-3 sm:px-6 py-4 sm:py-8">
-        {/* Summoner Header — 앱(1600×900)은 시안 B: 이름·검색 한 줄 + 같은 크기 칸 여섯 */}
-        {desktop ? (
-          <div className="mb-6">
-            <DesktopSummonerHeader
-              summoner={summoner}
-              winRate={winRate}
-              profileIconUrl={getProfileIconUrl(
-                summoner.profileIconId,
-                ddragonVersion,
-              )}
-              backHref={`${gamePrefix}/matches`}
-              nexusProfileHref={
-                nexusUserId ? userProfilePath(nexusUserId, "LOL") : null
-              }
-              nexusRanking={nexusRanking}
-              isNexusUser={!!nexusUserId}
-              masteryList={masteryList}
-              isLive={!!liveGameData?.isLive}
-              searchBox={searchBox}
-              refreshButton={refreshButton}
-            />
-          </div>
-        ) : (
-          <div className="bg-bg-secondary border border-bg-tertiary rounded-xl p-4 sm:p-6 mb-4 sm:mb-6">
-            <div className="flex items-start gap-3 sm:gap-6">
-              {/* Profile Icon */}
-              <div className="relative flex-shrink-0">
-                <Image
-                  src={getProfileIconUrl(
-                    summoner.profileIconId,
-                    ddragonVersion,
-                  )}
-                  alt="Profile Icon"
-                  width={96}
-                  height={96}
-                  className="w-16 h-16 sm:w-24 sm:h-24 rounded-xl border-2 border-accent-primary"
-                />
-                <div className="absolute -bottom-2 left-1/2 transform -translate-x-1/2 bg-bg-elevated border border-bg-tertiary rounded-full px-2 sm:px-3 py-0.5 sm:py-1">
-                  <span className="text-[10px] sm:text-xs font-bold text-text-primary">
-                    {summoner.summonerLevel}
-                  </span>
-                </div>
-              </div>
-
-              {/* Summoner Info */}
-              <div className="flex-1 min-w-0">
-                {/* 라이브 게임 배너 */}
-                {liveGameData?.isLive && (
-                  <div className="flex items-center gap-2 mb-3 bg-red-500/10 border border-red-500/30 rounded-lg px-3 py-2">
-                    <span className="w-2 h-2 rounded-full bg-red-400 animate-pulse flex-shrink-0" />
-                    <span className="text-sm font-medium text-red-400">
-                      현재 게임 중
-                    </span>
-                    {liveGameData.gameInfo?.gameLength != null && (
-                      <span className="text-xs text-text-tertiary ml-1">
-                        ({Math.floor(liveGameData.gameInfo.gameLength / 60)}분{" "}
-                        {liveGameData.gameInfo.gameLength % 60}초)
-                      </span>
-                    )}
-                    {liveGameData.gameInfo?.gameQueueConfigId != null && (
-                      <span className="text-xs text-text-secondary ml-auto">
-                        {getQueueTypeName(
+        {/* Summoner Header — 앱·웹 공통 시안 B: 이름 한 줄 + 같은 크기 칸 여섯(웹은 폭 따라 2·3·6칸) */}
+        <div className="mb-4 sm:mb-6">
+          <SummonerHeader
+            app={desktop}
+            summoner={summoner}
+            winRate={winRate}
+            profileIconUrl={getProfileIconUrl(
+              summoner.profileIconId,
+              ddragonVersion,
+            )}
+            backHref={`${gamePrefix}/matches`}
+            nexusProfileHref={
+              nexusUserId ? userProfilePath(nexusUserId, "LOL") : null
+            }
+            nexusRanking={nexusRanking}
+            isNexusUser={!!nexusUserId}
+            masteryList={masteryList}
+            liveText={
+              liveGameData?.isLive
+                ? [
+                    liveGameData.gameInfo?.gameQueueConfigId != null
+                      ? getQueueTypeName(
                           liveGameData.gameInfo.gameQueueConfigId,
-                        )}
-                      </span>
-                    )}
-                  </div>
-                )}
-
-                {/* Row 1: Name + Nexus link + Refresh */}
-                <div className="flex items-center gap-2 sm:gap-3 mb-3 sm:mb-4 flex-wrap">
-                  <h1 className="text-xl sm:text-3xl font-bold text-text-primary">
-                    {summoner.gameName}
-                    <span className="text-text-tertiary text-base sm:text-3xl">
-                      #{summoner.tagLine}
-                    </span>
-                  </h1>
-                  {nexusUserId && (
-                    <Link
-                      href={userProfilePath(nexusUserId, "LOL")}
-                      className="text-sm text-accent-primary hover:text-accent-hover flex items-center gap-1"
-                    >
-                      <ExternalLink className="h-4 w-4" />
-                      Nexus 프로필
-                    </Link>
-                  )}
-                  {refreshButton}
-                </div>
-
-                {/* Row 2: Tier / Win Rate / Ladder / Nexus Rank */}
-                <div className="flex flex-wrap items-stretch gap-2 sm:gap-3 mb-3 sm:mb-4">
-                  {summoner.tier && summoner.rank ? (
-                    <>
-                      <div className="flex items-center gap-2 sm:gap-3 bg-bg-tertiary rounded-lg p-2 sm:p-3">
-                        {getTierImage(summoner.tier) && (
-                          <Image
-                            src={getTierImage(summoner.tier)!}
-                            alt={summoner.tier}
-                            width={48}
-                            height={48}
-                            className="w-8 h-8 sm:w-12 sm:h-12"
-                          />
-                        )}
-                        <div>
-                          <p className="font-bold text-sm sm:text-base text-text-primary">
-                            {summoner.tier} {summoner.rank}
-                          </p>
-                          <p className="text-xs sm:text-sm text-text-secondary">
-                            {summoner.leaguePoints} LP
-                          </p>
-                        </div>
-                      </div>
-
-                      <div className="bg-bg-tertiary rounded-lg p-2 sm:p-3">
-                        <p className="text-[10px] sm:text-xs text-text-tertiary mb-0.5 sm:mb-1">
-                          승률
-                        </p>
-                        <p className="text-lg sm:text-2xl font-bold text-accent-primary">
-                          {winRate}%
-                        </p>
-                        <p className="text-[10px] sm:text-xs text-text-tertiary">
-                          {summoner.wins}승 {summoner.losses}패
-                        </p>
-                      </div>
-                    </>
-                  ) : (
-                    <Badge variant="secondary">언랭</Badge>
-                  )}
-
-                  {/* 자유 랭크 (UNRANKED 가 아닐 때만) */}
-                  {summoner.flex && summoner.flex.tier !== "UNRANKED" && (
-                    <div className="flex items-center gap-2 sm:gap-3 bg-bg-tertiary rounded-lg p-2 sm:p-3">
-                      {getTierImage(summoner.flex.tier) && (
-                        <Image
-                          src={getTierImage(summoner.flex.tier)!}
-                          alt={summoner.flex.tier}
-                          width={48}
-                          height={48}
-                          className="w-8 h-8 sm:w-12 sm:h-12"
-                        />
-                      )}
-                      <div>
-                        <p className="text-[10px] sm:text-xs text-text-tertiary mb-0.5">
-                          자유 랭크
-                        </p>
-                        <p className="font-bold text-sm sm:text-base text-text-primary">
-                          {summoner.flex.tier} {summoner.flex.rank}
-                        </p>
-                        <p className="text-[10px] sm:text-xs text-text-tertiary">
-                          {(() => {
-                            const total =
-                              summoner.flex.wins + summoner.flex.losses;
-                            const wr =
-                              total > 0
-                                ? Math.round((summoner.flex.wins / total) * 100)
-                                : 0;
-                            return `${summoner.flex.wins}승 ${summoner.flex.losses}패 · ${wr}%`;
-                          })()}
-                        </p>
-                      </div>
-                    </div>
-                  )}
-
-                  {nexusUserId && nexusRanking ? (
-                    <div className="bg-bg-tertiary rounded-lg p-2 sm:p-3">
-                      <p className="text-[10px] sm:text-xs text-text-tertiary mb-0.5 sm:mb-1 flex items-center gap-1">
-                        <Shield className="h-3 w-3" />
-                        Nexus 랭킹
-                      </p>
-                      <p className="text-lg sm:text-xl font-bold text-accent-primary">
-                        {nexusRanking.globalRank
-                          ? `#${nexusRanking.globalRank}`
-                          : "–"}
-                      </p>
-                      <p className="text-[10px] sm:text-xs text-text-tertiary">
-                        {nexusRanking.totalGames}전 {nexusRanking.wins}승{" "}
-                        {nexusRanking.losses}패
-                      </p>
-                      {nexusRanking.byRole?.length > 0 && (
-                        <div className="mt-2 border-t border-bg-elevated pt-2">
-                          <RoleRecordList records={nexusRanking.byRole} />
-                        </div>
-                      )}
-                    </div>
-                  ) : (
-                    <div className="bg-bg-tertiary rounded-lg p-2 sm:p-3">
-                      <p className="text-[10px] sm:text-xs text-text-tertiary mb-0.5 sm:mb-1 flex items-center gap-1">
-                        <Shield className="h-3 w-3" />
-                        Nexus 랭킹
-                      </p>
-                      <p className="text-lg sm:text-xl font-bold text-text-secondary">
-                        –
-                      </p>
-                      <p className="text-[10px] sm:text-xs text-text-tertiary">
-                        {nexusUserId ? "기록 부족" : "미등록"}
-                      </p>
-                    </div>
-                  )}
-                </div>
-              </div>
-            </div>
-          </div>
-        )}
+                        )
+                      : null,
+                    liveGameData.gameInfo?.gameLength != null
+                      ? `${Math.floor(liveGameData.gameInfo.gameLength / 60)}분`
+                      : null,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")
+                : null
+            }
+            recent={{ tab: summaryTab, ...recentSummary }}
+            searchBox={searchBox}
+            refreshButton={refreshButton}
+          />
+        </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-6">
           {/* Main Column */}
@@ -944,6 +794,8 @@ export default function SummonerStatsPage() {
               tagLine={tagLine}
               puuid={summoner.puuid}
               nexusMatches={nexusMatches}
+              tab={summaryTab}
+              onTabChange={setSummaryTab}
             />
 
             {/* Riot Match List with Queue Type Tabs */}
