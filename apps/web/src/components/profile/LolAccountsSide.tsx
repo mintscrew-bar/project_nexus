@@ -105,7 +105,7 @@ function SideCard({
     <section className="rounded-2xl border border-bg-elevated/40 bg-bg-secondary p-5">
       <div className="mb-4 flex items-start justify-between gap-3">
         <div>
-          <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-text-tertiary">
+          <p className="text-[11px] font-semibold text-text-tertiary">
             {label}
           </p>
           <h2 className="mt-0.5 text-base font-bold tracking-[-0.02em] text-text-primary">
@@ -232,7 +232,7 @@ export function LolAccountsSide({
     <>
       {showAccountCard && (
         <SideCard
-          label={`Riot accounts · ${accounts.length}`}
+          label={`${accounts.length}개`}
           title="연동된 계정"
           action={
             own ? (
@@ -397,7 +397,7 @@ export function LolAccountsSide({
 
       {showPreferredCard && (
         <SideCard
-          label="Preferred champions"
+          label="라인별"
           title="라인별 선호 챔피언"
           action={
             own && primary ? (

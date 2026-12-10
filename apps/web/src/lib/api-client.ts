@@ -491,6 +491,12 @@ export const userApi = {
     return response.data;
   },
 
+  /** 프로필 능력치 — 맞라이너(같은 실력대 같은 라인) 대비 다섯 지표. 롤 계정을 숨긴 남이면 null */
+  getLaneAbilities: async (userId: string): Promise<LaneAbilities | null> => {
+    const response = await apiClient.get(`/users/${userId}/abilities`);
+    return response.data ?? null;
+  },
+
   updateProfile: async (data: { username?: string; bio?: string }) => {
     const response = await apiClient.patch("/users/me", data);
     return response.data;
@@ -3927,6 +3933,20 @@ export interface StreamerLiveState {
   categoryName?: string | null;
   startedAt?: string | null;
   checkedAt: string;
+}
+
+/** 프로필 능력치(api lane-ability.util) — 점수 0~100, 50 = 맞라이너와 같음 */
+export type LaneAbilityKey =
+  "growth" | "farming" | "damage" | "vision" | "combat";
+export interface LaneAbilitySet {
+  games: number;
+  rawGames: number;
+  enoughGames: boolean;
+  metrics: Record<LaneAbilityKey, { score: number; diff: number }>;
+}
+export interface LaneAbilities {
+  overall: LaneAbilitySet;
+  byRole: (LaneAbilitySet & { role: string })[];
 }
 
 export interface StreamerChannelItem {

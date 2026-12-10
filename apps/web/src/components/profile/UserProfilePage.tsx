@@ -1,7 +1,13 @@
 "use client";
 
 import { UserAvatarDecoration } from "@/components/cosmetics/UserAvatarDecoration";
-import { NexusRecordsSection } from "./NexusRecordsSection";
+import {
+  NexusChampionsPanel,
+  NexusMatchHistoryList,
+} from "./NexusRecordsSection";
+import { RoleScorePentagon } from "./RoleScorePentagon";
+import { LaneAbilityPanel } from "./LaneAbilityPanel";
+import { CustomGameStatsCard } from "@/components/matches/CustomGameStatsCard";
 import { LolAccountsSide } from "./LolAccountsSide";
 import { ProfileEditModal } from "./ProfileEditModal";
 import { PubgAccountsManager } from "./PubgAccountsManager";
@@ -28,20 +34,10 @@ import {
   POSITION_LABELS,
 } from "@/app/[game]/tournaments/[id]/lobby/_components/icons";
 
-import {
-  LoadingSpinner,
-  Card,
-  CardHeader,
-  CardTitle,
-  CardContent,
-  Badge,
-  Button,
-} from "@/components/ui";
+import { LoadingSpinner, Button } from "@/components/ui";
 import { AdSlotCard } from "@/components/ads/AdSlot";
 import {
   Trophy,
-  Target,
-  Calendar,
   User,
   UserPlus,
   UserCheck,
@@ -56,8 +52,6 @@ import {
 } from "lucide-react";
 import { commendationTagLabel } from "@/lib/commendation";
 import { TierBadge } from "@/components/domain/TierBadge";
-import { RoleTierBadges } from "@/components/domain/RoleTierBadges";
-import { RoleBalanceScores } from "@/components/domain/RoleBalanceScores";
 import { StreamerPlatformBadge } from "@/components/domain/StreamerPlatformBadge";
 
 import { useToast } from "@/components/ui/Toast";
@@ -85,14 +79,6 @@ import { useCosmeticLoadouts } from "@/components/cosmetics/useCosmeticLoadouts"
 import { useProfileTarget } from "@/components/profile/ProfileTargetContext";
 import { myProfilePath, userProfilePath } from "@/lib/profile-routes";
 import { useQueryDataSetter } from "@/hooks/useQuerySetter";
-
-const ROLE_LABELS: Record<string, string> = {
-  TOP: "탑",
-  JUNGLE: "정글",
-  MID: "미드",
-  ADC: "원딜",
-  SUPPORT: "서포터",
-};
 
 const PROFILE_ACCENT = "#667EEA";
 
@@ -290,6 +276,17 @@ export default function UserProfilePage() {
   });
   // 내 프로필 편집 창
   const [editOpen, setEditOpen] = useState(false);
+  // 오른쪽 탭(롤) — 요약 · 내전 기록 · 챔피언 · 계정·라인 (2026-12-10, 왼쪽 카드 + 탭)
+  const [tab, setTab] = useState<
+    "summary" | "records" | "champions" | "accounts"
+  >("summary");
+  // 요약 숫자 칸의 평균 KDA — 내전 지표 카드와 같은 키라 한 번만 받는다
+  const { data: hoverStats } = useQuery({
+    queryKey: ["hoverProfile", userId, "LOL"],
+    queryFn: () => userApi.getHoverProfile(userId, "LOL"),
+    staleTime: 10 * 60 * 1000,
+    enabled: Boolean(userId),
+  });
   // 장착한 프로필 배경 장식(Task 22) — 있으면 올린 배경 이미지 대신 움직이는 배경을 보인다.
   // 올린 이미지는 지우지 않아서, 상점에서 해제하면 바로 다시 보인다
   // 관리자가 추가한 상품의 그림 정의가 들어오면 다시 그린다
@@ -498,526 +495,532 @@ export default function UserProfilePage() {
   const showChampStats = settings?.showChampionStats !== false;
   const highlightChampionId = settings?.highlightChampionId;
 
-  return (
-    <div className="flex-grow p-4 md:p-8">
-      {/* 폭은 내전 전적·메인 화면과 같은 1480px — 예전 6xl(1152px)은 넓은 화면에서
-          좌우가 많이 비고, 펼친 내전 기록 표가 옆 칸에 눌려 좁았다 */}
-      <div className="container mx-auto max-w-[1480px]">
-        {/* Profile Hero Section
-            배경 이미지 칸 — 예전 112/144px 은 띠처럼 얇아 올린 이미지가 거의 안 보였다.
-            넓은 화면 기준 약 3:1(360px)로 키웠다. */}
-        <Card className="mb-4 overflow-hidden rounded-lg border-bg-tertiary bg-bg-secondary p-0 shadow-sm">
-          <div
-            // 배경 장식을 쓰면 배너를 규격 비율(12:5)로 키운다 — 고정 높이(360px)면 2.4:1 영상의
-            // 위아래 35% 가 잘려 해·칼이 빠졌다(2026-11-18). 배경마다 높이가 달라지지 않게
-            // 모든 장식이 같은 비율을 쓴다(2026-11-24). 올린 이미지는 예전 높이 그대로
-            className={cn(
-              "relative w-full bg-bg-tertiary",
-              !bannerFx && "h-52 sm:h-64 md:h-80 lg:h-[360px]",
-            )}
-            style={{
-              ...(bannerFx ? { aspectRatio: liveBannerAspect(bannerFx) } : {}),
-              ...(profile.profileBanner
-                ? {}
-                : {
-                    background: `linear-gradient(135deg, ${PROFILE_ACCENT}44, ${PROFILE_ACCENT}0d)`,
-                  }),
-            }}
-          >
-            {/* 올린 배경 이미지(또는 기본 그라데이션)는 늘 깔아 둔다 — 배경 장식을 장착하면
-                그 위를 덮고, 꾸미기 효과 「숨기기」 설정이면 장식이 빠져 이 이미지가 보인다 */}
-            {profile.profileBanner && (
-              <Image
-                src={profile.profileBanner}
-                alt={`${profile.username} 프로필 배경`}
-                fill
-                className="pointer-events-none object-cover"
-                unoptimized
+  // ── 요약 숫자 칸 ──
+  const mainRoleRecord = [...(nexusRanking?.byRole ?? [])]
+    .filter((r: any) => r.totalGames > 0)
+    .sort((a: any, b: any) => b.totalGames - a.totalGames)[0];
+  const kda = hoverStats?.kda ?? null;
+  const kdaRatio = kda
+    ? kda.deaths > 0
+      ? ((kda.kills + kda.assists) / kda.deaths).toFixed(2)
+      : "Perfect"
+    : null;
+  const statCells: {
+    label: string;
+    value: string;
+    sub: string;
+    accent?: boolean;
+  }[] = [
+    {
+      label: "내전",
+      value: nexusRanking ? `${nexusRanking.totalGames}전` : "—",
+      sub: nexusRanking
+        ? `${nexusRanking.wins}승 ${nexusRanking.losses}패`
+        : "기록 없음",
+    },
+    {
+      label: "승률",
+      value: nexusRanking?.totalGames
+        ? `${Math.round(nexusRanking.winRate)}%`
+        : "—",
+      sub: nexusRanking?.globalRank
+        ? `랭킹 #${nexusRanking.globalRank} · 점수 ${nexusRanking.score}`
+        : "랭킹 없음",
+      accent: !!nexusRanking?.totalGames,
+    },
+    {
+      label: "KDA",
+      value: kdaRatio ?? "—",
+      sub: kda
+        ? `${kda.kills.toFixed(1)} / ${kda.deaths.toFixed(1)} / ${kda.assists.toFixed(1)}`
+        : "기록 없음",
+    },
+    {
+      label: "주 라인",
+      value: mainRoleRecord
+        ? (POSITION_LABELS[mainRoleRecord.role] ?? mainRoleRecord.role)
+        : "—",
+      sub: mainRoleRecord
+        ? `${mainRoleRecord.wins}승 ${mainRoleRecord.losses}패 · ${Math.round(mainRoleRecord.winRate)}%`
+        : "기록 없음",
+    },
+  ];
+
+  const statusLabel =
+    onlineStatus === "ONLINE"
+      ? "온라인"
+      : onlineStatus === "AWAY"
+        ? "자리 비움"
+        : onlineStatus
+          ? "오프라인"
+          : null;
+
+  // ── 왼쪽 카드 — 배경·사진·이름·배지·소개·클랜·롤 계정·버튼 ──
+  const profileCard = (
+    <aside className="lg:sticky lg:top-4">
+      <div className="overflow-hidden rounded-xl border border-bg-tertiary bg-bg-secondary">
+        {/* 배경 — 꾸미기 규격 비율(12:5) 그대로라 상점의 배경이 잘리지 않는다 */}
+        <div
+          className="relative w-full bg-bg-tertiary"
+          style={{
+            aspectRatio: liveBannerAspect(bannerFx),
+            ...(profile.profileBanner
+              ? {}
+              : {
+                  background: `linear-gradient(135deg, ${PROFILE_ACCENT}44, ${PROFILE_ACCENT}0d)`,
+                }),
+          }}
+        >
+          {profile.profileBanner && (
+            <Image
+              src={profile.profileBanner}
+              alt={`${profile.username} 프로필 배경`}
+              fill
+              className="pointer-events-none object-cover"
+              unoptimized
+            />
+          )}
+          {bannerFx && <LiveBanner code={bannerFx} />}
+          <div className="pointer-events-none absolute inset-x-0 bottom-0 h-12 bg-gradient-to-t from-bg-secondary to-transparent" />
+        </div>
+
+        <div className="relative -mt-12 px-4 pb-4">
+          <div className="relative w-fit">
+            <UserAvatarDecoration userId={profile.id} size={88}>
+              <div className="relative flex h-[88px] w-[88px] items-center justify-center overflow-hidden rounded-full border-4 border-bg-secondary bg-bg-tertiary">
+                {profile.avatar ? (
+                  <Image
+                    src={profile.avatar}
+                    alt={profile.username}
+                    fill
+                    className="object-cover"
+                    unoptimized
+                  />
+                ) : (
+                  <User className="h-10 w-10 text-text-tertiary" />
+                )}
+              </div>
+            </UserAvatarDecoration>
+            {statusLabel && (
+              <span
+                title={statusLabel}
+                className={`absolute bottom-1 right-1 h-4 w-4 rounded-full border-[3px] border-bg-secondary ${
+                  onlineStatus === "ONLINE"
+                    ? "bg-accent-success"
+                    : onlineStatus === "AWAY"
+                      ? "bg-yellow-500"
+                      : "bg-text-tertiary"
+                }`}
               />
             )}
-            {bannerFx && <LiveBanner code={bannerFx} />}
-            <div className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-bg-secondary to-transparent" />
           </div>
-          <CardContent className="p-4 md:p-5">
-            <div className="flex flex-col gap-5 lg:flex-row lg:items-start lg:justify-between">
-              <div className="flex min-w-0 flex-1 flex-col gap-4 sm:flex-row sm:items-start">
-                {/* Avatar */}
-                <div className="flex-shrink-0 relative">
-                  {/* 장착한 아바타 장식 (메달 상점) */}
-                  <UserAvatarDecoration userId={profile.id} size={96}>
-                    <div
-                      className="relative flex h-20 w-20 items-center justify-center overflow-hidden rounded-full bg-bg-tertiary md:h-24 md:w-24"
-                      style={{ border: `2px solid ${PROFILE_ACCENT}88` }}
-                    >
-                      {profile.avatar ? (
-                        <Image
-                          src={profile.avatar}
-                          alt={profile.username}
-                          fill
-                          className="object-cover"
-                          unoptimized
-                        />
-                      ) : (
-                        <User className="h-12 w-12 text-text-tertiary" />
-                      )}
-                    </div>
-                  </UserAvatarDecoration>
-                  {/* Online Status */}
-                  {onlineStatus && (
-                    <div
-                      className={`absolute bottom-1 right-1 w-4 h-4 rounded-full border-2 border-bg-primary ${
-                        onlineStatus === "ONLINE"
-                          ? "bg-accent-success"
-                          : onlineStatus === "AWAY"
-                            ? "bg-yellow-500"
-                            : "bg-text-tertiary"
-                      }`}
-                      title={
-                        onlineStatus === "ONLINE"
-                          ? "온라인"
-                          : onlineStatus === "AWAY"
-                            ? "자리 비움"
-                            : "오프라인"
-                      }
-                    />
-                  )}
-                </div>
 
-                {/* Info */}
-                <div className="min-w-0 flex-1 pt-1">
-                  <div className="mb-2 flex flex-wrap items-center gap-2">
-                    <h1 className="text-xl font-black leading-tight text-text-primary md:text-2xl">
-                      {/* 장착한 닉네임 글꼴 (Task 22) */}
-                      <UserName userId={profile.id}>
-                        {profile.username}
-                      </UserName>
-                    </h1>
-                    {clan && (
-                      <Badge
-                        variant="primary"
-                        size="sm"
-                        className="cursor-pointer rounded-md border-0 px-2 py-1 text-xs font-black"
-                        style={{
-                          color: PROFILE_ACCENT,
-                          backgroundColor: `${PROFILE_ACCENT}22`,
-                        }}
-                        onClick={() => router.push(`/clans/${clan.id}`)}
-                      >
-                        {clan.tag}
-                      </Badge>
-                    )}
-                    {nexusRanking?.globalRank ? (
-                      <Link
-                        href={`/lol/ranking?q=${encodeURIComponent(profile.username)}`}
-                        title={`내전 ${nexusRanking.totalGames}전 ${nexusRanking.wins}승 ${nexusRanking.losses}패 · 랭킹에서 보기`}
-                        className="inline-flex items-center gap-1 rounded-md bg-accent-gold/15 px-2 py-1 text-xs font-black text-accent-gold transition-colors hover:bg-accent-gold/25"
-                      >
-                        <Trophy className="h-3.5 w-3.5" />
-                        랭킹 #{nexusRanking.globalRank}
-                      </Link>
-                    ) : null}
-                    {(profile.streamerProfiles ?? []).map((streamer) => (
-                      <a
-                        key={streamer.platform}
-                        href={streamer.channelUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                        title={streamer.channelName ?? streamer.channelUrl}
-                      >
-                        <StreamerPlatformBadge platform={streamer.platform} />
-                      </a>
-                    ))}
-                  </div>
+          <h1 className="mt-2 text-xl font-black leading-tight text-text-primary">
+            {/* 장착한 닉네임 글꼴 */}
+            <UserName userId={profile.id}>{profile.username}</UserName>
+          </h1>
+          <p className="mt-0.5 text-xs text-text-tertiary">
+            {statusLabel ? `${statusLabel} · ` : ""}
+            {new Date(profile.createdAt).toLocaleDateString("ko-KR")} 가입
+          </p>
 
-                  {/* Bio */}
-                  <p className="mb-3 max-w-2xl text-sm text-text-secondary">
-                    {profile.bio || (
-                      <span className="text-text-tertiary italic">
-                        자기소개가 없습니다.
-                      </span>
-                    )}
-                  </p>
-                  {(profile.streamerLinks ?? []).length > 0 && (
-                    <div className="mb-3 flex flex-wrap gap-2">
-                      {profile.streamerLinks!.slice(0, 4).map((link) => (
-                        <a
-                          key={link.id}
-                          href={link.url}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="inline-flex min-w-0 max-w-[220px] items-center gap-2 rounded-lg border border-bg-elevated bg-bg-tertiary px-2.5 py-2 transition-colors hover:border-accent-primary"
-                        >
-                          <span className="relative h-8 w-10 flex-shrink-0 overflow-hidden rounded bg-bg-primary">
-                            {link.imageUrl ? (
-                              <Image
-                                src={link.imageUrl}
-                                alt={link.label}
-                                fill
-                                className="object-cover"
-                                unoptimized
-                              />
-                            ) : (
-                              <span className="flex h-full w-full items-center justify-center">
-                                <ExternalLink className="h-3.5 w-3.5 text-text-tertiary" />
-                              </span>
-                            )}
-                          </span>
-                          <span className="truncate text-xs font-bold text-text-primary">
-                            {link.label}
-                          </span>
-                        </a>
-                      ))}
-                    </div>
-                  )}
+          {/* 배지 — 랭킹 · 클랜 · 방송 · 칭찬 */}
+          <div className="mt-2 flex flex-wrap items-center gap-1.5">
+            {nexusRanking?.globalRank ? (
+              <Link
+                href={`/lol/ranking?q=${encodeURIComponent(profile.username)}`}
+                title={`내전 ${nexusRanking.totalGames}전 ${nexusRanking.wins}승 ${nexusRanking.losses}패 · 랭킹에서 보기`}
+                className="inline-flex items-center gap-1 rounded-md bg-accent-gold/15 px-1.5 py-0.5 text-[11px] font-black text-accent-gold hover:bg-accent-gold/25"
+              >
+                <Trophy className="h-3 w-3" />#{nexusRanking.globalRank}
+              </Link>
+            ) : null}
+            {rep?.commendations?.total > 0 && (
+              <span
+                className="inline-flex items-center gap-1 rounded-md bg-accent-primary/15 px-1.5 py-0.5 text-[11px] font-black text-accent-primary"
+                title={
+                  rep.commendations.topTags?.[0]
+                    ? `가장 많이 받은 칭찬: ${commendationTagLabel(rep.commendations.topTags[0].tag)}`
+                    : undefined
+                }
+              >
+                <ThumbsUp className="h-3 w-3" />
+                칭찬 {rep.commendations.total}
+              </span>
+            )}
+            {(profile.streamerProfiles ?? []).map((streamer) => (
+              <a
+                key={streamer.platform}
+                href={streamer.channelUrl}
+                target="_blank"
+                rel="noreferrer"
+                title={streamer.channelName ?? streamer.channelUrl}
+              >
+                <StreamerPlatformBadge platform={streamer.platform} />
+              </a>
+            ))}
+          </div>
 
-                  {/* Meta info row — 2-column grid with tier/role emphasis */}
-                  <div className="space-y-4">
-                    {/* 주라인 & 티어 그리드 */}
-                    {primary && (
-                      <div className="space-y-2">
-                        <div className="flex flex-wrap items-center gap-2">
-                          {/* 주라인 칩 */}
-                          {primary.mainRole && (
-                            <div className="flex items-center gap-1.5 rounded-lg bg-bg-tertiary border border-bg-elevated px-2.5 py-1.5">
-                              <PositionIcon
-                                position={primary.mainRole}
-                                className="!h-4 !w-4"
-                              />
-                              <span className="text-xs font-bold text-text-primary">
-                                {POSITION_LABELS[primary.mainRole] ??
-                                  ROLE_LABELS[primary.mainRole] ??
-                                  primary.mainRole}
-                              </span>
-                              <span className="rounded bg-bg-elevated px-1 text-[9px] font-black text-text-tertiary">
-                                주
-                              </span>
-                            </div>
-                          )}
-                          {primary.subRole && (
-                            <div className="flex items-center gap-1.5 rounded-lg bg-bg-tertiary border border-bg-elevated px-2.5 py-1.5">
-                              <PositionIcon
-                                position={primary.subRole}
-                                className="!h-4 !w-4"
-                                opacity={0.6}
-                              />
-                              <span className="text-xs font-semibold text-text-secondary">
-                                {POSITION_LABELS[primary.subRole] ??
-                                  ROLE_LABELS[primary.subRole] ??
-                                  primary.subRole}
-                              </span>
-                              <span className="rounded bg-bg-elevated px-1 text-[9px] font-black text-text-tertiary">
-                                부
-                              </span>
-                            </div>
-                          )}
+          <div className="mt-3 space-y-3 border-t border-bg-tertiary pt-3">
+            <section>
+              <p className="mb-1 text-[11px] font-bold text-text-muted">소개</p>
+              <p className="whitespace-pre-wrap break-keep text-sm text-text-secondary">
+                {profile.bio || (
+                  <span className="italic text-text-tertiary">
+                    자기소개가 없습니다.
+                  </span>
+                )}
+              </p>
+            </section>
 
-                          {/* 오른쪽: 솔로/자유 랭크 티어 */}
-                          {primary.tier && (
-                            <div className="flex items-center gap-2">
-                              <TierBadge tier={primary.tier} size="md" />
-                              <div className="text-sm">
-                                {primary.rank && (
-                                  <span className="font-medium text-text-primary">
-                                    {primary.rank}
-                                  </span>
-                                )}
-                                {primary.lp && (
-                                  <span className="ml-1 text-text-secondary">
-                                    {primary.lp}LP
-                                  </span>
-                                )}
-                              </div>
-                            </div>
-                          )}
-                        </div>
-                        <RoleTierBadges roleTiers={primary.roleTiers} />
-                        <RoleBalanceScores scores={primary.balanceScores} />
-                      </div>
-                    )}
-
-                    {/* 아래: 게임명 · 최고 티어 · 평판 · 가입일 */}
-                    <div className="flex flex-wrap items-center gap-2 text-xs text-text-tertiary">
-                      {primary && showRiot && (
-                        <>
-                          {/* Riot 계정 카드 대신 — 대표 계정을 누르면 소환사 전적으로 */}
-                          <Link
-                            href={`${gamePrefix}/matches/summoner/${encodeURIComponent(primary.gameName)}/${encodeURIComponent(primary.tagLine)}`}
-                            className="inline-flex items-center gap-1 font-medium text-text-secondary transition-colors hover:text-accent-primary"
-                            title="소환사 전적 보기"
-                          >
-                            {primary.gameName}
-                            <span className="text-text-tertiary">
-                              #{primary.tagLine}
-                            </span>
-                            <ExternalLink className="h-3 w-3" />
-                          </Link>
-                          {(profile.riotAccounts?.length ?? 0) > 1 && (
-                            <span title="연동한 Riot 계정 수">
-                              외 {(profile.riotAccounts?.length ?? 1) - 1}개
-                            </span>
-                          )}
-                          <span>·</span>
-                          {primary.peakTier && (
-                            <>
-                              <span>최고 {primary.peakTier}</span>
-                              {primary.peakRank && (
-                                <span>{primary.peakRank}</span>
-                              )}
-                              <span>·</span>
-                            </>
-                          )}
-                        </>
-                      )}
-
-                      {/* 평판 — 별점 대신 받은 칭찬 수와 가장 많이 받은 태그 */}
-                      {rep?.commendations?.total > 0 && (
-                        <>
-                          <ThumbsUp className="h-3 w-3 text-accent-primary flex-shrink-0" />
-                          <span className="text-accent-primary">
-                            칭찬 {rep.commendations.total}
-                            {rep.commendations.topTags?.[0] &&
-                              ` · ${commendationTagLabel(rep.commendations.topTags[0].tag)}`}
-                          </span>
-                          <span>·</span>
-                        </>
-                      )}
-
-                      {/* Join Date */}
-                      <Calendar className="h-3 w-3 text-text-tertiary flex-shrink-0" />
-                      <span>
-                        {new Date(profile.createdAt).toLocaleDateString(
-                          "ko-KR",
-                        )}{" "}
-                        가입
-                      </span>
-
-                      {/* Highlight Champion */}
-                      {highlightChampionId && (
-                        <>
-                          <span>·</span>
-                          <ChampionImage
-                            championKey={getChampionKey(highlightChampionId)}
-                            size={14}
-                            className="rounded"
-                          />
-                          <span className="text-accent-gold">
-                            {getChampionName(highlightChampionId)}
-                          </span>
-                        </>
-                      )}
-                    </div>
-                  </div>
-                </div>
+            {(profile.streamerLinks ?? []).length > 0 && (
+              <div className="flex flex-wrap gap-1.5">
+                {profile.streamerLinks!.slice(0, 4).map((link) => (
+                  <a
+                    key={link.id}
+                    href={link.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex max-w-[150px] items-center gap-1.5 rounded-md bg-bg-tertiary px-2 py-1 text-xs font-bold text-text-primary hover:text-accent-primary"
+                  >
+                    <ExternalLink className="h-3 w-3 shrink-0 text-text-tertiary" />
+                    <span className="truncate">{link.label}</span>
+                  </a>
+                ))}
               </div>
+            )}
 
-              {/* Social Buttons */}
-              {isOwnProfile && (
-                <div className="flex w-full flex-shrink-0 flex-wrap gap-2 sm:w-auto lg:justify-end">
-                  {/* 닉네임·소개·사진·배경 — 예전 게임 계정 관리 화면 대신 창으로 */}
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => setEditOpen(true)}
-                  >
-                    프로필 편집
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => router.push("/settings")}
-                  >
-                    설정
-                  </Button>
-                </div>
-              )}
-              {isAuthenticated && currentUser?.id !== userId && (
-                <div className="flex w-full flex-shrink-0 flex-wrap gap-2 sm:w-auto lg:justify-end">
-                  <Button
-                    variant={friendBtn.variant}
-                    size="sm"
-                    onClick={handleFriendAction}
-                    disabled={
-                      friendActionLoading || friendshipStatus === "blocked"
-                    }
-                  >
-                    {friendActionLoading ? (
-                      <Loader2 className="h-4 w-4 animate-spin mr-1" />
-                    ) : (
-                      <friendBtn.icon className="h-4 w-4 mr-1" />
-                    )}
-                    {friendBtn.label}
-                  </Button>
-                  {friendshipStatus === "friends" && (
-                    <Button variant="ghost" size="sm" onClick={openDm}>
-                      <MessageSquare className="h-4 w-4 mr-1" />
-                      DM
-                    </Button>
-                  )}
-                </div>
+            {clan && (
+              <section>
+                <p className="mb-1 text-[11px] font-bold text-text-muted">
+                  클랜
+                </p>
+                <button
+                  type="button"
+                  onClick={() => router.push(`/clans/${clan.id}`)}
+                  className="inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 text-xs font-black"
+                  style={{
+                    color: PROFILE_ACCENT,
+                    backgroundColor: `${PROFILE_ACCENT}22`,
+                  }}
+                >
+                  <Shield className="h-3 w-3" />
+                  {clan.tag} {clan.name}
+                </button>
+              </section>
+            )}
+
+            {primary && showRiot && (
+              <section>
+                <p className="mb-1 text-[11px] font-bold text-text-muted">
+                  롤 계정
+                </p>
+                <Link
+                  href={`${gamePrefix}/matches/summoner/${encodeURIComponent(primary.gameName)}/${encodeURIComponent(primary.tagLine)}`}
+                  title="소환사 전적 보기"
+                  className="flex items-center gap-2 rounded-lg bg-bg-tertiary px-2.5 py-2 transition-colors hover:bg-bg-elevated"
+                >
+                  {primary.tier && <TierBadge tier={primary.tier} size="sm" />}
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm font-bold text-text-primary">
+                      {primary.gameName}
+                      <span className="text-text-tertiary">
+                        #{primary.tagLine}
+                      </span>
+                    </span>
+                    <span className="block truncate text-[11px] text-text-tertiary">
+                      {primary.rank ? `${primary.rank} ` : ""}
+                      {primary.lp ? `${primary.lp}LP` : ""}
+                      {primary.peakTier
+                        ? ` · 최고 ${primary.peakTier} ${primary.peakRank ?? ""}`
+                        : ""}
+                      {(profile.riotAccounts?.length ?? 0) > 1
+                        ? ` · 외 ${(profile.riotAccounts?.length ?? 1) - 1}개`
+                        : ""}
+                    </span>
+                  </span>
+                  <ExternalLink className="h-3.5 w-3.5 shrink-0 text-text-tertiary" />
+                </Link>
+              </section>
+            )}
+            {highlightChampionId && (
+              <p className="flex items-center gap-1.5 text-xs text-text-tertiary">
+                대표 챔피언
+                <ChampionImage
+                  championKey={getChampionKey(highlightChampionId)}
+                  size={16}
+                  className="rounded"
+                />
+                <span className="font-bold text-accent-gold">
+                  {getChampionName(highlightChampionId)}
+                </span>
+              </p>
+            )}
+          </div>
+
+          {/* 버튼 — 내 프로필이면 편집·설정, 남이면 친구·DM */}
+          {isOwnProfile && (
+            <div className="mt-4 flex gap-2">
+              <Button
+                className="flex-1"
+                size="sm"
+                onClick={() => setEditOpen(true)}
+              >
+                프로필 편집
+              </Button>
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => router.push("/settings")}
+              >
+                설정
+              </Button>
+            </div>
+          )}
+          {isAuthenticated && currentUser?.id !== userId && (
+            <div className="mt-4 flex gap-2">
+              <Button
+                className="flex-1"
+                variant={
+                  friendBtn.variant === "ghost"
+                    ? "secondary"
+                    : friendBtn.variant
+                }
+                size="sm"
+                onClick={handleFriendAction}
+                disabled={friendActionLoading || friendshipStatus === "blocked"}
+              >
+                {friendActionLoading ? (
+                  <Loader2 className="mr-1 h-4 w-4 animate-spin" />
+                ) : (
+                  <friendBtn.icon className="mr-1 h-4 w-4" />
+                )}
+                {friendBtn.label}
+              </Button>
+              {friendshipStatus === "friends" && (
+                <Button variant="secondary" size="sm" onClick={openDm}>
+                  <MessageSquare className="mr-1 h-4 w-4" />
+                  DM
+                </Button>
               )}
             </div>
-          </CardContent>
-        </Card>
+          )}
+        </div>
+      </div>
+    </aside>
+  );
 
-        {/*
-          게임 탭.
+  const TABS = [
+    { id: "summary" as const, label: "요약" },
+    {
+      id: "records" as const,
+      label: "내전 기록",
+      count: nexusRanking?.totalGames as number | undefined,
+    },
+    { id: "champions" as const, label: "챔피언" },
+    {
+      id: "accounts" as const,
+      label: isOwnProfile ? "계정·라인" : "라인·선호 챔피언",
+    },
+  ];
 
-          신원(이름·아바타·평판·클랜)은 공통이고 전적만 게임별이다.
-          연동하지 않은 게임의 탭은 아예 띄우지 않는다 — 배그를 안 하는 사람
-          프로필에 빈 배그 탭이 뜨면 안 된다.
-        */}
-        {availableGames.length > 1 && (
-          <div className="mb-4 flex items-center gap-1.5">
-            {availableGames.map((title) => (
-              <button
-                key={title}
-                type="button"
-                onClick={() => {
-                  setActiveGame(title);
-                  router.replace(
-                    isOwnProfile
-                      ? myProfilePath(title)
-                      : userProfilePath(userId, title),
-                    { scroll: false },
-                  );
-                }}
-                aria-pressed={activeGame === title}
-                className={`rounded-lg px-3 py-2 text-sm font-bold transition-colors ${
-                  activeGame === title
-                    ? "bg-accent-primary text-accent-on"
-                    : "bg-bg-tertiary text-text-secondary hover:text-text-primary"
-                }`}
+  const auctionCard = auctionStats &&
+    (auctionStats.captainCount > 0 || auctionStats.totalAuctions > 0) && (
+      <div className="rounded-xl border border-bg-tertiary bg-bg-secondary p-4">
+        <div className="mb-2 flex items-center gap-2">
+          <Gavel className="h-4 w-4 text-accent-warning" />
+          <h3 className="text-sm font-bold text-text-primary">경매 기록</h3>
+          <span className="ml-auto text-xs text-text-muted">
+            팀장 {auctionStats.captainCount}회 · 경매 등장{" "}
+            {auctionStats.totalAuctions}회
+            {auctionStats.yuchalCount > 0
+              ? ` · 유찰 ${auctionStats.yuchalCount}회`
+              : ""}
+          </span>
+        </div>
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          {[
+            [
+              "평균 낙찰가",
+              auctionStats.avgSoldPrice > 0 ? auctionStats.avgSoldPrice : "—",
+            ],
+            [
+              "최고 낙찰가",
+              auctionStats.maxSoldPrice > 0 ? auctionStats.maxSoldPrice : "—",
+            ],
+            ["팀장", `${auctionStats.captainCount}회`],
+            ["경매 등장", `${auctionStats.totalAuctions}회`],
+          ].map(([k, v]) => (
+            <div key={k as string}>
+              <p className="text-[11px] text-text-muted">{k}</p>
+              <p className="text-base font-extrabold tabular-nums text-text-primary">
+                {v}
+              </p>
+            </div>
+          ))}
+        </div>
+        {auctionStats.titles.length > 0 && (
+          <div className="mt-3 flex flex-wrap gap-1.5">
+            {auctionStats.titles.map((t: any) => (
+              <span
+                key={t.key}
+                title={t.description}
+                className="inline-flex items-center gap-1 rounded-full bg-accent-warning/10 px-2 py-0.5 text-[11px] font-bold text-accent-warning"
               >
-                {GAMES[title].label}
-              </button>
+                <Star className="h-3 w-3" />
+                {t.label}
+              </span>
             ))}
           </div>
         )}
+      </div>
+    );
 
-        {activeGame === "PUBG" ? (
-          <>
-            {/* 내 프로필이면 계정 등록·관리 (예전 설정 → 게임 계정 → 배그) */}
-            {isOwnProfile && (
-              <div className="mb-6">
-                <PubgAccountsManager />
+  const summaryTab = (
+    <div className="space-y-4">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        {statCells.map((c) => (
+          <div key={c.label} className="rounded-lg bg-bg-tertiary px-4 py-3">
+            <p className="text-xs font-bold text-text-muted">{c.label}</p>
+            <p
+              className={cn(
+                "truncate text-xl font-extrabold tabular-nums",
+                c.accent ? "text-accent-primary" : "text-text-primary",
+              )}
+            >
+              {c.value}
+            </p>
+            <p className="truncate text-[11px] text-text-muted">{c.sub}</p>
+          </div>
+        ))}
+      </div>
+      {/* 라인별 점수(팀 나누기 기준) + 같은 기준의 능력치 — 서로 어긋나지 않는다 */}
+      <div className="grid items-center gap-4 rounded-xl border border-bg-tertiary bg-bg-secondary p-4 md:grid-cols-[280px_minmax(0,1fr)]">
+        <div className="flex flex-col items-center">
+          <h3 className="self-start text-sm font-bold text-text-primary">
+            라인별 점수
+          </h3>
+          <div className="text-text-secondary">
+            <RoleScorePentagon
+              scores={showRiot ? primary?.balanceScores : null}
+              roleTiers={showRiot ? primary?.roleTiers : null}
+              mainRole={primary?.mainRole}
+              subRole={primary?.subRole}
+            />
+          </div>
+        </div>
+        <LaneAbilityPanel userId={userId} />
+      </div>
+      {auctionCard}
+    </div>
+  );
+
+  return (
+    <div className="flex-grow p-3 sm:p-4 md:p-6">
+      {/* 왼쪽 프로필 카드 + 오른쪽 탭(2026-12-10). 예전엔 배경이 360px 를 먹어 앱(1280×720) 첫 화면에
+          배경·이름·소개만 보였다. 폰은 카드 아래로 탭이 내려간다 */}
+      <div className="mx-auto grid max-w-[1480px] gap-4 lg:grid-cols-[340px_minmax(0,1fr)] lg:items-start xl:grid-cols-[360px_minmax(0,1fr)]">
+        {profileCard}
+
+        <section className="min-w-0">
+          <div className="mb-4 flex items-center gap-1 border-b border-bg-tertiary">
+            {activeGame === "LOL" &&
+              TABS.map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => setTab(t.id)}
+                  aria-current={tab === t.id ? "page" : undefined}
+                  className={cn(
+                    "-mb-px whitespace-nowrap border-b-2 px-3 py-2.5 text-sm font-bold transition-colors",
+                    tab === t.id
+                      ? "border-text-primary text-text-primary"
+                      : "border-transparent text-text-tertiary hover:text-text-secondary",
+                  )}
+                >
+                  {t.label}
+                  {t.count ? (
+                    <span className="ml-1 font-semibold text-text-muted">
+                      {t.count}
+                    </span>
+                  ) : null}
+                </button>
+              ))}
+            {/* 게임 — 연동한 게임만. 신원(왼쪽 카드)은 공통이고 전적만 게임별 */}
+            {availableGames.length > 1 && (
+              <div className="ml-auto flex gap-1 pb-1.5">
+                {availableGames.map((title) => (
+                  <button
+                    key={title}
+                    type="button"
+                    onClick={() => {
+                      setActiveGame(title);
+                      router.replace(
+                        isOwnProfile
+                          ? myProfilePath(title)
+                          : userProfilePath(userId, title),
+                        { scroll: false },
+                      );
+                    }}
+                    aria-pressed={activeGame === title}
+                    className={`rounded-md px-2.5 py-1 text-xs font-bold transition-colors ${
+                      activeGame === title
+                        ? "bg-accent-primary/15 text-accent-primary"
+                        : "text-text-tertiary hover:text-text-secondary"
+                    }`}
+                  >
+                    {GAMES[title].label}
+                  </button>
+                ))}
               </div>
             )}
-            <PubgProfileSection
-              userId={userId}
-              accounts={profile.pubgAccounts ?? []}
-              hideAccounts={isOwnProfile}
-            />
-          </>
-        ) : (
-          <>
-            {/*
-              롤 내전 기록 — 2026-11 유저 검색 결과(/lol/matches/user/:id)와 합쳤다.
-              통합 전적 칩·내전/랭크 모스트 탭·포지션별 통계·신뢰도·최근 활동은
-              내전 지표·내전 챔피언·내전 기록 목록과 겹쳐 뺐다.
-              연동된 Riot 계정과 라인별 선호 챔피언은 내전 기록 오른쪽 칸에 둔다
-              (내 프로필이면 같은 칸에서 추가·대표 지정·수정·연동 해제).
-            */}
-            <NexusRecordsSection
-              userId={userId}
-              showChampions={showChampStats}
-              side={
-                <LolAccountsSide
-                  accounts={profile.riotAccounts ?? []}
-                  own={isOwnProfile}
-                  showAccounts={showRiot}
-                  showPreferred={showChampStats}
-                  gamePrefix={gamePrefix}
-                  getChampionKey={getChampionKey}
-                  getChampionName={getChampionName}
-                  onChanged={refreshProfile}
-                />
-              }
-            />
+          </div>
 
-            {/* Auction Stats */}
-            {auctionStats &&
-              (auctionStats.captainCount > 0 ||
-                auctionStats.totalAuctions > 0) && (
-                <Card className="mt-6">
-                  <CardHeader>
-                    <CardTitle className="flex items-center gap-2">
-                      <Gavel className="h-5 w-5 text-accent-warning" />
-                      내전 경매 기록
-                    </CardTitle>
-                  </CardHeader>
-                  <CardContent>
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-4">
-                      <div className="bg-bg-tertiary rounded-lg p-3 text-center">
-                        <p className="text-2xl font-bold text-accent-primary">
-                          {auctionStats.captainCount}
-                        </p>
-                        <p className="text-xs text-text-tertiary mt-1">
-                          팀장 횟수
-                        </p>
-                      </div>
-                      <div className="bg-bg-tertiary rounded-lg p-3 text-center">
-                        <p className="text-2xl font-bold text-text-primary">
-                          {auctionStats.totalAuctions}
-                        </p>
-                        <p className="text-xs text-text-tertiary mt-1">
-                          경매 등장
-                        </p>
-                      </div>
-                      <div className="bg-bg-tertiary rounded-lg p-3 text-center">
-                        <p className="text-2xl font-bold text-accent-success">
-                          {auctionStats.avgSoldPrice > 0
-                            ? auctionStats.avgSoldPrice
-                            : "-"}
-                        </p>
-                        <p className="text-xs text-text-tertiary mt-1">
-                          평균 낙찰가
-                        </p>
-                      </div>
-                      <div className="bg-bg-tertiary rounded-lg p-3 text-center">
-                        <p className="text-2xl font-bold text-accent-warning">
-                          {auctionStats.maxSoldPrice > 0
-                            ? auctionStats.maxSoldPrice
-                            : "-"}
-                        </p>
-                        <p className="text-xs text-text-tertiary mt-1">
-                          최고 낙찰가
-                        </p>
-                      </div>
-                    </div>
-                    {auctionStats.titles.length > 0 && (
-                      <div>
-                        <p className="text-xs text-text-tertiary mb-2 font-medium uppercase tracking-wide">
-                          획득 칭호
-                        </p>
-                        <div className="flex flex-wrap gap-2">
-                          {auctionStats.titles.map((t: any) => (
-                            <span
-                              key={t.key}
-                              title={t.description}
-                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium bg-accent-warning/10 text-accent-warning border border-accent-warning/30 cursor-default"
-                            >
-                              <Star className="h-3 w-3" />
-                              {t.label}
-                            </span>
-                          ))}
-                        </div>
-                      </div>
-                    )}
-                    {auctionStats.yuchalCount > 0 && (
-                      <p className="text-xs text-text-tertiary mt-3">
-                        유찰 {auctionStats.yuchalCount}회
-                      </p>
-                    )}
-                  </CardContent>
-                </Card>
+          {activeGame === "PUBG" ? (
+            <>
+              {/* 내 프로필이면 계정 등록·관리 (예전 설정 → 게임 계정 → 배그) */}
+              {isOwnProfile && (
+                <div className="mb-6">
+                  <PubgAccountsManager />
+                </div>
               )}
-
-            {/* 페이지 하단 광고 — 콘텐츠를 다 보고 난 뒤 노출 (UX 침해 최소) */}
-            <div className="mt-6">
+              <PubgProfileSection
+                userId={userId}
+                accounts={profile.pubgAccounts ?? []}
+                hideAccounts={isOwnProfile}
+              />
+            </>
+          ) : tab === "summary" ? (
+            summaryTab
+          ) : tab === "records" ? (
+            <div className="space-y-4">
+              <CustomGameStatsCard userId={userId} ranking={nexusRanking} />
+              <NexusMatchHistoryList userId={userId} />
+              {/* 광고 — 기록을 다 본 뒤 */}
               <AdSlotCard slotKey="profile" minHeight={100} />
             </div>
-          </>
-        )}
+          ) : tab === "champions" ? (
+            showChampStats ? (
+              <NexusChampionsPanel userId={userId} />
+            ) : (
+              <p className="rounded-xl border border-bg-tertiary bg-bg-secondary p-6 text-center text-sm text-text-secondary">
+                챔피언 통계를 공개하지 않은 사람이에요.
+              </p>
+            )
+          ) : (
+            // 연동된 Riot 계정 · 라인별 선호 챔피언 (내 프로필이면 추가·대표 지정·수정·연동 해제)
+            <LolAccountsSide
+              accounts={profile.riotAccounts ?? []}
+              own={isOwnProfile}
+              showAccounts={showRiot}
+              showPreferred={showChampStats}
+              gamePrefix={gamePrefix}
+              getChampionKey={getChampionKey}
+              getChampionName={getChampionName}
+              onChanged={refreshProfile}
+            />
+          )}
+        </section>
       </div>
       {isOwnProfile && (
         <ProfileEditModal
