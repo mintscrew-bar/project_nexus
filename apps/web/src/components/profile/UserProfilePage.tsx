@@ -8,6 +8,7 @@ import {
 import { RoleScorePentagon } from "./RoleScorePentagon";
 import { LaneAbilityPanel } from "./LaneAbilityPanel";
 import { CustomGameStatsCard } from "@/components/matches/CustomGameStatsCard";
+import { useFillHeight } from "@/hooks/useFillHeight";
 import { LolAccountsSide } from "./LolAccountsSide";
 import { ProfileEditModal } from "./ProfileEditModal";
 import { PubgAccountsManager } from "./PubgAccountsManager";
@@ -276,7 +277,9 @@ export default function UserProfilePage() {
   });
   // 내 프로필 편집 창
   const [editOpen, setEditOpen] = useState(false);
-  // 오른쪽 탭(롤) — 요약 · 내전 기록 · 챔피언 · 계정·라인 (2026-12-10, 왼쪽 카드 + 탭)
+  // 왼쪽 카드는 넓은 화면에서 화면 아래까지 — 내용만큼만 늘면 어중간한 데서 끝났다. 버튼은 맨 아래
+  const [cardRef, cardHeight] = useFillHeight<HTMLElement>({ min: 560 });
+  // 오른쪽 탭(롤) — 요약 · 내전 기록 · 챔피언 · 연동된 계정 (2026-12-10, 왼쪽 카드 + 탭)
   const [tab, setTab] = useState<
     "summary" | "records" | "champions" | "accounts"
   >("summary");
@@ -557,8 +560,12 @@ export default function UserProfilePage() {
 
   // ── 왼쪽 카드 — 배경·사진·이름·배지·소개·클랜·롤 계정·버튼 ──
   const profileCard = (
-    <aside className="lg:sticky lg:top-4">
-      <div className="overflow-hidden rounded-xl border border-bg-tertiary bg-bg-secondary">
+    <aside
+      ref={cardRef}
+      style={cardHeight ? { height: cardHeight } : undefined}
+      className="lg:sticky lg:top-4 lg:flex lg:flex-col"
+    >
+      <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-bg-tertiary bg-bg-secondary">
         {/* 배경 — 꾸미기 규격 비율(12:5) 그대로라 상점의 배경이 잘리지 않는다 */}
         <div
           className="relative w-full bg-bg-tertiary"
@@ -584,7 +591,7 @@ export default function UserProfilePage() {
           <div className="pointer-events-none absolute inset-x-0 bottom-0 h-12 bg-gradient-to-t from-bg-secondary to-transparent" />
         </div>
 
-        <div className="relative -mt-12 px-4 pb-4">
+        <div className="relative -mt-12 flex min-h-0 flex-1 flex-col px-4 pb-4">
           <div className="relative w-fit">
             <UserAvatarDecoration userId={profile.id} size={88}>
               <div className="relative flex h-[88px] w-[88px] items-center justify-center overflow-hidden rounded-full border-4 border-bg-secondary bg-bg-tertiary">
@@ -661,7 +668,8 @@ export default function UserProfilePage() {
             ))}
           </div>
 
-          <div className="mt-3 space-y-3 border-t border-bg-tertiary pt-3">
+          {/* 소개·클랜·대표 계정 — 길면 이 칸만 스크롤 */}
+          <div className="mt-3 min-h-0 flex-1 space-y-3 overflow-y-auto border-t border-bg-tertiary pt-3">
             <section>
               <p className="mb-1 text-[11px] font-bold text-text-muted">소개</p>
               <p className="whitespace-pre-wrap break-keep text-sm text-text-secondary">
@@ -712,8 +720,15 @@ export default function UserProfilePage() {
 
             {primary && showRiot && (
               <section>
-                <p className="mb-1 text-[11px] font-bold text-text-muted">
-                  롤 계정
+                <p className="mb-1 flex items-center text-[11px] font-bold text-text-muted">
+                  대표 롤 계정
+                  <button
+                    type="button"
+                    onClick={() => setTab("accounts")}
+                    className="ml-auto font-semibold text-accent-primary hover:underline"
+                  >
+                    {isOwnProfile ? "계정 관리 →" : "전체 보기 →"}
+                  </button>
                 </p>
                 <Link
                   href={`${gamePrefix}/matches/summoner/${encodeURIComponent(primary.gameName)}/${encodeURIComponent(primary.tagLine)}`}
@@ -760,7 +775,7 @@ export default function UserProfilePage() {
 
           {/* 버튼 — 내 프로필이면 편집·설정, 남이면 친구·DM */}
           {isOwnProfile && (
-            <div className="mt-4 flex gap-2">
+            <div className="mt-auto flex gap-2 pt-4">
               <Button
                 className="flex-1"
                 size="sm"
@@ -778,7 +793,7 @@ export default function UserProfilePage() {
             </div>
           )}
           {isAuthenticated && currentUser?.id !== userId && (
-            <div className="mt-4 flex gap-2">
+            <div className="mt-auto flex gap-2 pt-4">
               <Button
                 className="flex-1"
                 variant={
@@ -820,7 +835,8 @@ export default function UserProfilePage() {
     { id: "champions" as const, label: "챔피언" },
     {
       id: "accounts" as const,
-      label: isOwnProfile ? "계정·라인" : "라인·선호 챔피언",
+      // 연동된 Riot 계정 + 라인별 선호 챔피언 — 내 프로필이면 추가·대표 지정·수정·연동 해제도 여기서
+      label: "연동된 계정",
     },
   ];
 
