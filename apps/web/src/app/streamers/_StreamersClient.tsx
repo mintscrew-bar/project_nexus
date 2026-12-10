@@ -166,22 +166,39 @@ export function StreamersClient() {
         <div className="grid gap-5 lg:grid-cols-[250px_minmax(0,1fr)] lg:items-start">
           {/* ── 왼쪽: 스트리머 목록 ── */}
           <aside className="hidden flex-col rounded-xl border border-bg-tertiary bg-bg-secondary p-2.5 lg:sticky lg:top-4 lg:flex lg:max-h-[calc(100dvh-9rem)]">
-            <div className="mb-1.5 grid grid-cols-2 gap-1">
-              {(
-                [
-                  ["all", "전체"],
-                  ["following", "알림 켠"],
-                ] as const
-              ).map(([k, label]) => (
-                <button
-                  key={k}
-                  type="button"
-                  onClick={() => setSideFilter(k)}
-                  className={cn(chip(sideFilter === k), "justify-center")}
-                >
-                  {label}
-                </button>
-              ))}
+            {/* 제목 줄 — 「스트리머 N」 + 작은 글자 토글(전체 · 알림 켠). 큰 탭 버튼은 오른쪽 정렬 칩과
+                겹쳐 보여 줄였다(시안 C, 2026-12-10). 방송 중인 사람은 늘 맨 위에 모인다 */}
+            <div className="mb-1 flex items-center px-1.5 pb-1 pt-0.5">
+              <h2 className="text-[13px] font-bold text-text-primary">
+                스트리머
+                <span className="ml-1 font-medium text-text-muted">
+                  {sideStreamers.length}
+                </span>
+              </h2>
+              <div className="ml-auto flex items-center text-[11.5px] font-bold">
+                {(
+                  [
+                    ["all", "전체"],
+                    ["following", "알림 켠"],
+                  ] as const
+                ).map(([k, label], i) => (
+                  <span key={k} className="flex items-center">
+                    {i > 0 && <span className="mx-1 text-text-muted">·</span>}
+                    <button
+                      type="button"
+                      onClick={() => setSideFilter(k)}
+                      aria-pressed={sideFilter === k}
+                      className={
+                        sideFilter === k
+                          ? "text-accent-primary"
+                          : "text-text-muted hover:text-text-secondary"
+                      }
+                    >
+                      {label}
+                    </button>
+                  </span>
+                ))}
+              </div>
             </div>
             <div
               data-tour="streamers-list"
