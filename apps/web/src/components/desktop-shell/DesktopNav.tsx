@@ -7,6 +7,7 @@ import {
   LineChart,
   MonitorPlay,
   Settings,
+  Shield,
   ShoppingBag,
   Users,
   type LucideIcon,
@@ -26,7 +27,7 @@ interface NavItem {
 }
 
 /**
- * 앱 틀 왼쪽 메뉴 — 홈·내전·전적·상점·방송·설정, 맨 아래 내 사진(아바타 테두리 꾸미기).
+ * 앱 틀 왼쪽 메뉴 — 홈·내전·전적·클랜·상점·방송·설정, 맨 아래 내 사진(아바타 테두리 꾸미기).
  * 홈 말고는 지금 사이트 화면을 그대로 연다.
  */
 export function DesktopNav() {
@@ -54,6 +55,13 @@ export function DesktopNav() {
       href: `${prefix}/matches`,
       icon: LineChart,
       active: (p) => /^\/[^/]+\/matches/.test(p),
+    },
+    {
+      // 내 클랜이 있으면 클랜 홈, 없으면 둘러보기(/clans 가 알아서 고른다)
+      label: "클랜",
+      href: "/clans",
+      icon: Shield,
+      active: (p) => p.startsWith("/clans"),
     },
     {
       label: "상점",
