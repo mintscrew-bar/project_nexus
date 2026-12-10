@@ -1,6 +1,13 @@
 "use client";
 
-import { Suspense, useState, useCallback } from "react";
+import {
+  Suspense,
+  useState,
+  useCallback,
+  useEffect,
+  useRef,
+  type RefObject,
+} from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuthStore } from "@/stores/auth-store";
@@ -167,6 +174,42 @@ function JoinByCodeModal({ isOpen, onClose, onSuccess }: JoinByCodeModalProps) {
 }
 
 // ─────────────────────────────────────────────────────────────
+// 웹 넓은 화면: 둘러보기 칸을 화면 남은 높이에 맞춘다(앱처럼 목록만 안에서 스크롤)
+// ─────────────────────────────────────────────────────────────
+/**
+ * ref 칸의 위쪽(문서 기준)부터 화면 아래까지 높이 — 1024px 이상에서만, 그 아래는 null(페이지째 스크롤).
+ * 머리·파트너 띠 높이가 바뀌면(띠 닫기) 다시 잰다. 최소 520px.
+ */
+function useFillHeight(ref: RefObject<HTMLElement | null>, enabled: boolean) {
+  const [height, setHeight] = useState<number | null>(null);
+  useEffect(() => {
+    if (!enabled) return;
+    const mq = window.matchMedia("(min-width: 1024px)");
+    const measure = () => {
+      const el = ref.current;
+      if (!el || !mq.matches) {
+        setHeight(null);
+        return;
+      }
+      const top = el.getBoundingClientRect().top + window.scrollY;
+      // 아래 여백 24px(md:p-6)
+      setHeight(Math.max(520, Math.round(window.innerHeight - top - 24)));
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(document.body);
+    window.addEventListener("resize", measure);
+    mq.addEventListener("change", measure);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener("resize", measure);
+      mq.removeEventListener("change", measure);
+    };
+  }, [ref, enabled]);
+  return height;
+}
+
+// ─────────────────────────────────────────────────────────────
 // 메인 페이지 컴포넌트
 // ─────────────────────────────────────────────────────────────
 interface ClanExplorerProps {
@@ -192,6 +235,10 @@ function ClanExplorer({ knownHasMyClan }: ClanExplorerProps = {}) {
   // 오른쪽 미리보기 클랜(시안 B3)
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const desktop = useDesktopMode();
+  // 웹 1024px 이상 — 목록|미리보기 칸 높이(화면 남은 만큼)
+  const webGridRef = useRef<HTMLDivElement>(null);
+  const webFillHeight = useFillHeight(webGridRef, !desktop);
+  const fillPanel = desktop || webFillHeight != null;
   const { addToast } = useToast();
 
   const debouncedSearchQuery = useDebounce(searchQuery, 300);
@@ -579,7 +626,7 @@ function ClanExplorer({ knownHasMyClan }: ClanExplorerProps = {}) {
       )}
       <div
         data-tour="clans-results"
-        className={cn(desktop && "-mx-1 min-h-0 flex-1 overflow-y-auto px-1")}
+        className={cn(fillPanel && "-mx-1 min-h-0 flex-1 overflow-y-auto px-1")}
       >
         {list}
       </div>
@@ -600,19 +647,22 @@ function ClanExplorer({ knownHasMyClan }: ClanExplorerProps = {}) {
           </div>
         </div>
       ) : (
-        // 웹: 1024px 이상은 목록 | 따라오는 미리보기, 좁으면 목록만(누르면 클랜 페이지)
+        // 웹: 1024px 이상은 앱처럼 목록 | 미리보기를 화면 높이에 맞추고 목록만 안에서 스크롤.
+        // 좁으면 목록만(누르면 클랜 페이지) 페이지째 스크롤.
         <div className="flex-grow animate-fade-in p-3 sm:p-4 md:p-6">
           <div className="container mx-auto max-w-[1400px] space-y-3">
             <GameSectionTabs section="clans" game={gameTitle} />
             {hasMyClan && (
               <ClanViewTabs active="explore" gameTitle={gameTitle} />
             )}
-            <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_400px] lg:items-start">
+            <div
+              ref={webGridRef}
+              className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_400px]"
+              style={webFillHeight ? { height: webFillHeight } : undefined}
+            >
               {listCard}
               {preview && (
-                <div className="hidden lg:sticky lg:top-20 lg:block lg:h-[calc(100dvh-7rem)]">
-                  <div className="flex h-full min-h-0 flex-col">{preview}</div>
-                </div>
+                <div className="hidden min-h-0 flex-col lg:flex">{preview}</div>
               )}
             </div>
           </div>

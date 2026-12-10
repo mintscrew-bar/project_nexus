@@ -72,7 +72,7 @@ export function ClanPreview({
     .sort((a, b) => ROLE_ORDER[a.role] - ROLE_ORDER[b.role]);
 
   return (
-    <section className="flex min-h-0 flex-col overflow-hidden rounded-xl border border-bg-tertiary bg-bg-secondary">
+    <section className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-bg-tertiary bg-bg-secondary">
       <div
         className="relative h-[190px] w-full shrink-0 bg-bg-tertiary"
         style={
