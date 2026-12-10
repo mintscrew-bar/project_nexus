@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useState, useCallback, useRef } from "react";
+import { Suspense, useState, useCallback } from "react";
 import { useFillHeight } from "@/hooks/useFillHeight";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -194,8 +194,7 @@ function ClanExplorer({ knownHasMyClan }: ClanExplorerProps = {}) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const desktop = useDesktopMode();
   // 웹 1024px 이상 — 목록|미리보기 칸 높이(화면 남은 만큼)
-  const webGridRef = useRef<HTMLDivElement>(null);
-  const webFillHeight = useFillHeight(webGridRef, {
+  const [webGridRef, webFillHeight] = useFillHeight<HTMLDivElement>({
     enabled: !desktop,
     min: 520,
   });

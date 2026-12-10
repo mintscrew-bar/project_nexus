@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { useFillHeight } from "@/hooks/useFillHeight";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { cn } from "@/lib/utils";
@@ -47,12 +47,8 @@ export function StreamersClient() {
   });
 
   // 왼쪽 목록은 화면 아래까지 — 내용만큼만 늘면 어중간한 데서 끝났다(2026-12-10). 파트너 칸은 맨 아래
-  const asideRef = useRef<HTMLElement>(null);
-  // 목록을 불러온 뒤에야 칸이 생긴다 — 그때 다시 잰다
-  const asideHeight = useFillHeight(asideRef, {
-    enabled: !isLoading && !isError,
-    min: 360,
-  });
+  // 목록을 불러온 뒤에야 칸이 생긴다 — 칸이 붙는 순간 잰다
+  const [asideRef, asideHeight] = useFillHeight<HTMLElement>({ min: 360 });
 
   const followMutation = useMutation({
     mutationFn: async (streamer: StreamerListItem) => {

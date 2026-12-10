@@ -1,6 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useFillHeight } from "@/hooks/useFillHeight";
+import { getRoleLabel } from "@/lib/role-icon";
+import { Switch } from "@/components/ui/Switch";
 import { useRouter } from "next/navigation";
 import { useAuthStore } from "@/stores/auth-store";
 import { userApi, statsApi, appealApi, discordApi } from "@/lib/api-client";
@@ -29,6 +32,7 @@ import {
   Shield,
   Palette,
   LogOut,
+  MonitorDown,
   Check,
   Info,
   Search,
@@ -59,8 +63,9 @@ import { useQueryDataSetter } from "@/hooks/useQuerySetter";
 import { useIsClient } from "@/hooks/useIsClient";
 import { useDesktopMode } from "@/hooks/useDesktopMode";
 
+// 「앱」 — 창 크기·자동 실행·연결된 PC·앱 진단을 한 곳에(2026-12-10, 시안 S1)
 type SettingsTab =
-  "accounts" | "notifications" | "privacy" | "appearance" | "about";
+  "accounts" | "notifications" | "privacy" | "appearance" | "app" | "about";
 
 interface UserSettings {
   notifyFriendRequest: boolean;
@@ -143,6 +148,7 @@ function tabFromUrl(): SettingsTab | null {
     tab === "notifications" ||
     tab === "privacy" ||
     tab === "appearance" ||
+    tab === "app" ||
     tab === "about"
     ? tab
     : null;
@@ -184,6 +190,8 @@ export default function SettingsPage() {
   const isClient = useIsClient();
   // 방송 설정(채널·OBS 연결)은 「방송」 화면의 연결 탭으로 옮겼다(웹·앱 모두, 2026-12-10).
   const desktop = useDesktopMode();
+  // 왼쪽 메뉴는 화면 아래까지 — 로그아웃을 맨 아래에(넓은 화면)
+  const [navRef, navHeight] = useFillHeight<HTMLElement>({ min: 420 });
   const urlTab = isClient ? tabFromUrl() : null;
   const activeTab: SettingsTab = chosenTab ?? urlTab ?? "notifications";
   // 예전 링크(?tab=broadcast)로 들어오면 방송 화면의 「연결」로 보낸다
@@ -471,46 +479,82 @@ export default function SettingsPage() {
   };
 
   const tabs = [
-    { id: "accounts" as const, label: "연결된 계정", icon: LinkIcon },
+    { id: "accounts" as const, label: "계정·연결", icon: LinkIcon },
     { id: "notifications" as const, label: "알림", icon: Bell },
     { id: "privacy" as const, label: "개인정보", icon: Shield },
-    { id: "appearance" as const, label: "화면 설정", icon: Palette },
-    { id: "about" as const, label: "서비스 정보", icon: Info },
+    { id: "appearance" as const, label: "화면·소리", icon: Palette },
+    // 웹에선 앱 받기·연결된 PC, 앱에선 창 크기·자동 실행·진단까지
+    {
+      id: "app" as const,
+      label: desktop ? "앱" : "데스크톱 앱",
+      icon: MonitorDown,
+    },
+    { id: "about" as const, label: "정보", icon: Info },
   ];
 
+  const logoutButtons = (
+    <>
+      <button
+        onClick={() => setIsLogoutModalOpen(true)}
+        className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold text-accent-danger transition-colors hover:bg-accent-danger/10"
+      >
+        <LogOut className="h-4 w-4" />
+        로그아웃
+      </button>
+      <button
+        onClick={() => setIsDeleteAccountModalOpen(true)}
+        className="rounded-lg px-3 py-1.5 text-left text-xs text-text-tertiary transition-colors hover:bg-accent-danger/10 hover:text-accent-danger"
+      >
+        회원 탈퇴
+      </button>
+    </>
+  );
+
   return (
-    <div className="min-w-0 flex-grow p-3 sm:p-4 md:p-8 animate-fade-in">
-      <div className="container mx-auto max-w-5xl">
-        <h1 className="text-2xl md:text-3xl font-bold mb-6 md:mb-8 text-text-primary">
-          설정
-        </h1>
+    // 시안 S1(2026-12-10): 왼쪽 메뉴 목록 + 오른쪽에 고른 묶음만. 예전엔 위 탭 + 긴 카드라
+    // 앱(본문 680px)에서 「연결된 계정」이 두 화면 반을 스크롤해야 했다. 폰은 위 가로 탭.
+    <div className="min-w-0 flex-grow p-3 sm:p-4 md:p-6 animate-fade-in">
+      <div className="mx-auto flex max-w-6xl flex-col gap-4 md:flex-row md:items-start md:gap-8">
+        <aside
+          ref={navRef}
+          style={navHeight ? { height: navHeight } : undefined}
+          className="md:sticky md:top-4 md:flex md:w-52 md:shrink-0 md:flex-col"
+        >
+          <h1 className="mb-3 px-1 text-2xl font-bold text-text-primary md:mb-4 md:px-3">
+            설정
+          </h1>
+          <nav
+            aria-label="설정 메뉴"
+            className="-mx-3 flex gap-1 overflow-x-auto px-3 pb-1 md:mx-0 md:flex-col md:gap-0.5 md:overflow-visible md:px-0 md:pb-0"
+          >
+            {tabs.map((tab) => (
+              <button
+                key={tab.id}
+                onClick={() => setActiveTab(tab.id)}
+                aria-current={activeTab === tab.id ? "page" : undefined}
+                className={`flex shrink-0 items-center gap-2.5 whitespace-nowrap rounded-lg px-3 py-2 text-sm font-semibold transition-colors md:py-2.5 ${
+                  activeTab === tab.id
+                    ? "bg-bg-tertiary text-text-primary"
+                    : "text-text-tertiary hover:bg-bg-tertiary/50 hover:text-text-secondary"
+                }`}
+              >
+                <tab.icon
+                  className={`h-4 w-4 shrink-0 ${activeTab === tab.id ? "text-accent-primary" : ""}`}
+                />
+                {tab.label}
+              </button>
+            ))}
+          </nav>
+          {/* 로그아웃·탈퇴 — 넓은 화면은 메뉴 맨 아래 */}
+          <div className="mt-auto hidden flex-col items-start gap-0.5 pt-4 md:flex">
+            {logoutButtons}
+          </div>
+        </aside>
 
-        <div className="space-y-5 md:space-y-6">
-          <Card className="p-0">
-            <CardContent className="p-2">
-              <nav aria-label="설정 메뉴">
-                <div className="grid grid-cols-3 gap-1 sm:grid-cols-6">
-                  {tabs.map((tab) => (
-                    <button
-                      key={tab.id}
-                      onClick={() => setActiveTab(tab.id)}
-                      className={`flex min-w-0 flex-col items-center justify-center gap-1.5 rounded-lg px-2 py-2.5 text-center transition-colors sm:flex-row sm:gap-2 ${
-                        activeTab === tab.id
-                          ? "bg-accent-primary/10 text-accent-primary"
-                          : "text-text-secondary hover:bg-bg-tertiary"
-                      }`}
-                    >
-                      <tab.icon className="h-4 w-4 shrink-0" />
-                      <span className="truncate text-xs font-medium sm:text-sm">
-                        {tab.label}
-                      </span>
-                    </button>
-                  ))}
-                </div>
-              </nav>
-            </CardContent>
-          </Card>
-
+        <div className="min-w-0 max-w-3xl flex-1">
+          <h2 className="mb-3 hidden text-base font-bold text-text-primary md:block">
+            {tabs.find((t) => t.id === activeTab)?.label}
+          </h2>
           <div className="min-w-0">
             {activeTab === "accounts" && (
               <div className="space-y-4">
@@ -581,36 +625,211 @@ export default function SettingsPage() {
                   </div>
                 )}
 
-                <Card>
-                  <CardHeader>
-                    <CardTitle>내 디스코드 서버에 봇 추가</CardTitle>
-                    <p className="text-sm text-text-secondary mt-1">
-                      봇을 내 서버에 추가하면, 그 서버에서 내전 음성 채널이 자동
-                      생성됩니다. 이미 봇이 참여 중이고 내가 관리하는 서버도
-                      함께 자동 연동됩니다.
-                    </p>
-                  </CardHeader>
-                  <CardContent>
-                    <Button
-                      onClick={handleAddBotToServer}
-                      disabled={isAddingBot}
-                    >
-                      {isAddingBot ? (
-                        <Loader2 className="h-4 w-4 mr-1.5 animate-spin" />
-                      ) : null}
-                      봇 추가하기
-                    </Button>
-                  </CardContent>
-                </Card>
+                {/*
+                  계정 연결 — 예전 「내전 참여 준비」 3단계(한 단계마다 큰 줄) + 「게임 계정」 카드를
+                  줄마다 상태·버튼 하나로 합쳤다(2026-12-10, 시안 S1). 다 끝나면 제목 옆 「3/3 ✓」.
+                  설정은 게임 무관 화면이라 롤·배그 계정을 같이 둔다(롤은 모달, 배그는 닉네임 조회 화면).
+                */}
+                {(() => {
+                  const hasDiscord = !!user?.authProviders?.some(
+                    (p: any) => p.provider === "DISCORD",
+                  );
+                  const primaryRiot = user?.riotAccounts?.[0];
+                  const hasRiot = !!primaryRiot;
+                  const hasRoles = !!primaryRiot?.mainRole;
+                  const doneCount = [hasDiscord, hasRiot, hasRoles].filter(
+                    Boolean,
+                  ).length;
+                  const pubgEnabled = enabledGames().some(
+                    (g) => g.title === "PUBG",
+                  );
+                  const rows: {
+                    key: string;
+                    title: string;
+                    desc: string;
+                    done: boolean;
+                    action: React.ReactNode;
+                  }[] = [
+                    {
+                      key: "discord",
+                      title: "디스코드",
+                      desc: hasDiscord
+                        ? "연결됨 · 로그인에 사용"
+                        : "로그인에 사용한 디스코드 계정",
+                      done: hasDiscord,
+                      action: hasDiscord ? (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={handleSyncDiscordAvatar}
+                          disabled={isSyncingAvatar}
+                          className="flex items-center gap-1.5"
+                        >
+                          {isSyncingAvatar ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          ) : (
+                            <RefreshCw className="h-3.5 w-3.5" />
+                          )}
+                          사진 동기화
+                        </Button>
+                      ) : (
+                        <Button
+                          size="sm"
+                          onClick={() => {
+                            const apiUrl =
+                              process.env.NEXT_PUBLIC_API_URL ||
+                              "http://localhost:4000";
+                            // 디스코드 연동 — Next 페이지가 아니라 API(OAuth) 주소라 브라우저가 실제로 이동해야 한다
+                            // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+                            window.location.href = `${apiUrl}/auth/link/discord`;
+                          }}
+                        >
+                          연동하기
+                        </Button>
+                      ),
+                    },
+                    {
+                      key: "riot",
+                      title: "라이엇(롤)",
+                      desc: hasRiot
+                        ? `${primaryRiot.gameName}#${primaryRiot.tagLine}`
+                        : "소환사명으로 계정 인증",
+                      done: hasRiot,
+                      action: (
+                        <Button
+                          size="sm"
+                          variant={hasRiot ? "outline" : "primary"}
+                          onClick={() => {
+                            if (hasRiot) {
+                              router.push(gameAccountSettingsPath("LOL"));
+                              return;
+                            }
+                            setShowRiotModal(true);
+                          }}
+                        >
+                          {hasRiot ? "계정 관리" : "연동하기"}
+                        </Button>
+                      ),
+                    },
+                    {
+                      key: "roles",
+                      title: "역할·선호 챔피언",
+                      desc: hasRoles
+                        ? `주 ${getRoleLabel(primaryRiot?.mainRole) ?? primaryRiot?.mainRole}${
+                            primaryRiot?.subRole
+                              ? ` · 부 ${getRoleLabel(primaryRiot.subRole) ?? primaryRiot.subRole}`
+                              : ""
+                          }`
+                        : "주/부 역할과 선호 챔피언",
+                      done: hasRoles,
+                      action: !hasRiot ? null : (
+                        <Button
+                          size="sm"
+                          variant={hasRoles ? "outline" : "primary"}
+                          onClick={() =>
+                            router.push(gameAccountSettingsPath("LOL"))
+                          }
+                        >
+                          {hasRoles ? "수정" : "설정하기"}
+                        </Button>
+                      ),
+                    },
+                    ...(pubgEnabled
+                      ? [
+                          {
+                            key: "pubg",
+                            title: "배틀그라운드",
+                            desc:
+                              pubgAccountCount > 0
+                                ? `연동됨 · 계정 ${pubgAccountCount}개`
+                                : "연결 안 됨 · 배그 내전에 필요",
+                            done: pubgAccountCount > 0,
+                            action: (
+                              <Button
+                                size="sm"
+                                variant={
+                                  pubgAccountCount > 0 ? "outline" : "primary"
+                                }
+                                onClick={() =>
+                                  router.push(gameAccountSettingsPath("PUBG"))
+                                }
+                              >
+                                {pubgAccountCount > 0
+                                  ? "계정 관리"
+                                  : "등록하기"}
+                              </Button>
+                            ),
+                          },
+                        ]
+                      : []),
+                  ];
+                  return (
+                    <Card>
+                      <CardHeader>
+                        <div className="flex items-center gap-3">
+                          <CardTitle>계정 연결</CardTitle>
+                          <span
+                            className={`ml-auto whitespace-nowrap text-xs font-bold ${
+                              doneCount === 3
+                                ? "text-accent-success"
+                                : "text-accent-warning"
+                            }`}
+                          >
+                            내전 참여 준비 {doneCount}/3
+                            {doneCount === 3 ? " ✓" : ""}
+                          </span>
+                        </div>
+                        {!hasRiot && (
+                          <p className="mt-1 text-sm text-text-secondary">
+                            처음이면 라이엇 계정부터 — 소환사명 입력 → 역할·선호
+                            챔피언 선택까지 1~2분이면 끝나요.
+                          </p>
+                        )}
+                      </CardHeader>
+                      <CardContent className="pt-0">
+                        {rows.map((row) => (
+                          <div
+                            key={row.key}
+                            className="flex items-center gap-3 border-t border-bg-tertiary py-3 first:border-t-0"
+                          >
+                            <span
+                              className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full ${
+                                row.done
+                                  ? "bg-accent-success/15 text-accent-success"
+                                  : "bg-bg-tertiary text-text-tertiary"
+                              }`}
+                            >
+                              {row.done ? (
+                                <Check className="h-3.5 w-3.5" />
+                              ) : (
+                                <span className="h-1.5 w-1.5 rounded-full bg-current" />
+                              )}
+                            </span>
+                            <div className="min-w-0 flex-1">
+                              <p className="font-semibold text-text-primary">
+                                {row.title}
+                              </p>
+                              <p className="truncate text-xs text-text-tertiary">
+                                {row.desc}
+                              </p>
+                            </div>
+                            {row.action}
+                          </div>
+                        ))}
+                      </CardContent>
+                    </Card>
+                  );
+                })()}
 
+                {/* 디스코드 서버 — 예전 「봇 추가」 카드와 「연동한 서버」 카드를 하나로 */}
                 <Card>
                   <CardHeader>
-                    <div className="flex items-start justify-between gap-3">
-                      <div>
-                        <CardTitle>연동한 Discord 서버</CardTitle>
-                        <p className="text-sm text-text-secondary mt-1">
-                          승인 상태를 확인하고, 활성 서버는 방 생성 시 선택할 수
-                          있습니다.
+                    <div className="flex items-start gap-3">
+                      <div className="min-w-0 flex-1">
+                        <CardTitle>디스코드 서버</CardTitle>
+                        <p className="mt-1 text-sm text-text-secondary">
+                          봇이 있는 내 서버에서 내전 음성 채널이 자동으로
+                          생겨요. 승인된 서버는 방 만들 때 고를 수 있어요.
                         </p>
                       </div>
                       <Button
@@ -619,325 +838,68 @@ export default function SettingsPage() {
                         onClick={handleRefreshGuildLinks}
                         disabled={isLoadingGuildLinks}
                         className="shrink-0"
+                        aria-label="서버 목록 새로고침"
                       >
                         <RefreshCw
                           className={`h-4 w-4 ${isLoadingGuildLinks ? "animate-spin" : ""}`}
                         />
                       </Button>
+                      <Button
+                        size="sm"
+                        onClick={handleAddBotToServer}
+                        disabled={isAddingBot}
+                        className="shrink-0"
+                      >
+                        {isAddingBot ? (
+                          <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />
+                        ) : null}
+                        봇 추가
+                      </Button>
                     </div>
                   </CardHeader>
-                  <CardContent>
+                  <CardContent className="pt-0">
                     {isLoadingGuildLinks ? (
-                      <div className="flex justify-center py-8">
+                      <div className="flex justify-center py-6">
                         <LoadingSpinner />
                       </div>
                     ) : guildLinksError ? (
-                      <div className="p-3 bg-accent-danger/10 border border-accent-danger/20 rounded-lg text-sm text-accent-danger">
+                      <div className="rounded-lg bg-accent-danger/10 p-3 text-sm text-accent-danger">
                         {guildLinksError}
                       </div>
                     ) : discordGuildLinks.length === 0 ? (
-                      <div className="p-4 bg-bg-tertiary/50 border border-bg-elevated rounded-lg">
-                        <p className="text-sm text-text-primary font-medium">
-                          아직 연동한 서버가 없습니다.
-                        </p>
-                        <p className="text-xs text-text-secondary mt-1">
-                          봇을 추가하면 방 생성 화면에서 해당 서버를 선택할 수
-                          있습니다.
-                        </p>
-                      </div>
+                      <p className="rounded-lg bg-bg-tertiary/50 p-3 text-sm text-text-secondary">
+                        아직 연동한 서버가 없어요. 「봇 추가」로 내 서버에 봇을
+                        넣으면 여기에 나와요.
+                      </p>
                     ) : (
-                      <div className="space-y-3">
-                        {discordGuildLinks.map((guild) => {
-                          const statusMeta =
-                            DISCORD_GUILD_STATUS_META[guild.status];
-                          const statusDate =
-                            guild.status === "ACTIVE" && guild.activatedAt
-                              ? guild.activatedAt
-                              : guild.createdAt;
-
-                          return (
-                            <div
-                              key={guild.guildId}
-                              className="flex items-start gap-3 p-3 bg-bg-tertiary/50 border border-bg-elevated rounded-lg"
-                            >
-                              <div className="w-10 h-10 rounded-lg bg-bg-elevated flex items-center justify-center shrink-0">
-                                <Server className="h-5 w-5 text-accent-primary" />
-                              </div>
-                              <div className="flex-1 min-w-0">
-                                <div className="flex flex-wrap items-center gap-2">
-                                  <p className="font-medium text-text-primary truncate">
-                                    {guild.guildName || "이름 미확인 서버"}
-                                  </p>
-                                  <Badge variant={statusMeta.variant} size="sm">
-                                    {statusMeta.label}
-                                  </Badge>
-                                </div>
-                                <p className="text-xs text-text-tertiary font-mono mt-1 truncate">
-                                  {guild.guildId}
-                                </p>
-                                <p className="text-xs text-text-secondary mt-2">
-                                  {statusMeta.description}
-                                </p>
-                                <p className="text-[11px] text-text-tertiary mt-1">
-                                  {new Date(statusDate).toLocaleDateString(
-                                    "ko-KR",
-                                  )}
-                                </p>
-                              </div>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    )}
-                  </CardContent>
-                </Card>
-
-                <Card>
-                  <CardHeader>
-                    <CardTitle>내전 참여 준비</CardTitle>
-                    <p className="text-sm text-text-secondary mt-1">
-                      아래 단계를 완료해야 내전에 참여할 수 있습니다
-                    </p>
-                  </CardHeader>
-                  <CardContent>
-                    {/* 스텝 위저드 */}
-                    {(() => {
-                      const hasDiscord = user?.authProviders?.some(
-                        (p: any) => p.provider === "DISCORD",
-                      );
-                      const hasRiot =
-                        user?.riotAccounts && user.riotAccounts.length > 0;
-                      const primaryRiot = user?.riotAccounts?.[0];
-                      const hasRoles = primaryRiot?.mainRole;
-                      const allDone = hasDiscord && hasRiot && hasRoles;
-
-                      const steps = [
-                        {
-                          num: 1,
-                          title: "Discord 연동",
-                          desc: hasDiscord
-                            ? "연동 완료"
-                            : "로그인에 사용한 Discord 계정",
-                          done: !!hasDiscord,
-                          action: hasDiscord ? (
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              onClick={handleSyncDiscordAvatar}
-                              disabled={isSyncingAvatar}
-                              className="flex items-center gap-1.5"
-                            >
-                              {isSyncingAvatar ? (
-                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                              ) : (
-                                <RefreshCw className="h-3.5 w-3.5" />
-                              )}
-                              사진 동기화
-                            </Button>
-                          ) : (
-                            <Button
-                              size="sm"
-                              onClick={() => {
-                                const apiUrl =
-                                  process.env.NEXT_PUBLIC_API_URL ||
-                                  "http://localhost:4000";
-                                // 디스코드 연동 — Next 페이지가 아니라 API(OAuth) 주소라 브라우저가 실제로 이동해야 한다
-                                // eslint-disable-next-line @next/next/no-location-assign-relative-destination
-                                window.location.href = `${apiUrl}/auth/link/discord`;
-                              }}
-                            >
-                              연동하기
-                            </Button>
-                          ),
-                        },
-                        {
-                          num: 2,
-                          title: "Riot 계정 연동",
-                          desc: hasRiot
-                            ? `${primaryRiot.gameName}#${primaryRiot.tagLine}`
-                            : "소환사명으로 계정 인증",
-                          done: !!hasRiot,
-                          action: (
-                            <Button
-                              size="sm"
-                              variant={hasRiot ? "outline" : "primary"}
-                              onClick={() => {
-                                if (hasRiot) {
-                                  router.push(gameAccountSettingsPath("LOL"));
-                                  return;
-                                }
-                                setShowRiotModal(true);
-                              }}
-                            >
-                              {hasRiot ? "계정 관리" : "연동하기"}
-                            </Button>
-                          ),
-                        },
-                        {
-                          num: 3,
-                          title: "역할 및 챔피언 설정",
-                          desc: hasRoles
-                            ? `주 역할: ${primaryRiot?.mainRole} / 부 역할: ${primaryRiot?.subRole}`
-                            : "주/부 역할과 선호 챔피언 선택",
-                          done: !!hasRoles,
-                          action: !hasRiot ? null : (
-                            <Button
-                              size="sm"
-                              variant={hasRoles ? "outline" : "primary"}
-                              onClick={() =>
-                                router.push(gameAccountSettingsPath("LOL"))
-                              }
-                            >
-                              {hasRoles ? "수정" : "설정하기"}
-                            </Button>
-                          ),
-                        },
-                      ];
-
-                      return (
-                        <div className="space-y-1">
-                          {!hasRiot && (
-                            <div className="mb-4 p-3 bg-accent-primary/10 border border-accent-primary/30 rounded-lg">
-                              <p className="text-sm text-text-primary font-medium">
-                                처음 오셨다면 2단계부터 시작하세요.
-                              </p>
-                              <p className="text-xs text-text-secondary mt-1">
-                                소환사명 입력 → 주/부 역할과 선호 챔피언 선택
-                                순서로 1~2분이면 완료됩니다.
-                              </p>
-                            </div>
-                          )}
-
-                          {/* 전체 완료 배너 */}
-                          {allDone && (
-                            <div className="mb-4 p-3 bg-accent-success/10 border border-accent-success/30 rounded-lg flex items-center gap-2">
-                              <Check className="h-4 w-4 text-accent-success" />
-                              <p className="text-sm text-accent-success font-medium">
-                                모든 준비가 완료되었습니다. 내전에 참여할 수
-                                있습니다!
-                              </p>
-                            </div>
-                          )}
-
-                          {steps.map((step, idx) => (
-                            <div key={step.num}>
-                              <div className="flex items-center gap-4 py-4">
-                                {/* 스텝 번호 / 완료 아이콘 / 진행 중 */}
-                                <div
-                                  className={`flex-shrink-0 w-9 h-9 rounded-full flex items-center justify-center font-bold text-sm transition-colors ${
-                                    step.done
-                                      ? "bg-accent-success text-white"
-                                      : (step as any).inProgress
-                                        ? "bg-accent-warning/20 text-accent-warning border-2 border-accent-warning/50"
-                                        : "bg-bg-tertiary text-text-tertiary border-2 border-bg-elevated"
-                                  }`}
-                                >
-                                  {step.done ? (
-                                    <Check className="h-4 w-4" />
-                                  ) : (
-                                    step.num
-                                  )}
-                                </div>
-
-                                <div className="flex-1 min-w-0">
-                                  <div className="flex items-center gap-2">
-                                    <p className="font-medium text-text-primary">
-                                      {step.title}
-                                    </p>
-                                    {/* 진행 중 뱃지 */}
-                                    {(step as any).inProgress && (
-                                      <span className="flex items-center gap-1 px-1.5 py-0.5 text-[10px] font-semibold text-accent-warning bg-accent-warning/10 rounded-full">
-                                        <span className="w-1.5 h-1.5 rounded-full bg-accent-warning animate-pulse" />
-                                        진행 중
-                                      </span>
-                                    )}
-                                  </div>
-                                  <p
-                                    className={`text-sm mt-0.5 ${
-                                      step.done
-                                        ? "text-accent-success"
-                                        : (step as any).inProgress
-                                          ? "text-accent-warning/80"
-                                          : "text-text-secondary"
-                                    }`}
-                                  >
-                                    {step.desc}
-                                  </p>
-                                </div>
-
-                                {/* 액션 버튼 */}
-                                {step.action}
-                              </div>
-
-                              {/* 구분선 (마지막 제외) */}
-                              {idx < steps.length - 1 && (
-                                <div className="flex items-stretch gap-4">
-                                  <div className="flex justify-center w-9 flex-shrink-0">
-                                    <div
-                                      className={`w-0.5 h-4 ${step.done ? "bg-accent-success/40" : "bg-bg-elevated"}`}
-                                    />
-                                  </div>
-                                </div>
-                              )}
-                            </div>
-                          ))}
-                        </div>
-                      );
-                    })()}
-                  </CardContent>
-                </Card>
-
-                {/*
-                  게임 계정.
-
-                  설정은 게임 무관 화면이라 어느 게임 계정을 등록할지 먼저 고른다.
-                  롤은 기존 Riot ID 모달, 배그는 닉네임 조회 흐름이라 화면이 다르다.
-                */}
-                <Card>
-                  <CardHeader>
-                    <CardTitle>게임 계정</CardTitle>
-                    <p className="text-sm text-text-secondary mt-1">
-                      플레이하는 게임의 계정을 등록하면 그 게임 내전에 참여할 수
-                      있습니다
-                    </p>
-                  </CardHeader>
-                  <CardContent className="space-y-2">
-                    {enabledGames().map((game) => {
-                      const linked =
-                        game.title === "LOL"
-                          ? (user?.riotAccounts?.length ?? 0) > 0
-                          : pubgAccountCount > 0;
-                      return (
-                        <div
-                          key={game.title}
-                          className="flex items-center justify-between gap-3 rounded-lg bg-bg-tertiary/50 px-3 py-2.5"
-                        >
-                          <div className="min-w-0">
-                            <p className="font-semibold text-text-primary">
-                              {game.label}
-                            </p>
-                            <p className="text-xs text-text-tertiary">
-                              {linked ? "연동됨" : "미연동"}
-                            </p>
-                          </div>
-                          <Button
-                            size="sm"
-                            variant={linked ? "outline" : "primary"}
-                            onClick={() => {
-                              // 롤은 이 화면에서 바로 모달을 연다.
-                              // 배그는 닉네임 조회 → 확인 → 등록이라 전용 화면으로 보낸다.
-                              if (game.title === "LOL" && !linked) {
-                                setShowRiotModal(true);
-                                return;
-                              }
-                              router.push(gameAccountSettingsPath(game.title));
-                            }}
+                      discordGuildLinks.map((guild) => {
+                        const statusMeta =
+                          DISCORD_GUILD_STATUS_META[guild.status];
+                        return (
+                          <div
+                            key={guild.guildId}
+                            className="flex items-center gap-3 border-t border-bg-tertiary py-3 first:border-t-0"
                           >
-                            {linked ? "계정 관리" : "등록하기"}
-                          </Button>
-                        </div>
-                      );
-                    })}
+                            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-bg-tertiary">
+                              <Server className="h-4 w-4 text-accent-primary" />
+                            </span>
+                            <div className="min-w-0 flex-1">
+                              <div className="flex min-w-0 items-center gap-2">
+                                <p className="truncate font-semibold text-text-primary">
+                                  {guild.guildName || "이름 미확인 서버"}
+                                </p>
+                                <Badge variant={statusMeta.variant} size="sm">
+                                  {statusMeta.label}
+                                </Badge>
+                              </div>
+                              <p className="truncate text-xs text-text-tertiary">
+                                {statusMeta.description}
+                              </p>
+                            </div>
+                          </div>
+                        );
+                      })
+                    )}
                   </CardContent>
                 </Card>
 
@@ -951,35 +913,29 @@ export default function SettingsPage() {
                     setShowRiotModal(false);
                   }}
                 />
-
-                {/* 넥서스 데스크톱 앱 — 연결된 PC·자동 실행 */}
-                <DesktopAppSection />
               </div>
             )}
 
             {activeTab === "notifications" && (
               <Card>
-                <CardHeader>
-                  <CardTitle>알림 설정</CardTitle>
-                </CardHeader>
-                <CardContent className="space-y-4">
+                <CardContent className="space-y-1 pt-5">
                   {settingsLoading ? (
                     <div className="flex justify-center py-8">
                       <LoadingSpinner />
                     </div>
                   ) : (
                     <>
-                      <div className="mb-4">
-                        <h3 className="text-sm font-semibold text-text-secondary mb-3">
+                      <div className="mb-2">
+                        <h3 className="mb-1 text-xs font-bold text-text-tertiary">
                           소셜 알림
                         </h3>
-                        <div className="space-y-3">
+                        <div>
                           {/*
                             친구 요청·수락 알림 스위치는 뺐다. 친구·클랜 관련은 알림(종)이
                             아니라 친구창 "대기" 탭에서 보여서 끌 대상이 없다(2026-09-22).
                             DB 필드(notifyFriendRequest/Accepted)는 남겨 둔다.
                           */}
-                          <div className="flex items-center justify-between py-3 border-b border-bg-tertiary">
+                          <div className="flex items-center justify-between gap-4 border-b border-bg-tertiary py-2.5 last:border-b-0">
                             <div>
                               <p className="font-medium text-text-primary">
                                 팀 초대
@@ -988,27 +944,23 @@ export default function SettingsPage() {
                                 팀에 초대되었을 때 알림
                               </p>
                             </div>
-                            <input
-                              type="checkbox"
+                            <Switch
                               checked={settings.notifyTeamInvite}
-                              onChange={(e) =>
-                                handleSettingChange(
-                                  "notifyTeamInvite",
-                                  e.target.checked,
-                                )
+                              onCheckedChange={(on) =>
+                                handleSettingChange("notifyTeamInvite", on)
                               }
-                              className="w-5 h-5 accent-accent-primary cursor-pointer"
+                              aria-label="{step.title}"
                             />
                           </div>
                         </div>
                       </div>
 
-                      <div className="mb-4">
-                        <h3 className="text-sm font-semibold text-text-secondary mb-3">
+                      <div className="mb-2">
+                        <h3 className="mb-1 text-xs font-bold text-text-tertiary">
                           경기 알림
                         </h3>
-                        <div className="space-y-3">
-                          <div className="flex items-center justify-between py-3 border-b border-bg-tertiary">
+                        <div>
+                          <div className="flex items-center justify-between gap-4 border-b border-bg-tertiary py-2.5 last:border-b-0">
                             <div>
                               <p className="font-medium text-text-primary">
                                 경기 시작
@@ -1017,19 +969,15 @@ export default function SettingsPage() {
                                 경기가 시작될 때 알림
                               </p>
                             </div>
-                            <input
-                              type="checkbox"
+                            <Switch
                               checked={settings.notifyMatchStart}
-                              onChange={(e) =>
-                                handleSettingChange(
-                                  "notifyMatchStart",
-                                  e.target.checked,
-                                )
+                              onCheckedChange={(on) =>
+                                handleSettingChange("notifyMatchStart", on)
                               }
-                              className="w-5 h-5 accent-accent-primary cursor-pointer"
+                              aria-label="경기 시작"
                             />
                           </div>
-                          <div className="flex items-center justify-between py-3 border-b border-bg-tertiary">
+                          <div className="flex items-center justify-between gap-4 border-b border-bg-tertiary py-2.5 last:border-b-0">
                             <div>
                               <p className="font-medium text-text-primary">
                                 경기 결과
@@ -1038,27 +986,23 @@ export default function SettingsPage() {
                                 경기 결과가 등록되었을 때 알림
                               </p>
                             </div>
-                            <input
-                              type="checkbox"
+                            <Switch
                               checked={settings.notifyMatchResult}
-                              onChange={(e) =>
-                                handleSettingChange(
-                                  "notifyMatchResult",
-                                  e.target.checked,
-                                )
+                              onCheckedChange={(on) =>
+                                handleSettingChange("notifyMatchResult", on)
                               }
-                              className="w-5 h-5 accent-accent-primary cursor-pointer"
+                              aria-label="경기 결과"
                             />
                           </div>
                         </div>
                       </div>
 
-                      <div className="mb-4">
-                        <h3 className="text-sm font-semibold text-text-secondary mb-3">
+                      <div className="mb-2">
+                        <h3 className="mb-1 text-xs font-bold text-text-tertiary">
                           커뮤니티 알림
                         </h3>
-                        <div className="space-y-3">
-                          <div className="flex items-center justify-between py-3 border-b border-bg-tertiary">
+                        <div>
+                          <div className="flex items-center justify-between gap-4 border-b border-bg-tertiary py-2.5 last:border-b-0">
                             <div>
                               <p className="font-medium text-text-primary">
                                 멘션
@@ -1067,19 +1011,15 @@ export default function SettingsPage() {
                                 다른 사용자가 나를 멘션했을 때 알림
                               </p>
                             </div>
-                            <input
-                              type="checkbox"
+                            <Switch
                               checked={settings.notifyMention}
-                              onChange={(e) =>
-                                handleSettingChange(
-                                  "notifyMention",
-                                  e.target.checked,
-                                )
+                              onCheckedChange={(on) =>
+                                handleSettingChange("notifyMention", on)
                               }
-                              className="w-5 h-5 accent-accent-primary cursor-pointer"
+                              aria-label="멘션"
                             />
                           </div>
-                          <div className="flex items-center justify-between py-3 border-b border-bg-tertiary">
+                          <div className="flex items-center justify-between gap-4 border-b border-bg-tertiary py-2.5 last:border-b-0">
                             <div>
                               <p className="font-medium text-text-primary">
                                 댓글
@@ -1088,19 +1028,15 @@ export default function SettingsPage() {
                                 내 게시글에 댓글이 달렸을 때 알림
                               </p>
                             </div>
-                            <input
-                              type="checkbox"
+                            <Switch
                               checked={settings.notifyComment}
-                              onChange={(e) =>
-                                handleSettingChange(
-                                  "notifyComment",
-                                  e.target.checked,
-                                )
+                              onCheckedChange={(on) =>
+                                handleSettingChange("notifyComment", on)
                               }
-                              className="w-5 h-5 accent-accent-primary cursor-pointer"
+                              aria-label="댓글"
                             />
                           </div>
-                          <div className="flex items-center justify-between py-3 border-b border-bg-tertiary">
+                          <div className="flex items-center justify-between gap-4 border-b border-bg-tertiary py-2.5 last:border-b-0">
                             <div>
                               <p className="font-medium text-text-primary">
                                 클랜 활동
@@ -1109,23 +1045,19 @@ export default function SettingsPage() {
                                 클랜 관련 활동 알림
                               </p>
                             </div>
-                            <input
-                              type="checkbox"
+                            <Switch
                               checked={settings.notifyClanActivity}
-                              onChange={(e) =>
-                                handleSettingChange(
-                                  "notifyClanActivity",
-                                  e.target.checked,
-                                )
+                              onCheckedChange={(on) =>
+                                handleSettingChange("notifyClanActivity", on)
                               }
-                              className="w-5 h-5 accent-accent-primary cursor-pointer"
+                              aria-label="클랜 활동"
                             />
                           </div>
                         </div>
                       </div>
 
                       <div>
-                        <h3 className="text-sm font-semibold text-text-secondary mb-3">
+                        <h3 className="mb-1 text-xs font-bold text-text-tertiary">
                           기타
                         </h3>
                         <div className="flex items-center justify-between py-3">
@@ -1137,16 +1069,12 @@ export default function SettingsPage() {
                               중요한 시스템 공지사항 알림
                             </p>
                           </div>
-                          <input
-                            type="checkbox"
+                          <Switch
                             checked={settings.notifySystem}
-                            onChange={(e) =>
-                              handleSettingChange(
-                                "notifySystem",
-                                e.target.checked,
-                              )
+                            onCheckedChange={(on) =>
+                              handleSettingChange("notifySystem", on)
                             }
-                            className="w-5 h-5 accent-accent-primary cursor-pointer"
+                            aria-label="시스템 알림"
                           />
                         </div>
                       </div>
@@ -1158,17 +1086,14 @@ export default function SettingsPage() {
 
             {activeTab === "privacy" && (
               <Card>
-                <CardHeader>
-                  <CardTitle>개인정보 설정</CardTitle>
-                </CardHeader>
-                <CardContent className="space-y-4">
+                <CardContent className="space-y-1 pt-5">
                   {settingsLoading ? (
                     <div className="flex justify-center py-8">
                       <LoadingSpinner />
                     </div>
                   ) : (
                     <>
-                      <div className="flex items-center justify-between py-3 border-b border-bg-tertiary">
+                      <div className="flex items-center justify-between gap-4 border-b border-bg-tertiary py-2.5 last:border-b-0">
                         <div>
                           <p className="font-medium text-text-primary">
                             온라인 상태 표시
@@ -1177,19 +1102,15 @@ export default function SettingsPage() {
                             접속 중일 때 온라인 상태를 표시합니다
                           </p>
                         </div>
-                        <input
-                          type="checkbox"
+                        <Switch
                           checked={settings.showOnlineStatus}
-                          onChange={(e) =>
-                            handleSettingChange(
-                              "showOnlineStatus",
-                              e.target.checked,
-                            )
+                          onCheckedChange={(on) =>
+                            handleSettingChange("showOnlineStatus", on)
                           }
-                          className="w-5 h-5 accent-accent-primary cursor-pointer"
+                          aria-label="온라인 상태 표시"
                         />
                       </div>
-                      <div className="flex items-center justify-between py-3 border-b border-bg-tertiary">
+                      <div className="flex items-center justify-between gap-4 border-b border-bg-tertiary py-2.5 last:border-b-0">
                         <div>
                           <p className="font-medium text-text-primary">
                             Riot 계정 공개
@@ -1198,19 +1119,15 @@ export default function SettingsPage() {
                             연동된 Riot 계정 정보를 다른 사용자에게 공개합니다
                           </p>
                         </div>
-                        <input
-                          type="checkbox"
+                        <Switch
                           checked={settings.showRiotAccounts}
-                          onChange={(e) =>
-                            handleSettingChange(
-                              "showRiotAccounts",
-                              e.target.checked,
-                            )
+                          onCheckedChange={(on) =>
+                            handleSettingChange("showRiotAccounts", on)
                           }
-                          className="w-5 h-5 accent-accent-primary cursor-pointer"
+                          aria-label="Riot 계정 공개"
                         />
                       </div>
-                      <div className="flex items-center justify-between py-3 border-b border-bg-tertiary">
+                      <div className="flex items-center justify-between gap-4 border-b border-bg-tertiary py-2.5 last:border-b-0">
                         <div>
                           <p className="font-medium text-text-primary">
                             챔피언 통계 공개
@@ -1219,16 +1136,12 @@ export default function SettingsPage() {
                             선호 챔피언 및 내전 모스트 챔피언을 공개합니다
                           </p>
                         </div>
-                        <input
-                          type="checkbox"
+                        <Switch
                           checked={settings.showChampionStats}
-                          onChange={(e) =>
-                            handleSettingChange(
-                              "showChampionStats",
-                              e.target.checked,
-                            )
+                          onCheckedChange={(on) =>
+                            handleSettingChange("showChampionStats", on)
                           }
-                          className="w-5 h-5 accent-accent-primary cursor-pointer"
+                          aria-label="챔피언 통계 공개"
                         />
                       </div>
                       <div className="flex items-center justify-between py-3">
@@ -1240,16 +1153,12 @@ export default function SettingsPage() {
                             다른 사용자가 친구 요청을 보낼 수 있습니다
                           </p>
                         </div>
-                        <input
-                          type="checkbox"
+                        <Switch
                           checked={settings.allowFriendRequests}
-                          onChange={(e) =>
-                            handleSettingChange(
-                              "allowFriendRequests",
-                              e.target.checked,
-                            )
+                          onCheckedChange={(on) =>
+                            handleSettingChange("allowFriendRequests", on)
                           }
-                          className="w-5 h-5 accent-accent-primary cursor-pointer"
+                          aria-label="친구 요청 허용"
                         />
                       </div>
                     </>
@@ -1260,12 +1169,7 @@ export default function SettingsPage() {
 
             {activeTab === "appearance" && (
               <Card>
-                <CardHeader>
-                  <CardTitle>화면 설정</CardTitle>
-                </CardHeader>
-                <CardContent className="space-y-4">
-                  {/* 앱(0.1.5+)이면 맨 위에 창 크기 — 롤 클라이언트처럼 세 가지 */}
-                  <WindowSizeSection />
+                <CardContent className="space-y-4 pt-5">
                   <div>
                     <Label>테마</Label>
                     <div className="grid grid-cols-3 gap-3 mt-2">
@@ -1382,6 +1286,29 @@ export default function SettingsPage() {
               </Card>
             )}
 
+            {activeTab === "app" && (
+              <div className="space-y-4">
+                {/* 앱(0.1.5+) — 롤 클라이언트처럼 창 크기 세 가지 */}
+                {desktop && (
+                  <Card>
+                    <CardContent className="pt-5">
+                      <WindowSizeSection />
+                    </CardContent>
+                  </Card>
+                )}
+                {/* 자동 실행·연결된 PC(웹이면 앱 받기) */}
+                <DesktopAppSection />
+                {/* 앱 안에서만 — 사이트↔앱 본체 통로 진단(실제 PC 문제를 원격으로 보려고) */}
+                {desktop && (
+                  <Card>
+                    <CardContent className="pt-5">
+                      <DesktopDiagnostics />
+                    </CardContent>
+                  </Card>
+                )}
+              </div>
+            )}
+
             {activeTab === "about" && (
               <div className="space-y-4">
                 <Card>
@@ -1418,14 +1345,6 @@ export default function SettingsPage() {
                     </div>
                   </CardContent>
                 </Card>
-                {/* 앱 안에서만 — 사이트↔앱 본체 통로 진단(실제 PC 문제를 원격으로 보려고) */}
-                {desktop && (
-                  <Card>
-                    <CardContent className="pt-5">
-                      <DesktopDiagnostics />
-                    </CardContent>
-                  </Card>
-                )}
 
                 {/* 약관은 전용 페이지로 연결 — 내용 이중 관리 방지 */}
                 <LegalLink href="/terms" label="서비스 이용약관" />
@@ -1438,20 +1357,9 @@ export default function SettingsPage() {
             )}
           </div>
 
-          <div className="flex flex-wrap items-center justify-end gap-2 border-t border-bg-tertiary pt-4">
-            <button
-              onClick={() => setIsDeleteAccountModalOpen(true)}
-              className="rounded-lg px-3 py-2 text-xs text-text-tertiary transition-colors hover:bg-accent-danger/10 hover:text-accent-danger"
-            >
-              회원 탈퇴
-            </button>
-            <button
-              onClick={() => setIsLogoutModalOpen(true)}
-              className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-accent-danger transition-colors hover:bg-accent-danger/10"
-            >
-              <LogOut className="h-4 w-4" />
-              로그아웃
-            </button>
+          {/* 폰 — 로그아웃·탈퇴는 내용 아래 */}
+          <div className="mt-6 flex flex-wrap items-center justify-end gap-2 border-t border-bg-tertiary pt-4 md:hidden">
+            {logoutButtons}
           </div>
         </div>
       </div>
