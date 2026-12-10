@@ -815,13 +815,14 @@ export default function SummonerStatsPage() {
           <div className="space-y-6">
             {/* Champion Stats (tabbed) */}
             <div className="bg-bg-secondary border border-bg-tertiary rounded-xl p-4 sm:p-6">
-              {/* 제목과 큐 탭은 두 줄 — 한 줄에 두면 옆 칸 폭(앱 1600×900 등)에서 제목이 「챔피언 통/계」로 꺾이고 끝 탭이 잘렸다 */}
+              {/* 제목과 큐 탭은 두 줄 — 한 줄에 두면 옆 칸 폭에서 제목이 「챔피언 통/계」로 꺾이고 끝 탭이 잘렸다.
+                  탭은 넘치면 다음 줄로(앱 1280×720·웹 1280 옆 칸 ~330px 에서 「Nexus」가 잘렸다) */}
               <div className="flex flex-col gap-3 mb-3 sm:mb-4">
                 <h2 className="text-sm sm:text-xl font-bold text-text-primary flex items-center gap-2 whitespace-nowrap">
                   <Sword className="h-4 w-4 sm:h-5 sm:w-5 text-accent-primary" />
                   챔피언 통계
                 </h2>
-                <div className="flex gap-1 bg-bg-tertiary/50 rounded-lg p-0.5 overflow-x-auto">
+                <div className="flex flex-wrap gap-1 bg-bg-tertiary/50 rounded-lg p-0.5">
                   {queueTabs.map((tab) => {
                     const tabStatus =
                       tab.key === "nexus" || !fetchStatus
@@ -834,7 +835,7 @@ export default function SummonerStatsPage() {
                       <button
                         key={tab.key}
                         onClick={() => setChampStatTab(tab.key)}
-                        className={`flex flex-1 items-center justify-center gap-1.5 px-3 py-1 rounded text-xs font-medium transition-colors whitespace-nowrap ${
+                        className={`flex flex-auto items-center justify-center gap-1.5 px-2.5 py-1 rounded text-xs font-medium transition-colors whitespace-nowrap ${
                           champStatTab === tab.key
                             ? "bg-accent-primary text-accent-on"
                             : "text-text-secondary hover:text-text-primary"

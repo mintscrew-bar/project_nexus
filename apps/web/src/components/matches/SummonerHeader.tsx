@@ -75,20 +75,29 @@ function TierValue({
   tier,
   rank,
   rate,
+  app,
 }: {
   tier?: string;
   rank?: string;
   rate?: number | null;
+  /** 앱(본문 1208px, 칸 하나 ~186px) — 승률은 아래 줄로, 그림은 작게 */
+  app: boolean;
 }) {
   const img = tier && tier !== "UNRANKED" ? getTierImage(tier) : null;
   return (
     <span className="flex min-w-0 items-center gap-2">
       {img && (
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={img} alt="" className="hidden h-7 w-7 shrink-0 sm:block" />
+        <img
+          src={img}
+          alt=""
+          className={
+            app ? "h-6 w-6 shrink-0" : "hidden h-7 w-7 shrink-0 sm:block"
+          }
+        />
       )}
       <span className="truncate">{tierText(tier, rank)}</span>
-      {rate != null && (
+      {rate != null && !app && (
         <span className="hidden shrink-0 text-[15px] text-accent-primary sm:inline">
           {rate}%
         </span>
@@ -97,10 +106,15 @@ function TierValue({
   );
 }
 
-/** 폰(640px 미만)에서만 보조 줄 앞에 붙는 승률 — 큰 줄에선 티어 이름이 잘려서 내린다 */
-function PhoneRate({ rate }: { rate: number }) {
+/**
+ * 보조 줄 앞에 붙는 승률 — 폰(640px 미만)과 앱에서. 큰 줄에 두면 티어 이름이
+ * 「에메...」로 잘린다(앱 1280×720 에서 칸 하나 ~186px).
+ */
+function SubRate({ rate, app }: { rate: number; app: boolean }) {
   return (
-    <span className="font-bold text-accent-primary sm:hidden">{rate}% · </span>
+    <span className={cn("font-bold text-accent-primary", !app && "sm:hidden")}>
+      {rate}% ·{" "}
+    </span>
   );
 }
 
@@ -176,8 +190,8 @@ export function SummonerHeader({
       <span className="ml-1.5 font-medium text-text-muted/70">{basis}</span>
     </>
   );
-  // 폰 2칸에선 큰 숫자를 한 단계 줄인다
-  const valueSize = app ? undefined : "text-lg sm:text-[22px]";
+  // 큰 숫자 — 폰 2칸·앱(칸 ~186px)에선 한 단계 줄인다
+  const valueSize = app ? "text-lg" : "text-lg sm:text-[22px]";
 
   return (
     <div data-summoner-header className="flex flex-col gap-3">
@@ -249,6 +263,7 @@ export function SummonerHeader({
           label="솔로 랭크"
           value={
             <TierValue
+              app={app}
               tier={summoner.tier}
               rank={summoner.rank}
               rate={ranked ? winRate : null}
@@ -258,7 +273,7 @@ export function SummonerHeader({
           sub={
             ranked ? (
               <>
-                <PhoneRate rate={winRate} />
+                <SubRate rate={winRate} app={app} />
                 {summoner.leaguePoints ?? 0} LP · {summoner.wins ?? 0}승{" "}
                 {summoner.losses ?? 0}패
               </>
@@ -271,6 +286,7 @@ export function SummonerHeader({
           label="자유 랭크"
           value={
             <TierValue
+              app={app}
               tier={flex?.tier}
               rank={flex?.rank}
               rate={
@@ -282,7 +298,10 @@ export function SummonerHeader({
           sub={
             flexRanked ? (
               <>
-                <PhoneRate rate={Math.round((flex!.wins / flexGames) * 100)} />
+                <SubRate
+                  rate={Math.round((flex!.wins / flexGames) * 100)}
+                  app={app}
+                />
                 {flex!.wins}승 {flex!.losses}패
               </>
             ) : (
