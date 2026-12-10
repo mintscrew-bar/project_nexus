@@ -991,6 +991,22 @@ describe("RoomService", () => {
     });
   });
 
+  describe("편성 확정 뒤 음성 이동", () => {
+    it("디스코드 팀 이동을 기다리지 않는다", async () => {
+      // 이동을 기다리면 확정 응답이 디스코드가 느린 만큼 늦는다.
+      const discordVoice = {
+        handleTeamAssignment: jest.fn().mockReturnValue(new Promise(() => {})),
+        queueTeamAssignment: jest.fn(),
+      };
+      (service as any).discordVoiceService = discordVoice;
+
+      await (service as any).moveAssignedTeamsToVoice("room-1");
+
+      expect(discordVoice.queueTeamAssignment).toHaveBeenCalledWith("room-1");
+      expect(discordVoice.handleTeamAssignment).not.toHaveBeenCalled();
+    });
+  });
+
   describe("자동 밸런스 확정", () => {
     beforeEach(() => {
       jest

@@ -568,3 +568,248 @@ describe("DiscordVoiceService.getRoomAnnounceTargets", () => {
     );
   });
 });
+
+describe("DiscordVoiceService 인원 분배 속도·순서", () => {
+  /** 바깥에서 풀어줄 수 있는 약속. 이동이 "진행 중"인 상태를 흉내 낸다. */
+  function deferred<T = void>() {
+    let resolve!: (value: T) => void;
+    const promise = new Promise<T>((r) => (resolve = r));
+    return { promise, resolve };
+  }
+
+  /** 대기 중인 마이크로태스크를 모두 흘려보낸다. */
+  const flush = () => new Promise((r) => setImmediate(r));
+
+  const createdAt = new Date("2026-12-10T00:00:00.000Z");
+  const at = (offset: number) => new Date(createdAt.getTime() + offset);
+
+  /** 팀 둘·팀 채널 둘·대기실 하나, 참가자 둘인 방 */
+  function makePrisma() {
+    const member = (id: string, discordId: string) => ({
+      id,
+      user: {
+        username: id,
+        authProviders: [{ provider: "DISCORD", providerId: discordId }],
+      },
+    });
+    const teams = [
+      {
+        id: "team-1",
+        name: "A 팀",
+        createdAt,
+        members: [member("u1", "d1"), member("u2", "d2"), member("u3", "d3")],
+      },
+      {
+        id: "team-2",
+        name: "B 팀",
+        createdAt: at(1),
+        members: [member("u4", "d4"), member("u5", "d5")],
+      },
+    ];
+    return {
+      room: {
+        findUnique: jest.fn().mockImplementation(({ include }) => {
+          if (include?.participants) {
+            // 대기실 복귀용 조회
+            return Promise.resolve({
+              id: "room-1",
+              participants: teams.flatMap((t) =>
+                t.members.map((m) => ({ userId: m.id, user: m.user })),
+              ),
+              discordChannels: [{ channelId: "lobby", teamName: "Lobby" }],
+            });
+          }
+          return Promise.resolve({
+            id: "room-1",
+            teams,
+            discordChannels: [
+              { channelId: "lobby", teamName: "Lobby", createdAt },
+              { channelId: "voice-1", teamName: "Team 1", createdAt: at(1) },
+              { channelId: "voice-2", teamName: "Team 2", createdAt: at(2) },
+            ],
+          });
+        }),
+      },
+      team: {
+        findUnique: jest
+          .fn()
+          .mockImplementation(({ where }) =>
+            Promise.resolve(teams.find((t) => t.id === where.id) ?? null),
+          ),
+      },
+      roomDiscordChannel: {
+        findUnique: jest
+          .fn()
+          .mockResolvedValue({ room: { discordGuildId: "guild-1" } }),
+      },
+    };
+  }
+
+  it("팀원 사이·팀 사이에 고정으로 쉬지 않는다", async () => {
+    // 예전에는 한 명 옮길 때마다 300ms씩 쉬어 5대5에서 약 4초가 걸렸다.
+    // 속도 조절은 discord.js 가 디스코드 응답 헤더를 보고 알아서 한다.
+    const prisma = makePrisma();
+    const service = new DiscordVoiceService(
+      { get: jest.fn() } as any,
+      prisma as any,
+    );
+    const delay = jest
+      .spyOn(service as any, "delay")
+      .mockResolvedValue(undefined);
+    jest.spyOn(service as any, "moveUserToTeamChannel").mockResolvedValue(true);
+
+    await service.handleTeamAssignment("room-1");
+
+    expect(delay).not.toHaveBeenCalled();
+  });
+
+  it("서버 ID는 팀마다 한 번만 찾는다", async () => {
+    // 사람마다 찾으면 100명 배그에서 같은 조회가 100번 나간다.
+    const prisma = makePrisma();
+    const service = new DiscordVoiceService(
+      { get: jest.fn() } as any,
+      prisma as any,
+    );
+    const move = jest
+      .spyOn(service as any, "moveUserToTeamChannel")
+      .mockResolvedValue(true);
+
+    const result = await service.moveTeamToChannel("team-1", "voice-1");
+
+    expect(result).toEqual({ success: 3, failed: 0 });
+    expect(prisma.roomDiscordChannel.findUnique).toHaveBeenCalledTimes(1);
+    expect(move).toHaveBeenCalledWith("d1", "voice-1", "guild-1");
+  });
+
+  it("팀 이동이 끝나기 전에 대기실 복귀가 오면 팀 이동 뒤에 돈다", async () => {
+    // 이동을 백그라운드로 돌리면 방장이 곧바로 내전을 중단할 수 있다.
+    // 둘이 섞이면 대기실로 간 사람이 다시 팀 채널로 끌려간다.
+    const prisma = makePrisma();
+    const service = new DiscordVoiceService(
+      { get: jest.fn() } as any,
+      prisma as any,
+    );
+    const firstMove = deferred<boolean>();
+    const events: string[] = [];
+    jest
+      .spyOn(service as any, "moveUserToTeamChannel")
+      .mockImplementation(async (...args: unknown[]) => {
+        const [discordId, channelId] = args as [string, string];
+        events.push(`${discordId}->${channelId}`);
+        if (discordId === "d1" && channelId === "voice-1") {
+          return firstMove.promise;
+        }
+        return true;
+      });
+
+    const assignment = service.handleTeamAssignment("room-1");
+    await flush();
+    const lobby = service.moveAllToLobby("room-1");
+    await flush();
+
+    // 첫 팀 이동이 걸려 있는 동안 대기실 이동은 시작하지 않는다.
+    expect(events).toEqual(["d1->voice-1"]);
+
+    firstMove.resolve(true);
+    await Promise.all([assignment, lobby]);
+
+    const lastTeamMove = events.lastIndexOf("d5->voice-2");
+    const firstLobbyMove = events.indexOf("d1->lobby");
+    expect(lastTeamMove).toBeGreaterThanOrEqual(0);
+    expect(firstLobbyMove).toBeGreaterThan(lastTeamMove);
+  });
+
+  it("다른 방의 이동은 서로 기다리지 않는다", async () => {
+    const prisma = makePrisma();
+    const service = new DiscordVoiceService(
+      { get: jest.fn() } as any,
+      prisma as any,
+    );
+    const stuck = deferred<boolean>();
+    const calls: string[] = [];
+    jest
+      .spyOn(service as any, "moveUserToTeamChannel")
+      .mockImplementation(async (...args: unknown[]) => {
+        const [discordId, channelId] = args as [string, string];
+        calls.push(`${discordId}->${channelId}`);
+        return channelId === "voice-1" ? stuck.promise : true;
+      });
+
+    const roomA = service.handleTeamAssignment("room-1");
+    await flush();
+    await service.moveAllToLobby("room-2");
+
+    // room-1 이 멈춰 있어도 room-2 의 대기실 이동은 끝난다.
+    expect(calls).toContain("d1->lobby");
+    stuck.resolve(true);
+    await roomA;
+  });
+
+  it("queueTeamAssignment 는 이동을 기다리지 않고 바로 돌아온다", async () => {
+    // 경매·드래프트 완료 알림이 디스코드 이동이 끝날 때까지 멈춰 있었다.
+    const prisma = makePrisma();
+    const service = new DiscordVoiceService(
+      { get: jest.fn() } as any,
+      prisma as any,
+    );
+    const never = deferred<boolean>();
+    const move = jest
+      .spyOn(service as any, "moveUserToTeamChannel")
+      .mockReturnValue(never.promise);
+
+    const returned = service.queueTeamAssignment("room-1");
+    expect(returned).toBeUndefined();
+
+    await flush();
+    expect(move).toHaveBeenCalledTimes(1);
+    never.resolve(true);
+  });
+
+  it("queueTeamAssignment 는 실패를 삼키고 경고만 남긴다", async () => {
+    // 백그라운드 작업이 던진 오류를 아무도 받지 않으면 처리되지 않은 거절로 남는다.
+    const prisma = makePrisma();
+    prisma.room.findUnique.mockRejectedValue(new Error("DB 끊김"));
+    const service = new DiscordVoiceService(
+      { get: jest.fn() } as any,
+      prisma as any,
+    );
+    const warn = jest
+      .spyOn((service as any).logger, "warn")
+      .mockImplementation(() => undefined);
+
+    service.queueTeamAssignment("room-1");
+    await flush();
+
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("room-1"));
+  });
+
+  it("discord.js 가 레이트 리밋으로 기다리면 경고 로그를 남긴다", () => {
+    // 지금까지는 대기가 생겨도 로그에 아무것도 안 남아 실제로 묶였는지 알 수 없었다.
+    const service = new DiscordVoiceService(
+      { get: jest.fn() } as any,
+      {} as any,
+    );
+    const warn = jest
+      .spyOn((service as any).logger, "warn")
+      .mockImplementation(() => undefined);
+    const listeners: Record<string, (info: unknown) => void> = {};
+    const rest = {
+      on: jest.fn((event: string, fn: (info: unknown) => void) => {
+        listeners[event] = fn;
+      }),
+    };
+
+    service.setClient({ rest } as any);
+    // 같은 클라이언트를 다시 넣어도 리스너가 겹치지 않는다.
+    service.setClient({ rest } as any);
+    expect(rest.on).toHaveBeenCalledTimes(1);
+
+    listeners.rateLimited({
+      method: "patch",
+      route: "/guilds/:id/members/:id",
+      timeToReset: 1234,
+      global: false,
+    });
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("1234"));
+  });
+});

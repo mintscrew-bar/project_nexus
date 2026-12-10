@@ -8,6 +8,7 @@ import {
   ChannelType,
   Guild,
   PermissionFlagsBits,
+  RESTEvents,
   VoiceChannel,
   Role as DiscordRole,
 } from "discord.js";
@@ -21,8 +22,25 @@ function isDiscordSnowflake(value?: string | null): boolean {
 export class DiscordVoiceService {
   private client!: Client;
   private readonly logger = new Logger(DiscordVoiceService.name);
+  /**
+   * 오래된 채널 정리(cron)에서 방과 방 사이에 두는 간격.
+   * 인원 이동에는 더 이상 쓰지 않는다 — 이동 속도는 discord.js 가 조절한다.
+   */
   private readonly moveDelayMs: number;
   private readonly staleChannelHours: number;
+
+  /**
+   * 방별 디스코드 음성 작업 줄.
+   *
+   * 팀 이동을 백그라운드로 돌리면 그 사이 방장이 내전을 중단해 대기실 복귀가
+   * 겹칠 수 있다. 둘이 섞이면 대기실로 간 사람이 다시 팀 채널로 끌려간다.
+   * 같은 방의 이동은 들어온 순서대로 하나씩 끝내고, 다른 방끼리는 기다리지 않는다.
+   * 값은 그 방의 마지막 작업이 끝나는 시점(성공·실패 무관)이다.
+   */
+  private readonly roomVoiceQueues = new Map<string, Promise<void>>();
+
+  /** 레이트 리밋 로그 리스너를 붙인 REST 객체. 같은 클라이언트에 두 번 붙이지 않는다. */
+  private rateLimitLoggedRest: unknown = null;
 
   constructor(
     private readonly configService: ConfigService,
@@ -37,6 +55,51 @@ export class DiscordVoiceService {
 
   setClient(client: Client) {
     this.client = client;
+    this.watchRateLimits(client);
+  }
+
+  /**
+   * discord.js 가 레이트 리밋 때문에 요청을 붙잡아 둘 때 경고를 남긴다.
+   *
+   * discord.js 는 응답 헤더(남은 횟수·초기화 시각)를 보고 한도에 닿기 전에
+   * 스스로 기다리고, 예상 못 한 429 도 기다렸다가 다시 보낸다. 그래서 이동이
+   * 실패하지는 않지만 조용히 느려질 수 있다. 그 대기를 로그로 드러낸다.
+   */
+  private watchRateLimits(client: Client) {
+    const rest = (client as { rest?: Client["rest"] }).rest;
+    if (!rest?.on || this.rateLimitLoggedRest === rest) return;
+    this.rateLimitLoggedRest = rest;
+    rest.on(RESTEvents.RateLimited, (info) => {
+      this.logger.warn(
+        `[DiscordRateLimit] ${info.method.toUpperCase()} ${info.route} — ${info.timeToReset}ms 대기 (global=${info.global})`,
+      );
+    });
+  }
+
+  /**
+   * 같은 방의 음성 작업을 앞선 작업 뒤에 이어 붙인다.
+   *
+   * 앞선 작업이 실패해도 다음 작업은 돈다. 반환값은 이번 작업의 결과 그대로다.
+   */
+  private runInRoomQueue<T>(
+    roomId: string,
+    task: () => Promise<T>,
+  ): Promise<T> {
+    const previous = this.roomVoiceQueues.get(roomId) ?? Promise.resolve();
+    const result = previous.then(task);
+    // 줄에는 끝났다는 사실만 남긴다(실패도 삼킨다). 실패는 result 쪽에서 받는다.
+    const settled = result.then(
+      () => undefined,
+      () => undefined,
+    );
+    this.roomVoiceQueues.set(roomId, settled);
+    // 마지막 작업이 끝나면 지워 Map 이 방 수만큼 쌓이지 않게 한다.
+    void settled.then(() => {
+      if (this.roomVoiceQueues.get(roomId) === settled) {
+        this.roomVoiceQueues.delete(roomId);
+      }
+    });
+    return result;
   }
 
   private readPositiveInt(key: string, fallback: number): number {
@@ -515,11 +578,19 @@ export class DiscordVoiceService {
   // Member Movement
   // ========================================
 
+  /**
+   * 한 사람을 음성 채널로 옮긴다.
+   *
+   * @param knownGuildId 호출하는 쪽이 이미 찾은 서버 ID. 팀·방 단위로 한 번만
+   *   찾아 넘기면 사람마다 같은 DB 조회를 반복하지 않는다. 없으면 채널로 찾는다.
+   */
   async moveUserToTeamChannel(
     discordUserId: string,
     teamChannelId: string,
+    knownGuildId?: string | null,
   ): Promise<boolean> {
-    const guildId = await this.resolveChannelGuildId(teamChannelId);
+    const guildId =
+      knownGuildId ?? (await this.resolveChannelGuildId(teamChannelId));
     if (!guildId) {
       this.logger.warn("Discord guild not configured, skipping voice move");
       return false;
@@ -592,6 +663,13 @@ export class DiscordVoiceService {
     let success = 0;
     let failed = 0;
 
+    // 팀의 채널은 모두 같은 방·같은 서버에 있다. 서버 ID는 한 번만 찾는다.
+    const guildId = await this.resolveChannelGuildId(channelIds[0]);
+
+    // 한 명씩 차례로 옮기되 사이에 일부러 쉬지 않는다.
+    // 예전에는 사람마다 300ms씩 쉬어 5대5에서 약 4초, 100명 배그에서 약 50초가
+    // 걸렸다. 같은 서버의 이동 요청은 discord.js 가 한 줄로 세워 보내고,
+    // 디스코드가 알려 주는 남은 횟수가 0이 되면 스스로 기다린다(429 도 재시도).
     for (const [index, member] of team.members.entries()) {
       // 봇 계정은 건너뛰기 (Discord 계정 없음)
       if (this.shouldSkipBotUsername(member.user.username)) {
@@ -618,17 +696,13 @@ export class DiscordVoiceService {
       const moved = await this.moveUserToTeamChannel(
         discordProvider.providerId,
         target,
+        guildId,
       );
 
       if (moved) {
         success++;
       } else {
         failed++;
-      }
-
-      // Discord voice move는 짧은 간격으로 직렬 처리해 429와 부분 이동 실패를 줄인다.
-      if (index < team.members.length - 1) {
-        await this.delay();
       }
     }
 
@@ -1259,7 +1333,31 @@ export class DiscordVoiceService {
   // Team Assignment Flow
   // ========================================
 
-  async handleTeamAssignment(roomId: string): Promise<void> {
+  /**
+   * 팀 음성 채널 이동을 기다리지 않고 걸어 둔다.
+   *
+   * 경매·드래프트·편성 확정은 이 이동이 끝나야 완료 알림을 보내고 다음 단계로
+   * 넘어갔다. 그래서 디스코드가 느린 만큼 사이트 화면도 멈춰 보였다.
+   * 이동은 방별 줄에서 뒤로 돌고, 실패는 경고 로그로만 남긴다
+   * (예전에도 호출하는 쪽이 실패를 경고로 삼키고 넘어갔다).
+   */
+  queueTeamAssignment(roomId: string): void {
+    this.handleTeamAssignment(roomId).catch((error: unknown) => {
+      this.logger.warn(
+        `Discord team assignment failed for room ${roomId}: ${(error as Error)?.message ?? String(error)}`,
+      );
+    });
+  }
+
+  /**
+   * 팀마다 자기 음성 채널로 옮긴다. 같은 방의 다른 음성 작업 뒤에 이어 돈다.
+   */
+  handleTeamAssignment(roomId: string): Promise<void> {
+    return this.runInRoomQueue(roomId, () => this.assignTeamsToVoice(roomId));
+  }
+
+  private async assignTeamsToVoice(roomId: string): Promise<void> {
+    const startedAt = Date.now();
     const room = await this.prisma.room.findUnique({
       where: { id: roomId },
       include: {
@@ -1334,14 +1432,11 @@ export class DiscordVoiceService {
           error,
         );
       }
-
-      if (index < orderedTeams.length - 1) {
-        await this.delay();
-      }
     }
 
+    // 걸린 시간을 남겨 둔다. "느리다"는 제보를 운영 로그로 바로 확인하기 위해서다.
     this.logger.log(
-      `Discord team assignment finished for room ${roomId}: ${success} success, ${failed} failed`,
+      `Discord team assignment finished for room ${roomId}: ${success} success, ${failed} failed (${Date.now() - startedAt}ms)`,
     );
   }
 
@@ -1525,9 +1620,18 @@ export class DiscordVoiceService {
    * 룸의 모든 참가자를 방 내부 대기실(🏠 내전 대기실)로 이동
    * @param roomId 룸 ID
    */
-  async moveAllToLobby(
+  moveAllToLobby(roomId: string): Promise<{ success: number; failed: number }> {
+    // 팀 이동이 아직 도는 중이면 그게 끝난 뒤에 돈다.
+    // 섞이면 대기실로 간 사람이 남은 팀 이동에 다시 끌려간다.
+    return this.runInRoomQueue(roomId, () =>
+      this.moveParticipantsToLobby(roomId),
+    );
+  }
+
+  private async moveParticipantsToLobby(
     roomId: string,
   ): Promise<{ success: number; failed: number }> {
+    const startedAt = Date.now();
     const room = await this.prisma.room.findUnique({
       where: { id: roomId },
       include: {
@@ -1562,8 +1666,12 @@ export class DiscordVoiceService {
     let success = 0;
     let failed = 0;
 
-    // 모든 참가자를 대기실로 이동
-    for (const [index, participant] of room.participants.entries()) {
+    // 서버 ID는 대기실 채널로 한 번만 찾는다.
+    const guildId = await this.resolveChannelGuildId(targetLobbyId);
+
+    // 모든 참가자를 대기실로 이동. 팀 이동과 마찬가지로 사이에 쉬지 않는다
+    // (속도 조절은 discord.js 가 한다).
+    for (const participant of room.participants) {
       // 봇 계정은 건너뛰기 (Discord 계정 없음)
       if (this.shouldSkipBotUsername(participant.user.username)) {
         this.logger.debug(
@@ -1586,6 +1694,7 @@ export class DiscordVoiceService {
         const moved = await this.moveUserToTeamChannel(
           discordProvider.providerId,
           targetLobbyId,
+          guildId,
         );
 
         if (moved) {
@@ -1600,14 +1709,10 @@ export class DiscordVoiceService {
         );
         failed++;
       }
-
-      if (index < room.participants.length - 1) {
-        await this.delay();
-      }
     }
 
     this.logger.log(
-      `Moved ${success} users to lobby, ${failed} failed for room ${roomId}`,
+      `Moved ${success} users to lobby, ${failed} failed for room ${roomId} (${Date.now() - startedAt}ms)`,
     );
     return { success, failed };
   }

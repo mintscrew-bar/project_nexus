@@ -1767,14 +1767,10 @@ export class AuctionService implements OnModuleInit {
       data: { status: RoomStatus.DRAFT_COMPLETED },
     });
 
-    // Discord bot: move each team to its voice channel after team composition is complete.
-    try {
-      if (this.discordVoiceService) {
-        await this.discordVoiceService.handleTeamAssignment(roomId);
-      }
-    } catch (error) {
-      console.warn("Failed to assign teams to Discord channels:", error);
-    }
+    // 디스코드 봇: 팀 구성이 끝나면 팀별 음성 채널로 옮긴다.
+    // 기다리지 않는다 — 기다리면 auction-complete 알림과 역할 선택이 디스코드가
+    // 느린 만큼 늦는다. 이동은 방별 줄에서 뒤로 돌고 실패는 경고 로그로 남는다.
+    this.discordVoiceService?.queueTeamAssignment(roomId);
 
     this._deleteAuctionState(roomId);
 
