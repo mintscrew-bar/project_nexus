@@ -59,6 +59,23 @@ describe("AuctionService", () => {
     service = module.get<AuctionService>(AuctionService);
   });
 
+  describe("경매 완료", () => {
+    it("디스코드 팀 이동을 기다리지 않는다", async () => {
+      // 이동을 기다리면 auction-complete 알림과 역할 선택이 그만큼 늦는다.
+      prisma.room.update = jest.fn().mockResolvedValue({});
+      const discordVoice = {
+        handleTeamAssignment: jest.fn().mockReturnValue(new Promise(() => {})),
+        queueTeamAssignment: jest.fn(),
+      };
+      (service as any).discordVoiceService = discordVoice;
+
+      await service.completeAuction("room-1");
+
+      expect(discordVoice.queueTeamAssignment).toHaveBeenCalledWith("room-1");
+      expect(discordVoice.handleTeamAssignment).not.toHaveBeenCalled();
+    });
+  });
+
   describe("auction participant ordering", () => {
     it("uses MMR descending and joinedAt as the stable tie breaker", () => {
       const participants = [

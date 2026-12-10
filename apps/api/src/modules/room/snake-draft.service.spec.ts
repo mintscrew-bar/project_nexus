@@ -39,6 +39,7 @@ describe("SnakeDraftService", () => {
       assignCaptainRole: jest.fn(),
       renameTeamChannels: jest.fn(),
       handleTeamAssignment: jest.fn(),
+      queueTeamAssignment: jest.fn(),
     };
 
     const module: TestingModule = await Test.createTestingModule({
@@ -298,6 +299,17 @@ describe("SnakeDraftService", () => {
 
       expect(result.teams).toHaveLength(2);
     });
+  });
+
+  it("드래프트 완료는 디스코드 팀 이동을 기다리지 않는다", async () => {
+    // 이동을 기다리면 완료 알림·역할 선택이 디스코드가 느린 만큼 늦는다.
+    prisma.room.update.mockResolvedValue({});
+    discordVoice.handleTeamAssignment.mockReturnValue(new Promise(() => {}));
+
+    await service.completeDraft("room-1");
+
+    expect(discordVoice.queueTeamAssignment).toHaveBeenCalledWith("room-1");
+    expect(discordVoice.handleTeamAssignment).not.toHaveBeenCalled();
   });
 });
 

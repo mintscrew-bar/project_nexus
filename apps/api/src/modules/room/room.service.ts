@@ -3352,7 +3352,7 @@ export class RoomService {
       );
     }
 
-    await this.moveAssignedTeamsToVoice(roomId);
+    this.moveAssignedTeamsToVoice(roomId);
     // 확정했으면 되감기 이력은 필요 없다.
     await this.redis.del(this.autoBalanceHistoryKey(roomId)).catch(() => {});
   }
@@ -3765,19 +3765,18 @@ export class RoomService {
       });
     });
 
-    await this.moveAssignedTeamsToVoice(roomId);
+    this.moveAssignedTeamsToVoice(roomId);
     return this.getRoomById(roomId);
   }
 
-  private async moveAssignedTeamsToVoice(roomId: string) {
-    if (!this.discordVoiceService) return;
-    try {
-      await this.discordVoiceService.handleTeamAssignment(roomId);
-    } catch (error) {
-      this.logger.warn(
-        `Discord team voice assignment failed for room ${roomId}: ${String(error)}`,
-      );
-    }
+  /**
+   * 편성이 확정된 팀을 음성 채널로 옮긴다. 기다리지 않는다.
+   *
+   * 기다리면 확정 응답이 디스코드가 느린 만큼 늦는다. 이동은 방별 줄에서
+   * 뒤로 돌고(내전 중단 시 대기실 복귀는 그 뒤에 선다) 실패는 경고 로그로 남는다.
+   */
+  private moveAssignedTeamsToVoice(roomId: string): void {
+    this.discordVoiceService?.queueTeamAssignment(roomId);
   }
 
   // ========================================
