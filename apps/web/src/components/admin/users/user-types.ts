@@ -11,7 +11,8 @@ export type UserStatusFilter =
   | "restricted"
   | "reported"
   | "streamer"
-  | "no-riot";
+  | "no-riot"
+  | "hidden-riot";
 export type UserPresenceFilter = "all" | "online" | "offline" | "away";
 export type StreamerProfileSummary = {
   platform: "CHZZK" | "SOOP" | "YOUTUBE";
@@ -88,6 +89,7 @@ export const USER_STATUS_FILTERS: Array<{
   { value: "reported", label: "신고 있음" },
   { value: "streamer", label: "스트리머" },
   { value: "no-riot", label: "라이엇 미연동" },
+  { value: "hidden-riot", label: "롤 계정 숨김" },
 ];
 export const USER_PRESENCE_FILTERS: Array<{
   value: UserPresenceFilter;
@@ -111,3 +113,87 @@ export const PRESENCE_VARIANTS: Record<
   OFFLINE: "default",
   AWAY: "secondary",
 };
+
+/**
+ * 유저 상세 창을 열 때 불러오는 추가 정보(GET /admin/users/:id/detail, 2026-12-11).
+ * 비밀번호·토큰·IP·기기 열쇠는 서버가 고르지도 않는다.
+ */
+export interface AdminUserDetail {
+  id: string;
+  username: string;
+  privacy: {
+    /** false 면 설정을 한 번도 안 바꿈(전부 기본값 공개) */
+    customized: boolean;
+    showOnlineStatus: boolean;
+    showMatchHistory: boolean;
+    showRiotAccounts: boolean;
+    showChampionStats: boolean;
+    allowFriendRequests: boolean;
+    updatedAt: string | null;
+  };
+  signup: {
+    createdAt: string;
+    source: string | null;
+    medium: string | null;
+    referrer: string | null;
+    emailVerified: boolean;
+    providers: { provider: string; createdAt: string }[];
+  };
+  login: {
+    activeSessions: number;
+    lastLoginAt: string | null;
+    /** 「Chrome · Windows」처럼 줄인 것 */
+    lastLoginClient: string | null;
+  };
+  lastSeenAt: string | null;
+  activity: {
+    matches: number;
+    hostedRooms: number;
+    posts: number;
+    comments: number;
+    friends: number;
+    commendationsReceived: number;
+    cosmetics: number;
+    medalBalance: number;
+    clans: { id: string; name: string; role: string; joinedAt: string }[];
+  };
+  sanctions: {
+    isBanned: boolean;
+    banReason: string | null;
+    bannedAt: string | null;
+    banUntil: string | null;
+    isRestricted: boolean;
+    restrictedUntil: string | null;
+    appeals: {
+      id: string;
+      reason: string;
+      status: "PENDING" | "APPROVED" | "REJECTED";
+      adminNote: string | null;
+      createdAt: string;
+      reviewedAt: string | null;
+    }[];
+    actions: {
+      id: string;
+      action: string;
+      details: unknown;
+      createdAt: string;
+      admin: { id: string; username: string } | null;
+    }[];
+  };
+  desktopDevices: {
+    id: string;
+    name: string;
+    appVersion: string | null;
+    createdAt: string;
+    lastSeenAt: string | null;
+    revokedAt: string | null;
+  }[];
+  pubgAccounts: {
+    id: string;
+    playerName: string;
+    isPrimary: boolean;
+    pubgTier: string | null;
+    nexusTier: string | null;
+    verificationStatus: string;
+  }[];
+}

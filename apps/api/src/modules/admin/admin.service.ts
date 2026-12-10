@@ -36,6 +36,7 @@ import {
   decryptSensitive,
   sensitiveLookup,
 } from "../../common/security/data-protection";
+import { summarizeUserAgent } from "./user-agent-summary";
 
 const MAX_LIMIT = 100;
 const TEST_BOT_ROLES = [
@@ -369,7 +370,13 @@ export class AdminService {
     kind?: "users" | "bots" | "all";
     role?: UserRole;
     statusFilter?:
-      "normal" | "banned" | "restricted" | "reported" | "streamer" | "no-riot";
+      | "normal"
+      | "banned"
+      | "restricted"
+      | "reported"
+      | "streamer"
+      | "no-riot"
+      | "hidden-riot";
     presence?: "online" | "offline" | "away";
   }) {
     const { page, search } = params;
@@ -412,6 +419,10 @@ export class AdminService {
         break;
       case "no-riot":
         filters.push({ riotAccounts: { none: {} } });
+        break;
+      case "hidden-riot":
+        // 설정에서 롤 계정 공개를 끈 사람(설정 행이 없으면 기본값 공개라 빠진다)
+        filters.push({ settings: { is: { showRiotAccounts: false } } });
         break;
     }
 
@@ -1572,6 +1583,192 @@ export class AdminService {
    * 신고 → 유저 → 채팅 로그 → 글 탭을 오가지 않고 판단할 수 있게 핵심만 모은다.
    * 채팅은 한 줄 미리보기로 자르고(전문은 채팅 로그 탭), 글은 삭제된 것도 표시한다.
    */
+  /**
+   * 관리자 유저 상세(2026-12-11) — 목록에 없는 정보를 상세 창을 열 때만 불러온다.
+   * 공개 범위 설정 · 가입/접속 · 로그인 · 활동 수치 · 제재 이력 · 앱 기기 · 배그 계정.
+   *
+   * 보안: 아래 값은 고르지도 않는다(관리자 계정이 털려도 새지 않게).
+   * - 비밀번호 해시, 로그인 유지 토큰(세션 refreshToken), 방송 토큰 해시, 앱 기기 열쇠 해시
+   * - 이메일 조회 해시·암호문(이메일은 목록이 이미 복호화해 보여 준다)
+   * - 로그인 IP, 소셜 로그인 계정 번호·메타데이터, 브라우저 원문(「Chrome · Windows」로 줄인다)
+   */
+  async getUserDetail(userId: string) {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: {
+        id: true,
+        username: true,
+        emailVerified: true,
+        createdAt: true,
+        updatedAt: true,
+        lastSeenAt: true,
+        signupSource: true,
+        signupMedium: true,
+        signupReferrer: true,
+        isBanned: true,
+        banReason: true,
+        bannedAt: true,
+        banUntil: true,
+        isRestricted: true,
+        restrictedUntil: true,
+        settings: {
+          select: {
+            showOnlineStatus: true,
+            showMatchHistory: true,
+            showRiotAccounts: true,
+            showChampionStats: true,
+            allowFriendRequests: true,
+            updatedAt: true,
+          },
+        },
+        authProviders: { select: { provider: true, createdAt: true } },
+        desktopDevices: {
+          select: {
+            id: true,
+            name: true,
+            appVersion: true,
+            createdAt: true,
+            lastSeenAt: true,
+            revokedAt: true,
+          },
+          orderBy: { createdAt: "desc" },
+        },
+        pubgAccounts: {
+          select: {
+            id: true,
+            playerName: true,
+            isPrimary: true,
+            pubgTier: true,
+            nexusTier: true,
+            verificationStatus: true,
+          },
+          orderBy: [{ isPrimary: "desc" }, { createdAt: "asc" }],
+        },
+        clanMemberships: {
+          select: {
+            role: true,
+            joinedAt: true,
+            clan: { select: { id: true, name: true } },
+          },
+        },
+        medalWallet: { select: { balance: true } },
+        _count: {
+          select: {
+            matchParticipations: true,
+            hostedRooms: true,
+            posts: true,
+            comments: true,
+            commendationsReceived: true,
+            cosmetics: true,
+          },
+        },
+      },
+    });
+    if (!user) throw new NotFoundException("유저를 찾을 수 없습니다.");
+
+    const [activeSessions, lastSession, friends, appeals, actions] =
+      await Promise.all([
+        this.prisma.session.count({
+          where: { userId, expiresAt: { gt: new Date() } },
+        }),
+        this.prisma.session.findFirst({
+          where: { userId },
+          orderBy: { createdAt: "desc" },
+          select: { createdAt: true, userAgent: true },
+        }),
+        // 친구 관계는 한 줄로 저장되고 어느 쪽이 보냈는지에 따라 방향이 다르다
+        this.prisma.friendship.count({
+          where: {
+            status: "ACCEPTED",
+            OR: [{ userId }, { friendId: userId }],
+          },
+        }),
+        this.prisma.appeal.findMany({
+          where: { userId },
+          orderBy: { createdAt: "desc" },
+          take: 10,
+          select: {
+            id: true,
+            reason: true,
+            status: true,
+            adminNote: true,
+            createdAt: true,
+            reviewedAt: true,
+          },
+        }),
+        this.prisma.adminAuditLog.findMany({
+          where: { targetType: "user", targetId: userId },
+          orderBy: { createdAt: "desc" },
+          take: 20,
+          select: {
+            id: true,
+            action: true,
+            details: true,
+            createdAt: true,
+            admin: { select: { id: true, username: true } },
+          },
+        }),
+      ]);
+
+    const s = user.settings;
+    return {
+      id: user.id,
+      username: user.username,
+      // 설정 행이 없으면 한 번도 안 바꾼 것 — 스키마 기본값(전부 공개)
+      privacy: {
+        customized: !!s,
+        showOnlineStatus: s?.showOnlineStatus ?? true,
+        showMatchHistory: s?.showMatchHistory ?? true,
+        showRiotAccounts: s?.showRiotAccounts ?? true,
+        showChampionStats: s?.showChampionStats ?? true,
+        allowFriendRequests: s?.allowFriendRequests ?? true,
+        updatedAt: s?.updatedAt ?? null,
+      },
+      signup: {
+        createdAt: user.createdAt,
+        source: user.signupSource,
+        medium: user.signupMedium,
+        referrer: user.signupReferrer,
+        emailVerified: user.emailVerified,
+        providers: user.authProviders,
+      },
+      login: {
+        activeSessions,
+        lastLoginAt: lastSession?.createdAt ?? null,
+        lastLoginClient: summarizeUserAgent(lastSession?.userAgent),
+      },
+      lastSeenAt: user.lastSeenAt,
+      activity: {
+        matches: user._count.matchParticipations,
+        hostedRooms: user._count.hostedRooms,
+        posts: user._count.posts,
+        comments: user._count.comments,
+        friends,
+        commendationsReceived: user._count.commendationsReceived,
+        cosmetics: user._count.cosmetics,
+        medalBalance: user.medalWallet?.balance ?? 0,
+        clans: user.clanMemberships.map((m) => ({
+          id: m.clan.id,
+          name: m.clan.name,
+          role: m.role,
+          joinedAt: m.joinedAt,
+        })),
+      },
+      sanctions: {
+        isBanned: user.isBanned,
+        banReason: user.banReason,
+        bannedAt: user.bannedAt,
+        banUntil: user.banUntil,
+        isRestricted: user.isRestricted,
+        restrictedUntil: user.restrictedUntil,
+        appeals,
+        actions,
+      },
+      desktopDevices: user.desktopDevices,
+      pubgAccounts: user.pubgAccounts,
+    };
+  }
+
   async getUserActivity(userId: string) {
     const user = await this.prisma.user.findUnique({
       where: { id: userId },

@@ -7,7 +7,8 @@ import { Pagination, type AddToast } from "../shared";
 import { useQuery } from "@tanstack/react-query";
 
 /** 관리 작업 이름. 새 액션이 생기면 여기에도 넣는다 — 없으면 원문이 그대로 보인다. */
-const ACTION_LABEL: Record<string, string> = {
+// 유저 상세의 「제재·조치 기록」도 같은 이름을 쓴다(UserDetailExtra)
+export const ACTION_LABEL: Record<string, string> = {
   USER_ROLE_CHANGE: "권한 변경",
   USER_BAN: "유저 정지",
   USER_UNBAN: "정지 해제",

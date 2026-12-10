@@ -4,8 +4,19 @@ import { useState } from "react";
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui";
 import { ChevronDown, Bot } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
+import { adminApi } from "@/lib/api-client";
+import { LoadingSpinner } from "@/components/ui/LoadingSpinner";
+import {
+  ActivityTab,
+  LinkedSections,
+  PrivacyTab,
+  SanctionsTab,
+  SignupLoginFields,
+} from "./UserDetailExtra";
 import {
   type AdminUser,
+  type AdminUserDetail,
   ROLE_LABELS,
   ROLE_VARIANTS,
   PRESENCE_LABELS,
@@ -77,7 +88,14 @@ export function RiotAccountsCell({
   );
 }
 
-export function UserDetailContent({ user }: { user: AdminUser }) {
+/** 기본 탭 — 목록에 있던 정보 + (불러오면) 가입·접속·연동 */
+function BasicTab({
+  user,
+  detail,
+}: {
+  user: AdminUser;
+  detail?: AdminUserDetail;
+}) {
   const primaryRiot = user.riotAccounts.find((account) => account.isPrimary);
   const activeStreams = (user.streamerProfiles ?? []).filter(
     (profile) => profile.isActive,
@@ -137,6 +155,7 @@ export function UserDetailContent({ user }: { user: AdminUser }) {
             {user._count.reportsReceived.toLocaleString()}건
           </p>
         </div>
+        {detail && <SignupLoginFields detail={detail} />}
       </div>
 
       <div className="rounded-lg border border-bg-tertiary p-3">
@@ -167,8 +186,14 @@ export function UserDetailContent({ user }: { user: AdminUser }) {
       </div>
 
       <div className="rounded-lg border border-bg-tertiary p-3">
-        <p className="mb-2 text-xs font-semibold text-text-muted">
+        <p className="mb-2 flex items-center gap-2 text-xs font-semibold text-text-muted">
           라이엇 계정
+          {/* 본인이 설정에서 롤 계정을 숨겼으면 — 다른 사람에겐 안 보인다 */}
+          {detail && !detail.privacy.showRiotAccounts && (
+            <Badge variant="danger" className="text-[10px]">
+              본인이 숨김
+            </Badge>
+          )}
         </p>
         {user.riotAccounts.length === 0 ? (
           <p className="text-xs text-text-muted">연동된 계정 없음</p>
@@ -231,12 +256,83 @@ export function UserDetailContent({ user }: { user: AdminUser }) {
         )}
       </div>
 
+      {detail && <LinkedSections detail={detail} />}
+
       <div className="rounded-lg bg-bg-tertiary/60 p-3">
         <p className="text-xs text-text-muted">User ID</p>
         <p className="mt-1 break-all font-mono text-xs text-text-secondary">
           {user.id}
         </p>
       </div>
+    </div>
+  );
+}
+
+type DetailTab = "basic" | "activity" | "privacy" | "sanctions";
+const DETAIL_TABS: [DetailTab, string][] = [
+  ["basic", "기본"],
+  ["activity", "활동"],
+  ["privacy", "공개 범위"],
+  ["sanctions", "제재"],
+];
+
+/**
+ * 관리자 유저 상세 창 내용(2026-12-11 탭으로 나눔) — 기본 · 활동 · 공개 범위 · 제재.
+ * 목록에 이미 있는 정보는 바로 보이고, 나머지는 창을 열 때 /admin/users/:id/detail 로 불러온다.
+ */
+export function UserDetailContent({ user }: { user: AdminUser }) {
+  const [tab, setTab] = useState<DetailTab>("basic");
+  const { data: detail, isError } = useQuery({
+    queryKey: ["admin", "user-detail", user.id],
+    queryFn: () => adminApi.getUserDetail(user.id) as Promise<AdminUserDetail>,
+    staleTime: 30_000,
+  });
+
+  return (
+    <div data-admin-user-detail className="space-y-3">
+      <div
+        className="flex gap-1 overflow-x-auto"
+        role="tablist"
+        aria-label="상세 구분"
+      >
+        {DETAIL_TABS.map(([key, label]) => (
+          <button
+            key={key}
+            type="button"
+            role="tab"
+            aria-selected={tab === key}
+            onClick={() => setTab(key)}
+            className={cn(
+              "whitespace-nowrap rounded-md px-3 py-1.5 text-xs font-bold transition-colors",
+              tab === key
+                ? "bg-bg-elevated text-text-primary"
+                : "text-text-muted hover:text-text-primary",
+            )}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      {isError && (
+        <p className="text-xs text-accent-danger">
+          추가 정보를 불러오지 못했어요. 기본 정보만 보여요.
+        </p>
+      )}
+      {tab === "basic" ? (
+        <BasicTab user={user} detail={detail} />
+      ) : !detail ? (
+        isError ? null : (
+          <div className="flex justify-center py-10">
+            <LoadingSpinner />
+          </div>
+        )
+      ) : tab === "activity" ? (
+        <ActivityTab detail={detail} />
+      ) : tab === "privacy" ? (
+        <PrivacyTab detail={detail} />
+      ) : (
+        <SanctionsTab detail={detail} />
+      )}
     </div>
   );
 }

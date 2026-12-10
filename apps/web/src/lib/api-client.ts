@@ -3493,7 +3493,13 @@ export const adminApi = {
     kind?: "users" | "bots" | "all";
     role?: "USER" | "MODERATOR" | "ADMIN";
     statusFilter?:
-      "normal" | "banned" | "restricted" | "reported" | "streamer" | "no-riot";
+      | "normal"
+      | "banned"
+      | "restricted"
+      | "reported"
+      | "streamer"
+      | "no-riot"
+      | "hidden-riot";
     presence?: "online" | "offline" | "away";
   }) => {
     const response = await apiClient.get("/admin/users", { params });
@@ -3726,6 +3732,11 @@ export const adminApi = {
     a.download = name;
     a.click();
     URL.revokeObjectURL(url);
+  },
+  /** 유저 상세 — 공개 범위·가입/접속·활동·제재 이력·앱 기기(AdminUserDetail) */
+  getUserDetail: async (userId: string) => {
+    const response = await apiClient.get(`/admin/users/${userId}/detail`);
+    return response.data;
   },
   getUserActivity: async (userId: string) => {
     const response = await apiClient.get(`/admin/users/${userId}/activity`);

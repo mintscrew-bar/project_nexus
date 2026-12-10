@@ -1,0 +1,234 @@
+import { NotFoundException } from "@nestjs/common";
+import { makeAdminService } from "./__tests__/make-admin-service";
+import { summarizeUserAgent } from "./user-agent-summary";
+
+/** 관리자 유저 상세(2026-12-11) — 공개 범위·가입/접속·활동·제재·연동 계정. 비밀 값은 절대 꺼내지 않는다 */
+function make(overrides: Record<string, unknown> = {}) {
+  const now = new Date("2026-12-11T00:00:00Z");
+  const prisma: any = {
+    user: {
+      findUnique: jest.fn().mockResolvedValue({
+        id: "u1",
+        username: "하늘바람",
+        emailVerified: true,
+        createdAt: now,
+        updatedAt: now,
+        lastSeenAt: now,
+        signupSource: "community",
+        signupMedium: "discord",
+        signupReferrer: null,
+        isBanned: false,
+        banReason: null,
+        bannedAt: null,
+        banUntil: null,
+        isRestricted: false,
+        restrictedUntil: null,
+        settings: null,
+        authProviders: [{ provider: "DISCORD", createdAt: now }],
+        desktopDevices: [
+          {
+            id: "d1",
+            name: "내 PC",
+            appVersion: "0.1.5",
+            createdAt: now,
+            lastSeenAt: now,
+            revokedAt: null,
+          },
+        ],
+        pubgAccounts: [],
+        clanMemberships: [
+          {
+            role: "MEMBER",
+            joinedAt: now,
+            clan: { id: "c1", name: "하늘클랜" },
+          },
+        ],
+        medalWallet: { balance: 1200 },
+        _count: {
+          matchParticipations: 34,
+          hostedRooms: 5,
+          posts: 12,
+          comments: 40,
+          commendationsReceived: 7,
+          cosmetics: 3,
+        },
+        ...overrides,
+      }),
+    },
+    session: {
+      count: jest.fn().mockResolvedValue(2),
+      findFirst: jest.fn().mockResolvedValue({
+        createdAt: now,
+        userAgent:
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+      }),
+    },
+    friendship: { count: jest.fn().mockResolvedValue(9) },
+    appeal: { findMany: jest.fn().mockResolvedValue([]) },
+    adminAuditLog: { findMany: jest.fn().mockResolvedValue([]) },
+  };
+  return { service: makeAdminService({ prisma }), prisma };
+}
+
+describe("AdminService.getUserDetail", () => {
+  it("없는 유저면 404", async () => {
+    const { service, prisma } = make();
+    prisma.user.findUnique.mockResolvedValue(null);
+    await expect(service.getUserDetail("nope")).rejects.toBeInstanceOf(
+      NotFoundException,
+    );
+  });
+
+  it("비밀번호·토큰·IP·기기 열쇠·이메일 조회 해시는 고르지 않는다", async () => {
+    const { service, prisma } = make();
+    await service.getUserDetail("u1");
+    const select = prisma.user.findUnique.mock.calls[0][0].select;
+    for (const key of [
+      "password",
+      "emailLookupHash",
+      "emailEncrypted",
+      "broadcastTokenHash",
+      "broadcastControlTokenHash",
+      "sessions",
+    ]) {
+      expect(select).not.toHaveProperty(key);
+    }
+    expect(select.desktopDevices.select).not.toHaveProperty("keyHash");
+    expect(select.authProviders.select).not.toHaveProperty("providerId");
+    expect(select.authProviders.select).not.toHaveProperty("metadata");
+    const sessionSelect = prisma.session.findFirst.mock.calls[0][0].select;
+    expect(sessionSelect).not.toHaveProperty("refreshToken");
+    expect(sessionSelect).not.toHaveProperty("ipAddress");
+  });
+
+  it("설정 행이 없으면 공개 범위는 기본값(전부 공개)이고 바꾼 적 없음", async () => {
+    const { service } = make();
+    const detail = await service.getUserDetail("u1");
+    expect(detail.privacy).toEqual({
+      customized: false,
+      showOnlineStatus: true,
+      showMatchHistory: true,
+      showRiotAccounts: true,
+      showChampionStats: true,
+      allowFriendRequests: true,
+      updatedAt: null,
+    });
+  });
+
+  it("롤 계정을 숨겼으면 그대로 보인다", async () => {
+    const at = new Date("2026-12-01T00:00:00Z");
+    const { service } = make({
+      settings: {
+        showOnlineStatus: true,
+        showMatchHistory: false,
+        showRiotAccounts: false,
+        showChampionStats: true,
+        allowFriendRequests: true,
+        updatedAt: at,
+      },
+    });
+    const detail = await service.getUserDetail("u1");
+    expect(detail.privacy.customized).toBe(true);
+    expect(detail.privacy.showRiotAccounts).toBe(false);
+    expect(detail.privacy.showMatchHistory).toBe(false);
+    expect(detail.privacy.updatedAt).toBe(at);
+  });
+
+  it("활동 수치 — 친구는 양쪽 방향의 수락된 친구, 메달 지갑이 없으면 0", async () => {
+    const { service, prisma } = make({ medalWallet: null });
+    const detail = await service.getUserDetail("u1");
+    expect(prisma.friendship.count.mock.calls[0][0].where).toEqual({
+      status: "ACCEPTED",
+      OR: [{ userId: "u1" }, { friendId: "u1" }],
+    });
+    expect(detail.activity).toEqual({
+      matches: 34,
+      hostedRooms: 5,
+      posts: 12,
+      comments: 40,
+      friends: 9,
+      commendationsReceived: 7,
+      cosmetics: 3,
+      medalBalance: 0,
+      clans: [
+        {
+          id: "c1",
+          name: "하늘클랜",
+          role: "MEMBER",
+          joinedAt: expect.any(Date),
+        },
+      ],
+    });
+  });
+
+  it("로그인 — 살아 있는 세션 수와 마지막 로그인 브라우저 요약(IP 없음)", async () => {
+    const { service, prisma } = make();
+    const detail = await service.getUserDetail("u1");
+    expect(prisma.session.count.mock.calls[0][0].where.userId).toBe("u1");
+    expect(
+      prisma.session.count.mock.calls[0][0].where.expiresAt,
+    ).toHaveProperty("gt");
+    expect(detail.login).toEqual({
+      activeSessions: 2,
+      lastLoginAt: expect.any(Date),
+      lastLoginClient: "Chrome · Windows",
+    });
+  });
+
+  it("제재 기록 — 이 유저를 대상으로 한 관리자 조치만 최신순", async () => {
+    const { service, prisma } = make();
+    await service.getUserDetail("u1");
+    const arg = prisma.adminAuditLog.findMany.mock.calls[0][0];
+    expect(arg.where).toEqual({ targetType: "user", targetId: "u1" });
+    expect(arg.orderBy).toEqual({ createdAt: "desc" });
+  });
+});
+
+describe("summarizeUserAgent", () => {
+  it.each([
+    [
+      "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+      "Chrome · Windows",
+    ],
+    [
+      "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 Edg/131.0.0.0",
+      "Edge · Windows",
+    ],
+    [
+      "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1",
+      "Safari · iPhone",
+    ],
+    [
+      "Mozilla/5.0 (Linux; Android 14; SM-S921N) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36",
+      "Chrome · Android",
+    ],
+    [
+      "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7; rv:133.0) Gecko/20100101 Firefox/133.0",
+      "Firefox · Mac",
+    ],
+  ])("%s", (ua, expected) => {
+    expect(summarizeUserAgent(ua)).toBe(expected);
+  });
+
+  it("없거나 모르는 값", () => {
+    expect(summarizeUserAgent(null)).toBeNull();
+    expect(summarizeUserAgent("curl/8.0")).toBe("기타");
+  });
+});
+
+describe("AdminService.getUsers — 롤 계정 숨김 필터", () => {
+  it("hidden-riot 은 롤 계정 공개를 끈 사람만", async () => {
+    const prisma: any = {
+      user: {
+        findMany: jest.fn().mockResolvedValue([]),
+        count: jest.fn().mockResolvedValue(0),
+      },
+    };
+    const service = makeAdminService({ prisma });
+    await service.getUsers({ page: 1, limit: 20, statusFilter: "hidden-riot" });
+    const where = prisma.user.findMany.mock.calls[0][0].where;
+    expect(where.AND).toContainEqual({
+      settings: { is: { showRiotAccounts: false } },
+    });
+  });
+});

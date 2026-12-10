@@ -748,9 +748,14 @@ export function UsersTab({
                           <td className="px-4 py-3">
                             <div>
                               <div className="flex flex-wrap items-center gap-1.5">
-                                <span className="font-medium text-text-primary">
+                                {/* 이름을 누르면 상세 — 폰에선 표 끝의 「상세」 버튼까지 밀어야 했다 */}
+                                <button
+                                  type="button"
+                                  onClick={() => setDetailUser(u)}
+                                  className="font-medium text-text-primary underline-offset-2 hover:text-accent-primary hover:underline"
+                                >
                                   {u.username}
-                                </span>
+                                </button>
                                 {u.isBot && (
                                   <Badge
                                     variant="secondary"

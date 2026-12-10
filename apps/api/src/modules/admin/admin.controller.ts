@@ -290,6 +290,13 @@ export class AdminController {
     });
   }
 
+  // 유저 상세 — 공개 범위·가입/접속·활동·제재 이력·앱 기기(비밀 값은 서버가 고르지도 않는다)
+  @Get("users/:id/detail")
+  @Roles(UserRole.ADMIN, UserRole.MODERATOR)
+  getUserDetail(@Param("id") userId: string) {
+    return this.adminService.getUserDetail(userId);
+  }
+
   @Get("users/:id/activity")
   @Roles(UserRole.ADMIN, UserRole.MODERATOR)
   getUserActivity(@Param("id") userId: string) {
