@@ -172,13 +172,15 @@ export interface AdminUserDetail {
       createdAt: string;
       reviewedAt: string | null;
     }[];
-    actions: {
-      id: string;
-      action: string;
-      details: unknown;
-      createdAt: string;
-      admin: { id: string; username: string } | null;
-    }[];
+    /** 관리자 조치 기록 — 매니저가 열면 null(관리 기록은 관리자 전용) */
+    actions:
+      | {
+          id: string;
+          action: string;
+          createdAt: string;
+          admin: { id: string; username: string } | null;
+        }[]
+      | null;
   };
   desktopDevices: {
     id: string;

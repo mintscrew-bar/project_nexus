@@ -293,8 +293,9 @@ export class AdminController {
   // 유저 상세 — 공개 범위·가입/접속·활동·제재 이력·앱 기기(비밀 값은 서버가 고르지도 않는다)
   @Get("users/:id/detail")
   @Roles(UserRole.ADMIN, UserRole.MODERATOR)
-  getUserDetail(@Param("id") userId: string) {
-    return this.adminService.getUserDetail(userId);
+  getUserDetail(@Param("id") userId: string, @Request() req: any) {
+    // 관리자 조치 기록은 관리자에게만 — 서비스가 요청자 역할을 DB 에서 읽어 가른다
+    return this.adminService.getUserDetail(userId, req.user.sub);
   }
 
   @Get("users/:id/activity")

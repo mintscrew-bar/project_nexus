@@ -7,54 +7,69 @@ function make(overrides: Record<string, unknown> = {}) {
   const now = new Date("2026-12-11T00:00:00Z");
   const prisma: any = {
     user: {
-      findUnique: jest.fn().mockResolvedValue({
-        id: "u1",
-        username: "하늘바람",
-        emailVerified: true,
-        createdAt: now,
-        updatedAt: now,
-        lastSeenAt: now,
-        signupSource: "community",
-        signupMedium: "discord",
-        signupReferrer: null,
-        isBanned: false,
-        banReason: null,
-        bannedAt: null,
-        banUntil: null,
-        isRestricted: false,
-        restrictedUntil: null,
-        settings: null,
-        authProviders: [{ provider: "DISCORD", createdAt: now }],
-        desktopDevices: [
-          {
-            id: "d1",
-            name: "내 PC",
-            appVersion: "0.1.5",
-            createdAt: now,
-            lastSeenAt: now,
-            revokedAt: null,
-          },
-        ],
-        pubgAccounts: [],
-        clanMemberships: [
-          {
-            role: "MEMBER",
-            joinedAt: now,
-            clan: { id: "c1", name: "하늘클랜" },
-          },
-        ],
-        medalWallet: { balance: 1200 },
-        _count: {
-          matchParticipations: 34,
-          hostedRooms: 5,
-          posts: 12,
-          comments: 40,
-          commendationsReceived: 7,
-          cosmetics: 3,
-        },
-        ...overrides,
-      }),
+      // 요청자 역할은 토큰이 아니라 DB 에서 읽는다(RolesGuard 와 같게)
+      findUnique: jest.fn(),
     },
+  };
+  const target = {
+    id: "u1",
+    username: "하늘바람",
+    emailVerified: true,
+    createdAt: now,
+    updatedAt: now,
+    lastSeenAt: now,
+    signupSource: "community",
+    signupMedium: "discord",
+    signupReferrer: null,
+    isBanned: false,
+    banReason: null,
+    bannedAt: null,
+    banUntil: null,
+    isRestricted: false,
+    restrictedUntil: null,
+    settings: null,
+    authProviders: [{ provider: "DISCORD", createdAt: now }],
+    desktopDevices: [
+      {
+        id: "d1",
+        name: "내 PC",
+        appVersion: "0.1.5",
+        createdAt: now,
+        lastSeenAt: now,
+        revokedAt: null,
+      },
+    ],
+    pubgAccounts: [],
+    clanMemberships: [
+      {
+        role: "MEMBER",
+        joinedAt: now,
+        clan: { id: "c1", name: "하늘클랜" },
+      },
+    ],
+    medalWallet: { balance: 1200 },
+    _count: {
+      matchParticipations: 34,
+      hostedRooms: 5,
+      posts: 12,
+      comments: 40,
+      commendationsReceived: 7,
+      cosmetics: 3,
+    },
+    ...overrides,
+  };
+  prisma.user.findUnique.mockImplementation(({ where }: any) =>
+    Promise.resolve(
+      where.id === "admin1"
+        ? { role: "ADMIN" }
+        : where.id === "mod1"
+          ? { role: "MODERATOR" }
+          : where.id === "u1"
+            ? target
+            : null,
+    ),
+  );
+  Object.assign(prisma, {
     session: {
       count: jest.fn().mockResolvedValue(2),
       findFirst: jest.fn().mockResolvedValue({
@@ -66,7 +81,7 @@ function make(overrides: Record<string, unknown> = {}) {
     friendship: { count: jest.fn().mockResolvedValue(9) },
     appeal: { findMany: jest.fn().mockResolvedValue([]) },
     adminAuditLog: { findMany: jest.fn().mockResolvedValue([]) },
-  };
+  });
   return { service: makeAdminService({ prisma }), prisma };
 }
 
@@ -74,15 +89,17 @@ describe("AdminService.getUserDetail", () => {
   it("없는 유저면 404", async () => {
     const { service, prisma } = make();
     prisma.user.findUnique.mockResolvedValue(null);
-    await expect(service.getUserDetail("nope")).rejects.toBeInstanceOf(
-      NotFoundException,
-    );
+    await expect(
+      service.getUserDetail("nope", "admin1"),
+    ).rejects.toBeInstanceOf(NotFoundException);
   });
 
   it("비밀번호·토큰·IP·기기 열쇠·이메일 조회 해시는 고르지 않는다", async () => {
     const { service, prisma } = make();
-    await service.getUserDetail("u1");
-    const select = prisma.user.findUnique.mock.calls[0][0].select;
+    await service.getUserDetail("u1", "admin1");
+    const select = prisma.user.findUnique.mock.calls.find(
+      ([arg]: any) => arg.where.id === "u1",
+    )[0].select;
     for (const key of [
       "password",
       "emailLookupHash",
@@ -103,7 +120,7 @@ describe("AdminService.getUserDetail", () => {
 
   it("설정 행이 없으면 공개 범위는 기본값(전부 공개)이고 바꾼 적 없음", async () => {
     const { service } = make();
-    const detail = await service.getUserDetail("u1");
+    const detail = await service.getUserDetail("u1", "admin1");
     expect(detail.privacy).toEqual({
       customized: false,
       showOnlineStatus: true,
@@ -127,7 +144,7 @@ describe("AdminService.getUserDetail", () => {
         updatedAt: at,
       },
     });
-    const detail = await service.getUserDetail("u1");
+    const detail = await service.getUserDetail("u1", "admin1");
     expect(detail.privacy.customized).toBe(true);
     expect(detail.privacy.showRiotAccounts).toBe(false);
     expect(detail.privacy.showMatchHistory).toBe(false);
@@ -136,7 +153,7 @@ describe("AdminService.getUserDetail", () => {
 
   it("활동 수치 — 친구는 양쪽 방향의 수락된 친구, 메달 지갑이 없으면 0", async () => {
     const { service, prisma } = make({ medalWallet: null });
-    const detail = await service.getUserDetail("u1");
+    const detail = await service.getUserDetail("u1", "admin1");
     expect(prisma.friendship.count.mock.calls[0][0].where).toEqual({
       status: "ACCEPTED",
       OR: [{ userId: "u1" }, { friendId: "u1" }],
@@ -163,7 +180,7 @@ describe("AdminService.getUserDetail", () => {
 
   it("로그인 — 살아 있는 세션 수와 마지막 로그인 브라우저 요약(IP 없음)", async () => {
     const { service, prisma } = make();
-    const detail = await service.getUserDetail("u1");
+    const detail = await service.getUserDetail("u1", "admin1");
     expect(prisma.session.count.mock.calls[0][0].where.userId).toBe("u1");
     expect(
       prisma.session.count.mock.calls[0][0].where.expiresAt,
@@ -177,10 +194,27 @@ describe("AdminService.getUserDetail", () => {
 
   it("제재 기록 — 이 유저를 대상으로 한 관리자 조치만 최신순", async () => {
     const { service, prisma } = make();
-    await service.getUserDetail("u1");
+    await service.getUserDetail("u1", "admin1");
     const arg = prisma.adminAuditLog.findMany.mock.calls[0][0];
     expect(arg.where).toEqual({ targetType: "user", targetId: "u1" });
     expect(arg.orderBy).toEqual({ createdAt: "desc" });
+  });
+});
+
+describe("AdminService.getUserDetail — 관리자 조치 기록은 관리자만", () => {
+  it("관리자는 조치 기록을 받고, 조치 상세(details)는 고르지 않는다", async () => {
+    const { service, prisma } = make();
+    const detail = await service.getUserDetail("u1", "admin1");
+    const select = prisma.adminAuditLog.findMany.mock.calls[0][0].select;
+    expect(select).not.toHaveProperty("details");
+    expect(detail.sanctions.actions).toEqual([]);
+  });
+
+  it("매니저는 조치 기록을 읽지도 않는다(관리 기록 화면이 관리자 전용)", async () => {
+    const { service, prisma } = make();
+    const detail = await service.getUserDetail("u1", "mod1");
+    expect(prisma.adminAuditLog.findMany).not.toHaveBeenCalled();
+    expect(detail.sanctions.actions).toBeNull();
   });
 });
 

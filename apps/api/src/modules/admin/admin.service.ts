@@ -1591,8 +1591,17 @@ export class AdminService {
    * - 비밀번호 해시, 로그인 유지 토큰(세션 refreshToken), 방송 토큰 해시, 앱 기기 열쇠 해시
    * - 이메일 조회 해시·암호문(이메일은 목록이 이미 복호화해 보여 준다)
    * - 로그인 IP, 소셜 로그인 계정 번호·메타데이터, 브라우저 원문(「Chrome · Windows」로 줄인다)
+   *
+   * 관리자 조치 기록은 관리자(ADMIN)에게만 — 관리 기록 화면(GET /admin/audit-logs)이 관리자 전용이라
+   * 매니저가 여기로 우회해 보면 안 된다. 매니저면 읽지도 않고 actions=null.
    */
-  async getUserDetail(userId: string) {
+  async getUserDetail(userId: string, requesterId: string) {
+    // 역할은 토큰이 아니라 DB 에서 — 권한을 내린 뒤에도 토큰엔 옛 역할이 남는다(RolesGuard 와 같게)
+    const requester = await this.prisma.user.findUnique({
+      where: { id: requesterId },
+      select: { role: true },
+    });
+    const isAdmin = requester?.role === UserRole.ADMIN;
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
       select: {
@@ -1696,18 +1705,20 @@ export class AdminService {
             reviewedAt: true,
           },
         }),
-        this.prisma.adminAuditLog.findMany({
-          where: { targetType: "user", targetId: userId },
-          orderBy: { createdAt: "desc" },
-          take: 20,
-          select: {
-            id: true,
-            action: true,
-            details: true,
-            createdAt: true,
-            admin: { select: { id: true, username: true } },
-          },
-        }),
+        isAdmin
+          ? this.prisma.adminAuditLog.findMany({
+              where: { targetType: "user", targetId: userId },
+              orderBy: { createdAt: "desc" },
+              take: 20,
+              // 조치 상세(details)는 화면에 안 쓰고 메모·금액 같은 게 들어 있어 고르지 않는다
+              select: {
+                id: true,
+                action: true,
+                createdAt: true,
+                admin: { select: { id: true, username: true } },
+              },
+            })
+          : Promise.resolve(null),
       ]);
 
     const s = user.settings;

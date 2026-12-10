@@ -327,7 +327,9 @@ export function SanctionsTab({ detail }: { detail: AdminUserDetail }) {
       </Section>
 
       <Section title="관리자 조치 기록 (최근 20건)">
-        {s.actions.length === 0 ? (
+        {s.actions === null ? (
+          <p className="text-xs text-text-muted">관리자만 볼 수 있어요</p>
+        ) : s.actions.length === 0 ? (
           <p className="text-xs text-text-muted">없음</p>
         ) : (
           <div className="space-y-1.5">
