@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { lcuStatusLabel } from "@/components/desktop-shell/lcu-status-label";
 import {
   useDesktopBridge,
   describeBridgeError,
@@ -45,8 +46,29 @@ export function DesktopDiagnostics() {
       probe(
         "앱 상태",
         () => bridge.status(),
-        (s) =>
-          `롤 ${s.lcu} · 단계 ${s.phase ?? "없음"} · PC 짝 ${s.paired ? "됨" : "안 됨"}${s.pendingUpdate ? ` · 새 버전 ${s.pendingUpdate}` : ""}`,
+        // 사람이 읽는 말로(제목 표시줄과 같은 글자). 모르는 단계는 원래 값을 괄호로 남겨 원격 진단에 쓴다.
+        // 예전엔 「롤 connected · 단계 Lobby · PC 짝 됨」처럼 내부 값이 그대로 보였다(2026-12-10).
+        (s) => {
+          const label = lcuStatusLabel(s).text;
+          const knownPhase =
+            !s.phase ||
+            [
+              "None",
+              "Lobby",
+              "ChampSelect",
+              "GameStart",
+              "InProgress",
+              "PreEndOfGame",
+              "EndOfGame",
+            ].includes(s.phase);
+          return [
+            knownPhase ? label : `${label} (${s.phase})`,
+            s.paired ? "PC 연결됨" : "PC 연결 안 됨",
+            s.pendingUpdate ? `새 버전 ${s.pendingUpdate} 받음` : null,
+          ]
+            .filter(Boolean)
+            .join(" · ");
+        },
       ),
       probe(
         "창 크기",
