@@ -26,10 +26,11 @@ export function RoomCardsBlock() {
     enabled: loggedIn,
     refetchInterval: 30_000,
   });
+  // limit 은 서버가 10~50 만 받는다(RoomQueryDto) — 6 을 보내면 400 이라 방이 늘 비어 보였다
   const { data } = useQuery({
     queryKey: ["desktop", "recruiting-rooms"],
     queryFn: () =>
-      roomApi.getRooms({ gameTitle: "LOL", status: "WAITING", limit: 6 }),
+      roomApi.getRooms({ gameTitle: "LOL", status: "WAITING", limit: 10 }),
     refetchInterval: 30_000,
   });
   const active = home?.activeRoom ?? null;
