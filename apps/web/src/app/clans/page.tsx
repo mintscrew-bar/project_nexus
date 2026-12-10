@@ -3,19 +3,10 @@
 import { Suspense, useState, useCallback } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import Image from "next/image";
 import { useAuthStore } from "@/stores/auth-store";
 import { clanApi } from "@/lib/api-client";
 import { useDebounce } from "@/hooks/useDebounce";
-import {
-  Card,
-  CardContent,
-  Button,
-  Input,
-  EmptyState,
-  Badge,
-  Skeleton,
-} from "@/components/ui";
+import { Button, Input, EmptyState, Skeleton } from "@/components/ui";
 import { Modal } from "@/components/ui/Modal";
 import { Dropdown, DropdownItem } from "@/components/ui/Dropdown";
 import { useToast } from "@/components/ui/Toast";
@@ -39,6 +30,8 @@ import { useClanGame, type ClanGameTitle } from "@/lib/clan-game";
 import { GameSectionTabs } from "@/components/GameSectionTabs";
 import { useDesktopMode } from "@/hooks/useDesktopMode";
 import { DesktopClanHome } from "@/components/desktop-shell/clan/DesktopClanHome";
+import { ClanViewTabs } from "@/components/clan/ClanViewTabs";
+import { ClanPreview, RecruitPill } from "@/components/clan/ClanPreview";
 
 interface Clan {
   id: string;
@@ -100,26 +93,6 @@ function formatActiveAgo(value: string | null): string | null {
   const days = Math.floor(hours / 24);
   if (days < 30) return `${days}일 전 활동`;
   return null;
-}
-
-// ─────────────────────────────────────────────────────────────
-// 클랜 카드 스켈레톤
-// ─────────────────────────────────────────────────────────────
-function ClanCardSkeleton() {
-  return (
-    <div className="bg-bg-secondary border border-bg-tertiary rounded-xl p-4 space-y-3">
-      <div className="flex items-start gap-4">
-        <Skeleton className="w-14 h-14 rounded-lg flex-shrink-0" />
-        <div className="flex-grow space-y-2">
-          <Skeleton className="h-5 w-2/3" />
-          <Skeleton className="h-4 w-full" />
-          <Skeleton className="h-4 w-4/5" />
-          <Skeleton className="h-3 w-1/3" />
-        </div>
-      </div>
-      <Skeleton className="h-8 w-full rounded-lg" />
-    </div>
-  );
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -216,6 +189,9 @@ function ClanExplorer({ knownHasMyClan }: ClanExplorerProps = {}) {
   const [joiningClanId, setJoiningClanId] = useState<string | null>(null);
   // 초대 코드로 가입 모달 표시 여부
   const [showJoinByCodeModal, setShowJoinByCodeModal] = useState(false);
+  // 오른쪽 미리보기 클랜(시안 B3)
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const desktop = useDesktopMode();
   const { addToast } = useToast();
 
   const debouncedSearchQuery = useDebounce(searchQuery, 300);
@@ -326,15 +302,6 @@ function ClanExplorer({ knownHasMyClan }: ClanExplorerProps = {}) {
     }
   };
 
-  const getTierBadgeColor = (tier: string | null) => {
-    if (!tier) return "default";
-    const t = tier.toUpperCase();
-    if (t.includes("CHALLENGER") || t.includes("GRANDMASTER")) return "gold";
-    if (t.includes("MASTER") || t.includes("DIAMOND")) return "primary";
-    if (t.includes("PLATINUM") || t.includes("EMERALD")) return "success";
-    return "default";
-  };
-
   const sortItems: DropdownItem[] = (
     Object.keys(SORT_LABELS) as SortOption[]
   ).map((key) => ({
@@ -353,399 +320,304 @@ function ClanExplorer({ knownHasMyClan }: ClanExplorerProps = {}) {
     })),
   ];
 
+  // 오른쪽 미리보기로 고른 클랜 — 고르지 않았으면 목록 첫 클랜
+  const selected = clans.find((c) => c.id === selectedId) ?? clans[0] ?? null;
+  const canJoin = isAuthenticated && hasMyClan === false;
+
+  // 목록 한 줄을 눌렀을 때 — 미리보기가 보이는 넓은 화면(앱·웹 1024px+)은 고르기, 좁으면 클랜 페이지로
+  const openClan = (clanId: string) => {
+    if (desktop || window.matchMedia("(min-width: 1024px)").matches) {
+      setSelectedId(clanId);
+    } else {
+      router.push(`/clans/${clanId}`);
+    }
+  };
+
+  const toolbar = (
+    <div
+      data-tour="clans-filters"
+      className="flex flex-wrap items-center gap-2"
+    >
+      <form onSubmit={handleSearch} className="relative min-w-[200px] flex-1">
+        <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-text-tertiary" />
+        <Input
+          type="text"
+          aria-label="클랜 검색"
+          placeholder="클랜 이름이나 태그"
+          value={searchQuery}
+          onChange={(e) => setSearchQuery(e.target.value)}
+          className="h-9 pl-9 text-sm"
+        />
+      </form>
+      <Dropdown
+        trigger={
+          <Button variant="secondary" size="sm" className="gap-1">
+            {SORT_LABELS[sortOption]}
+            <ChevronDown className="h-3 w-3" />
+          </Button>
+        }
+        items={sortItems}
+        align="right"
+      />
+      {gameTitle === "LOL" && (
+        <Dropdown
+          trigger={
+            <Button
+              variant={minTierFilter ? "primary" : "secondary"}
+              size="sm"
+              className="gap-1"
+            >
+              {minTierFilter ? `${minTierFilter}+` : "티어"}
+              <ChevronDown className="h-3 w-3" />
+            </Button>
+          }
+          items={tierItems}
+          align="right"
+        />
+      )}
+      <Button
+        variant={showRecruitingOnly ? "primary" : "secondary"}
+        size="sm"
+        onClick={() => setShowRecruitingOnly(!showRecruitingOnly)}
+      >
+        <UserCheck className="mr-1.5 h-3.5 w-3.5" />
+        모집 중만
+      </Button>
+    </div>
+  );
+
+  // 구하는 라인 거르기(롤)
+  const roleFilter = gameTitle === "LOL" && (
+    <div
+      data-tour="clans-roles"
+      className="flex flex-wrap items-center gap-1.5"
+    >
+      <span className="mr-1 text-xs font-semibold text-text-tertiary">
+        구하는 라인
+      </span>
+      {RECRUIT_ROLE_OPTIONS.map((role) => {
+        const active = recruitRoleFilter.includes(role);
+        return (
+          <button
+            key={role}
+            type="button"
+            onClick={() => toggleRecruitRole(role)}
+            className={cn(
+              "inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium transition-colors",
+              active
+                ? "bg-accent-primary/15 text-accent-primary"
+                : "bg-bg-tertiary text-text-tertiary hover:text-text-secondary",
+            )}
+          >
+            <PositionIcon position={role} className="!h-3.5 !w-3.5" />
+            {POSITION_LABELS[role] || role}
+          </button>
+        );
+      })}
+      {recruitRoleFilter.length > 0 && (
+        <button
+          type="button"
+          onClick={() => setRecruitRoleFilter([])}
+          className="text-xs text-text-tertiary underline hover:text-text-secondary"
+        >
+          초기화
+        </button>
+      )}
+    </div>
+  );
+
+  const list = isLoading ? (
+    <div className="space-y-1">
+      {Array.from({ length: 8 }).map((_, i) => (
+        <div key={i} className="flex items-center gap-3 px-3 py-2">
+          <Skeleton className="h-9 w-9 rounded-lg" />
+          <div className="flex-1 space-y-1.5">
+            <Skeleton className="h-4 w-1/3" />
+            <Skeleton className="h-3 w-2/3" />
+          </div>
+        </div>
+      ))}
+    </div>
+  ) : clans.length === 0 ? (
+    <EmptyState
+      icon={Shield}
+      title="클랜이 없습니다"
+      description={
+        searchQuery
+          ? "검색 조건에 맞는 클랜이 없습니다."
+          : isAuthenticated
+            ? "첫 번째 클랜을 만들어보세요!"
+            : "로그인하면 클랜을 만들거나 가입할 수 있어요."
+      }
+      action={
+        searchQuery
+          ? { label: "검색 초기화", onClick: () => setSearchQuery("") }
+          : undefined
+      }
+    />
+  ) : (
+    <div className="space-y-0.5">
+      {clans.map((clan) => {
+        const full = clan._count.members >= clan.maxMembers;
+        const activeAgo = formatActiveAgo(clan.lastActiveAt);
+        const isSel = selected?.id === clan.id;
+        return (
+          <button
+            key={clan.id}
+            type="button"
+            onClick={() => openClan(clan.id)}
+            aria-current={isSel ? "true" : undefined}
+            className={cn(
+              "grid w-full grid-cols-[36px_minmax(0,1fr)_auto] items-center gap-3 rounded-lg px-3 py-2 text-left transition-colors sm:grid-cols-[36px_minmax(0,1fr)_64px_84px]",
+              isSel ? "lg:bg-bg-tertiary" : "hover:bg-bg-tertiary/60",
+              desktop && isSel && "bg-bg-tertiary",
+            )}
+          >
+            <ClanEmblem
+              tag={clan.tag}
+              logo={clan.logo}
+              accentColor={clan.accentColor}
+              size={36}
+              rounded="rounded-lg"
+            />
+            <div className="min-w-0">
+              <div className="flex min-w-0 items-center gap-1.5">
+                <ClanTag tag={clan.tag} accentColor={clan.accentColor} />
+                <span className="truncate text-sm font-bold text-text-primary">
+                  {clan.name}
+                </span>
+              </div>
+              <p className="mt-0.5 truncate text-xs text-text-muted">
+                {clan.description || "소개 없음"}
+                {activeAgo ? ` · ${activeAgo}` : ""}
+              </p>
+            </div>
+            <span className="hidden items-center justify-end gap-1 text-xs tabular-nums text-text-tertiary sm:flex">
+              <Users className="h-3 w-3" />
+              {clan._count.members}/{clan.maxMembers}
+            </span>
+            <span className="flex justify-end">
+              <RecruitPill recruiting={clan.isRecruiting} full={full} />
+            </span>
+          </button>
+        );
+      })}
+    </div>
+  );
+
+  // 목록 아래 띠 — 찾는 클랜이 없을 때(초대 코드·만들기). 가입한 클랜이 있으면 위 탭으로 오가니 띄우지 않는다
+  const footer = !hasMyClan && (
+    <div className="flex flex-wrap items-center gap-x-2 gap-y-2 rounded-lg bg-bg-tertiary px-3 py-2.5">
+      <span className="text-[13px] font-bold text-text-primary">
+        찾는 클랜이 없나요?
+      </span>
+      <span className="text-xs text-text-muted">
+        {isAuthenticated
+          ? "초대 코드가 있거나 직접 만들 수 있어요"
+          : "로그인하면 클랜을 만들거나 가입할 수 있어요"}
+      </span>
+      <div className="ml-auto flex gap-1.5">
+        {isAuthenticated ? (
+          <>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => setShowJoinByCodeModal(true)}
+            >
+              <KeyRound className="mr-1.5 h-3.5 w-3.5" />
+              초대 코드
+            </Button>
+            {hasMyClan === false && (
+              <Button
+                size="sm"
+                onClick={() => router.push(`/clans/create?${gameQuery}`)}
+              >
+                <Shield className="mr-1.5 h-3.5 w-3.5" />
+                클랜 만들기
+              </Button>
+            )}
+          </>
+        ) : (
+          <Button size="sm" onClick={() => router.push("/auth/login")}>
+            로그인
+          </Button>
+        )}
+      </div>
+    </div>
+  );
+
+  const preview = selected && (
+    <ClanPreview
+      key={selected.id}
+      clan={selected}
+      canJoin={canJoin}
+      joining={joiningClanId === selected.id}
+      onJoin={() => handleJoinClan(selected.id)}
+      onRequest={() => handleRequestJoin(selected.id)}
+    />
+  );
+
+  const listCard = (
+    <section className="flex min-h-0 flex-col gap-3 rounded-xl border border-bg-tertiary bg-bg-secondary p-3 sm:p-4">
+      <div className="flex items-baseline gap-2">
+        <h1 className="text-lg font-extrabold text-text-primary">
+          {gameTitle === "PUBG" ? "배그 클랜 둘러보기" : "클랜 둘러보기"}
+        </h1>
+        {!isLoading && (
+          <span className="text-xs text-text-muted">
+            {clans.length}개 · 모집 중{" "}
+            {clans.filter((c) => c.isRecruiting).length}
+          </span>
+        )}
+      </div>
+      {toolbar}
+      {roleFilter}
+      {error && (
+        <p className="rounded-lg bg-accent-danger/10 px-3 py-2 text-sm text-accent-danger">
+          {error}
+        </p>
+      )}
+      <div
+        data-tour="clans-results"
+        className={cn(desktop && "-mx-1 min-h-0 flex-1 overflow-y-auto px-1")}
+      >
+        {list}
+      </div>
+      {footer}
+    </section>
+  );
+
   return (
     <>
       <ClansTour />
-      <div className="flex-grow p-4 md:p-6 animate-fade-in">
-        <div className="container mx-auto max-w-[1600px]">
-          <GameSectionTabs section="clans" game={gameTitle} />
-          <div className="mb-6">
-            <p className="text-xs font-semibold uppercase tracking-wider text-text-tertiary">
-              {gameTitle === "PUBG"
-                ? "PUBG clan discovery"
-                : "LOL clan discovery"}
-            </p>
-            <h1 className="text-2xl font-bold text-text-primary">
-              {gameTitle === "PUBG" ? "배그 클랜 둘러보기" : "롤 클랜 둘러보기"}
-            </h1>
-            <p className="mt-1 text-sm text-text-secondary">
-              {gameTitle === "PUBG"
-                ? "배그 스크림과 스쿼드를 함께할 클랜을 찾아보세요."
-                : "롤 내전과 팀 플레이를 함께할 클랜을 찾아보세요."}
-            </p>
-          </div>
-          {/* 검색 & 필터 */}
-          <div data-tour="clans-filters" className="flex flex-col gap-3 mb-6">
-            <form onSubmit={handleSearch} className="flex-grow flex gap-2">
-              <div className="relative flex-grow">
-                <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-text-tertiary" />
-                <Input
-                  type="text"
-                  aria-label="클랜 검색"
-                  placeholder="클랜 이름 또는 태그로 검색..."
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  className="pl-10"
-                />
-              </div>
-              <Button type="submit" variant="secondary">
-                검색
-              </Button>
-            </form>
-
-            {/* 모바일: 2열 균등 그리드 / 데스크톱: 인라인 */}
-            <div className="grid grid-cols-2 sm:flex sm:flex-row sm:flex-wrap gap-2">
-              {/* 정렬 드롭다운 */}
-              <Dropdown
-                className="w-full sm:w-auto"
-                trigger={
-                  <Button
-                    variant="secondary"
-                    className="gap-1 w-full sm:w-auto justify-between sm:justify-center"
-                  >
-                    {SORT_LABELS[sortOption]}
-                    <ChevronDown className="h-3 w-3" />
-                  </Button>
-                }
-                items={sortItems}
-                align="right"
-              />
-
-              {/* 최소 티어 필터 드롭다운 */}
-              {gameTitle === "LOL" && (
-                <Dropdown
-                  className="w-full sm:w-auto"
-                  trigger={
-                    <Button
-                      variant={minTierFilter ? "primary" : "secondary"}
-                      className="gap-1 w-full sm:w-auto justify-between sm:justify-center"
-                    >
-                      {minTierFilter ? `${minTierFilter}+` : "티어"}
-                      <ChevronDown className="h-3 w-3" />
-                    </Button>
-                  }
-                  items={tierItems}
-                  align="right"
-                />
-              )}
-
-              <Button
-                variant={showRecruitingOnly ? "primary" : "secondary"}
-                onClick={() => setShowRecruitingOnly(!showRecruitingOnly)}
-                className="w-full sm:w-auto"
-              >
-                <UserCheck className="h-4 w-4 mr-2" />
-                모집 중만
-              </Button>
-
-              {/* 초대 코드로 가입 버튼 (로그인 사용자에게만 표시) */}
-              {isAuthenticated && (
-                <Button
-                  variant="secondary"
-                  onClick={() => setShowJoinByCodeModal(true)}
-                  className="w-full sm:w-auto"
-                >
-                  <KeyRound className="h-4 w-4 mr-2" />
-                  초대 코드
-                </Button>
-              )}
-
-              {isAuthenticated && hasMyClan && (
-                <Button
-                  variant="primary"
-                  onClick={() => router.push(`/clans?${gameQuery}`)}
-                  className="w-full sm:w-auto"
-                >
-                  <Shield className="h-4 w-4 mr-2" />내 클랜
-                </Button>
-              )}
-
-              {/* 클랜 만들기 — 가입한 클랜 없을 때만 노출 */}
-              {isAuthenticated && hasMyClan === false && (
-                <Button
-                  variant="primary"
-                  onClick={() => router.push(`/clans/create?${gameQuery}`)}
-                  className="w-full sm:w-auto"
-                >
-                  <Shield className="h-4 w-4 mr-2" />
-                  클랜 만들기
-                </Button>
-              )}
-            </div>
-          </div>
-
-          {/* 모집 포지션 필터 토글 */}
-          {gameTitle === "LOL" && (
-            <div
-              data-tour="clans-roles"
-              className="mb-6 flex flex-wrap items-center gap-2"
-            >
-              <span className="text-xs font-semibold text-text-tertiary">
-                모집 포지션
-              </span>
-              {RECRUIT_ROLE_OPTIONS.map((role) => {
-                const active = recruitRoleFilter.includes(role);
-                return (
-                  <button
-                    key={role}
-                    type="button"
-                    onClick={() => toggleRecruitRole(role)}
-                    className={cn(
-                      "inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors",
-                      active
-                        ? "border-accent-primary bg-accent-primary/10 text-accent-primary"
-                        : "border-bg-elevated bg-bg-tertiary text-text-tertiary hover:text-text-secondary",
-                    )}
-                  >
-                    <PositionIcon position={role} className="!h-3.5 !w-3.5" />
-                    {POSITION_LABELS[role] || role}
-                  </button>
-                );
-              })}
-              {recruitRoleFilter.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => setRecruitRoleFilter([])}
-                  className="text-xs text-text-tertiary underline hover:text-text-secondary"
-                >
-                  초기화
-                </button>
-              )}
-            </div>
-          )}
-
-          {/* 에러 */}
-          {error && (
-            <div className="bg-accent-danger/10 border border-accent-danger/30 rounded-xl p-4 mb-6">
-              <p className="text-accent-danger">{error}</p>
-            </div>
-          )}
-
-          {/* 스켈레톤 로딩 */}
-          <div data-tour="clans-results">
-            {isLoading ? (
-              <div className="grid grid-cols-1 gap-6 sm:grid-cols-[repeat(auto-fill,minmax(340px,1fr))]">
-                {Array.from({ length: 8 }).map((_, i) => (
-                  <ClanCardSkeleton key={i} />
-                ))}
-              </div>
-            ) : clans.length === 0 ? (
-              <EmptyState
-                icon={Shield}
-                title="클랜이 없습니다"
-                description={
-                  searchQuery
-                    ? "검색 조건에 맞는 클랜이 없습니다."
-                    : isAuthenticated
-                      ? "첫 번째 클랜을 만들어보세요!"
-                      : "로그인하면 클랜을 만들거나 가입할 수 있어요."
-                }
-                action={
-                  searchQuery
-                    ? {
-                        label: "검색 초기화",
-                        onClick: () => setSearchQuery(""),
-                      }
-                    : isAuthenticated
-                      ? {
-                          label: "클랜 만들기",
-                          onClick: () =>
-                            router.push(`/clans/create?${gameQuery}`),
-                        }
-                      : {
-                          label: "로그인하기",
-                          onClick: () => router.push("/auth/login"),
-                        }
-                }
-              />
-            ) : (
-              <div className="grid grid-cols-1 gap-6 sm:grid-cols-[repeat(auto-fill,minmax(340px,1fr))] stagger-children">
-                {clans.map((clan) => {
-                  const memberCount = clan._count.members;
-                  const isFull = memberCount >= clan.maxMembers;
-                  const fillPercent = Math.min(
-                    (memberCount / clan.maxMembers) * 100,
-                    100,
-                  );
-
-                  const activeAgo = formatActiveAgo(clan.lastActiveAt);
-
-                  return (
-                    <Card
-                      key={clan.id}
-                      hoverable
-                      onClick={() => router.push(`/clans/${clan.id}`)}
-                      className="cursor-pointer relative overflow-hidden hover:scale-[1.02] hover:shadow-lg transition-all duration-200"
-                    >
-                      {/* 정체성 띠: 배너 이미지 또는 대표색 그라디언트 */}
-                      <div
-                        className="relative h-24 w-full bg-bg-tertiary"
-                        style={
-                          clan.banner
-                            ? undefined
-                            : {
-                                background: `linear-gradient(135deg, ${
-                                  clan.accentColor || "#667EEA"
-                                }44, ${clan.accentColor || "#667EEA"}0d)`,
-                              }
-                        }
-                      >
-                        {clan.banner && (
-                          <Image
-                            src={clan.banner}
-                            alt=""
-                            fill
-                            className="object-cover"
-                            unoptimized
-                          />
-                        )}
-                        {/* 모집 상태 리본 배지 */}
-                        <div
-                          className={cn(
-                            "absolute top-2 right-2 text-xs font-bold px-2 py-0.5 rounded-full",
-                            clan.isRecruiting && !isFull
-                              ? "bg-emerald-500/20 text-emerald-400 border border-emerald-500/30"
-                              : "bg-red-500/20 text-red-400 border border-red-500/30",
-                          )}
-                        >
-                          {clan.isRecruiting && !isFull
-                            ? "모집 중"
-                            : "정원 마감"}
-                        </div>
-                      </div>
-
-                      <CardContent className="p-4">
-                        <div className="-mt-9 flex items-start gap-3">
-                          <ClanEmblem
-                            tag={clan.tag}
-                            logo={clan.logo}
-                            accentColor={clan.accentColor}
-                            size={56}
-                            rounded="rounded-xl"
-                            className="ring-2 ring-bg-secondary"
-                          />
-                          <div className="min-w-0 flex-grow pt-9">
-                            <div className="flex items-center gap-1.5 min-w-0">
-                              <ClanTag
-                                tag={clan.tag}
-                                accentColor={clan.accentColor}
-                              />
-                              <p className="font-semibold text-text-primary truncate">
-                                {clan.name}
-                              </p>
-                            </div>
-                            <p className="text-sm text-text-secondary mt-1 line-clamp-2">
-                              {clan.description || "클랜 소개가 없습니다."}
-                            </p>
-                            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-2 text-xs text-text-tertiary">
-                              <span className="flex items-center gap-1">
-                                <Users className="h-3 w-3" />
-                                {memberCount}/{clan.maxMembers}
-                              </span>
-                              {clan.minTier && (
-                                <Badge
-                                  variant={
-                                    getTierBadgeColor(clan.minTier) as any
-                                  }
-                                  size="sm"
-                                >
-                                  {clan.minTier}+
-                                </Badge>
-                              )}
-                              {activeAgo && (
-                                <span className="flex items-center gap-1">
-                                  <span className="h-1.5 w-1.5 rounded-full bg-accent-success" />
-                                  {activeAgo}
-                                </span>
-                              )}
-                            </div>
-                            {/* 모집 포지션 */}
-                            {clan.isRecruiting &&
-                              clan.recruitRoles?.length > 0 && (
-                                <div className="mt-2 flex flex-wrap items-center gap-1">
-                                  {clan.recruitRoles.map((role) => (
-                                    <span
-                                      key={role}
-                                      title={POSITION_LABELS[role] || role}
-                                      className="inline-flex items-center gap-1 rounded-md bg-bg-tertiary px-1.5 py-0.5 text-[10px] font-medium text-text-secondary"
-                                    >
-                                      <PositionIcon
-                                        position={role}
-                                        className="!h-3 !w-3"
-                                      />
-                                      {POSITION_LABELS[role] || role}
-                                    </span>
-                                  ))}
-                                </div>
-                              )}
-                          </div>
-                        </div>
-
-                        {/* 멤버 수 프로그레스 바 */}
-                        <div className="mt-3">
-                          <div className="w-full h-1.5 bg-bg-tertiary rounded-full overflow-hidden">
-                            <div
-                              className={cn(
-                                "h-full rounded-full transition-all duration-300",
-                                isFull ? "bg-red-500" : "bg-accent-primary",
-                              )}
-                              style={{ width: `${fillPercent}%` }}
-                            />
-                          </div>
-                        </div>
-
-                        {/* 가입 버튼 */}
-                        {isAuthenticated && hasMyClan === false && (
-                          <div className="mt-3">
-                            {clan.isRecruiting && !isFull ? (
-                              <Button
-                                variant="primary"
-                                size="sm"
-                                className="w-full"
-                                isLoading={joiningClanId === clan.id}
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  handleJoinClan(clan.id);
-                                }}
-                              >
-                                가입하기
-                              </Button>
-                            ) : (
-                              <Button
-                                variant="secondary"
-                                size="sm"
-                                className="w-full"
-                                isLoading={joiningClanId === clan.id}
-                                // 비모집 상태(isRecruiting=false)면 disabled
-                                disabled={!clan.isRecruiting}
-                                title={
-                                  !clan.isRecruiting
-                                    ? "현재 모집 중이 아닙니다"
-                                    : isFull
-                                      ? "정원이 가득 찼습니다"
-                                      : undefined
-                                }
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  if (clan.isRecruiting) {
-                                    handleRequestJoin(clan.id);
-                                  }
-                                }}
-                              >
-                                가입 요청
-                              </Button>
-                            )}
-                          </div>
-                        )}
-                      </CardContent>
-                    </Card>
-                  );
-                })}
-              </div>
-            )}
+      {desktop ? (
+        // 앱(본문 1208×680): 탭 줄 + 목록 | 미리보기, 둘 다 칸 안에서 스크롤
+        <div className="flex h-[calc(100dvh-40px)] min-h-0 flex-col gap-3 p-4">
+          {hasMyClan && <ClanViewTabs active="explore" gameTitle={gameTitle} />}
+          <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_400px] gap-4">
+            {listCard}
+            {preview ?? <div />}
           </div>
         </div>
-      </div>
+      ) : (
+        // 웹: 1024px 이상은 목록 | 따라오는 미리보기, 좁으면 목록만(누르면 클랜 페이지)
+        <div className="flex-grow animate-fade-in p-3 sm:p-4 md:p-6">
+          <div className="container mx-auto max-w-[1400px] space-y-3">
+            <GameSectionTabs section="clans" game={gameTitle} />
+            {hasMyClan && (
+              <ClanViewTabs active="explore" gameTitle={gameTitle} />
+            )}
+            <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_400px] lg:items-start">
+              {listCard}
+              {preview && (
+                <div className="hidden lg:sticky lg:top-20 lg:block lg:h-[calc(100dvh-7rem)]">
+                  <div className="flex h-full min-h-0 flex-col">{preview}</div>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* 초대 코드로 가입 모달 */}
       <JoinByCodeModal

@@ -5,7 +5,7 @@ import Link from "next/link";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Compass, LogOut, Settings } from "lucide-react";
+import { LogOut, Settings } from "lucide-react";
 import { clanApi, presenceApi } from "@/lib/api-client";
 import { useAuthStore } from "@/stores/auth-store";
 import { useFriendStore } from "@/stores/friend-store";
@@ -33,6 +33,7 @@ import {
 } from "@/app/clans/[id]/_ClanDetailClient";
 import { TIER_KO } from "@/components/desktop-shell/records/parts";
 import { cn, getRelativeTime } from "@/lib/utils";
+import { ClanViewTabs } from "@/components/clan/ClanViewTabs";
 
 const ClanChat = dynamic(
   () => import("@/components/domain/ClanChat").then((m) => m.ClanChat),
@@ -96,6 +97,7 @@ function Mini({
 
 /**
  * 앱 클랜 탭 — 내 클랜 홈(시안 A3, 2026-12-10).
+ * 맨 위: [내 클랜 | 둘러보기] 탭(ClanViewTabs)
  * 왼쪽: 배너 클랜 카드(엠블럼·이름·숫자 셋·버튼) + 멤버(접속 상태 순)
  * 가운데: 클랜 채팅(위아래 꽉)
  * 오른쪽: 클랜 내전 · 공지 · 내전 순위
@@ -197,318 +199,317 @@ export function DesktopClanHome({ clanId }: { clanId: string }) {
   return (
     <div
       data-desktop-clan
-      className="grid h-[calc(100dvh-40px)] min-h-0 grid-cols-[340px_minmax(0,1fr)_340px] gap-4 p-4"
+      className="flex h-[calc(100dvh-40px)] min-h-0 flex-col gap-3 p-4"
     >
-      {/* ── 왼쪽: 클랜 카드 + 멤버 ── */}
-      <div className="flex min-h-0 flex-col gap-4">
-        <section className="overflow-hidden rounded-xl border border-bg-tertiary bg-bg-secondary">
-          <div
-            className="relative h-[140px] w-full bg-bg-tertiary"
-            style={
-              clan.banner
-                ? undefined
-                : {
-                    background: `linear-gradient(135deg, ${accent}55, ${accent}10)`,
-                  }
-            }
-          >
-            {clan.banner && (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                src={clan.banner}
-                alt=""
-                className="pointer-events-none h-full w-full object-cover"
+      <ClanViewTabs active="home" gameTitle={clan.gameTitle} />
+      <div className="grid min-h-0 flex-1 grid-cols-[340px_minmax(0,1fr)_340px] gap-4">
+        {/* ── 왼쪽: 클랜 카드 + 멤버 ── */}
+        <div className="flex min-h-0 flex-col gap-4">
+          <section className="overflow-hidden rounded-xl border border-bg-tertiary bg-bg-secondary">
+            <div
+              className="relative h-[140px] w-full bg-bg-tertiary"
+              style={
+                clan.banner
+                  ? undefined
+                  : {
+                      background: `linear-gradient(135deg, ${accent}55, ${accent}10)`,
+                    }
+              }
+            >
+              {clan.banner && (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={clan.banner}
+                  alt=""
+                  className="pointer-events-none h-full w-full object-cover"
+                />
+              )}
+              <div className="pointer-events-none absolute inset-x-0 bottom-0 h-14 bg-gradient-to-t from-bg-secondary to-transparent" />
+            </div>
+            <div className="relative -mt-9 px-4 pb-4">
+              <ClanEmblem
+                tag={clan.tag}
+                logo={clan.logo}
+                accentColor={clan.accentColor}
+                size={64}
+                rounded="rounded-xl"
+                className="border-[3px] border-bg-secondary"
               />
-            )}
-            <div className="pointer-events-none absolute inset-x-0 bottom-0 h-14 bg-gradient-to-t from-bg-secondary to-transparent" />
-          </div>
-          <div className="relative -mt-9 px-4 pb-4">
-            <ClanEmblem
-              tag={clan.tag}
-              logo={clan.logo}
-              accentColor={clan.accentColor}
-              size={64}
-              rounded="rounded-xl"
-              className="border-[3px] border-bg-secondary"
-            />
-            <div className="mt-2 flex min-w-0 items-center gap-2">
-              <span
-                className="shrink-0 rounded px-1.5 py-0.5 text-xs font-extrabold"
-                style={{ background: `${accent}26`, color: accent }}
-              >
-                {clan.tag}
-              </span>
-              <h1 className="truncate text-xl font-extrabold text-text-primary">
-                {clan.name}
-              </h1>
-              {clan.isRecruiting && (
-                <span className="shrink-0 whitespace-nowrap rounded-full bg-accent-success/15 px-2 py-0.5 text-[11px] font-bold text-accent-success">
-                  모집 중
+              <div className="mt-2 flex min-w-0 items-center gap-2">
+                <span
+                  className="shrink-0 rounded px-1.5 py-0.5 text-xs font-extrabold"
+                  style={{ background: `${accent}26`, color: accent }}
+                >
+                  {clan.tag}
                 </span>
-              )}
+                <h1 className="truncate text-xl font-extrabold text-text-primary">
+                  {clan.name}
+                </h1>
+                {clan.isRecruiting && (
+                  <span className="shrink-0 whitespace-nowrap rounded-full bg-accent-success/15 px-2 py-0.5 text-[11px] font-bold text-accent-success">
+                    모집 중
+                  </span>
+                )}
+              </div>
+              <p className="mt-1 truncate text-xs text-text-muted">
+                {clan.description ? `${clan.description} · ` : ""}클랜장{" "}
+                {clan.owner.username}
+              </p>
+              <div className="mt-3 grid grid-cols-3 gap-2">
+                <Mini
+                  label="멤버"
+                  value={`${clan.members.length}/${clan.maxMembers}`}
+                />
+                <Mini label="접속" value={String(onlineCount)} />
+                <Mini
+                  label="내전 승률"
+                  value={stats?.totalGames ? `${stats.winRate}%` : "—"}
+                  accent={!!stats?.totalGames}
+                />
+              </div>
+              <div className="mt-3 flex gap-2">
+                {canManage && (
+                  <Link
+                    href={`/clans/${clanId}/settings`}
+                    className="flex h-9 flex-1 items-center justify-center gap-1.5 rounded-lg bg-bg-tertiary text-xs font-bold text-text-secondary hover:text-text-primary"
+                  >
+                    <Settings className="h-3.5 w-3.5" />
+                    설정·초대
+                  </Link>
+                )}
+
+                {!isOwner && (
+                  <button
+                    type="button"
+                    onClick={() => setLeaveOpen(true)}
+                    className="flex h-9 flex-1 items-center justify-center gap-1.5 rounded-lg bg-bg-tertiary text-xs font-bold text-text-muted hover:text-accent-danger"
+                  >
+                    <LogOut className="h-3.5 w-3.5" />
+                    탈퇴
+                  </button>
+                )}
+              </div>
             </div>
-            <p className="mt-1 truncate text-xs text-text-muted">
-              {clan.description ? `${clan.description} · ` : ""}클랜장{" "}
-              {clan.owner.username}
-            </p>
-            <div className="mt-3 grid grid-cols-3 gap-2">
-              <Mini
-                label="멤버"
-                value={`${clan.members.length}/${clan.maxMembers}`}
-              />
-              <Mini label="접속" value={String(onlineCount)} />
-              <Mini
-                label="내전 승률"
-                value={stats?.totalGames ? `${stats.winRate}%` : "—"}
-                accent={!!stats?.totalGames}
-              />
+          </section>
+
+          <section className="flex min-h-0 flex-1 flex-col rounded-xl border border-bg-tertiary bg-bg-secondary p-4">
+            <div className="mb-2 flex items-center">
+              <h2 className="text-[15px] font-extrabold text-text-primary">
+                멤버
+              </h2>
+              <span className="ml-auto text-xs text-text-muted">
+                접속 {onlineCount} · 전체 {members.length}
+              </span>
             </div>
-            <div className="mt-3 flex gap-2">
-              {canManage && (
-                <Link
-                  href={`/clans/${clanId}/settings`}
-                  className="flex h-9 flex-1 items-center justify-center gap-1.5 rounded-lg bg-bg-tertiary text-xs font-bold text-text-secondary hover:text-text-primary"
-                >
-                  <Settings className="h-3.5 w-3.5" />
-                  설정·초대
-                </Link>
-              )}
-              <Link
-                href={`/clans?game=${clan.gameTitle.toLowerCase()}&view=explore`}
-                className="flex h-9 flex-1 items-center justify-center gap-1.5 rounded-lg bg-bg-tertiary text-xs font-bold text-text-secondary hover:text-text-primary"
-              >
-                <Compass className="h-3.5 w-3.5" />
-                둘러보기
-              </Link>
-              {!isOwner && (
-                <button
-                  type="button"
-                  onClick={() => setLeaveOpen(true)}
-                  className="flex h-9 flex-1 items-center justify-center gap-1.5 rounded-lg bg-bg-tertiary text-xs font-bold text-text-muted hover:text-accent-danger"
-                >
-                  <LogOut className="h-3.5 w-3.5" />
-                  탈퇴
-                </button>
-              )}
+            <div className="-mx-2 min-h-0 flex-1 overflow-y-auto">
+              {members.map((m) => {
+                const st = statusOf.get(m.userId);
+                const act = friendActivity(st);
+                const online = act.tone !== "offline";
+                const inRoom = online && !!st?.currentRoomId;
+                const isMe = m.userId === user?.id;
+                // 방 초대는 서버가 친구 사이만 받는다
+                const canInvite =
+                  !isMe &&
+                  online &&
+                  !inRoom &&
+                  friendIds.has(m.userId) &&
+                  myRoom?.status === "WAITING";
+                const tier = tierLabel(m);
+                return (
+                  <div
+                    key={m.id}
+                    className={cn(
+                      "group flex items-center gap-2.5 rounded-lg px-2 py-1.5 hover:bg-bg-tertiary/60",
+                      !online && "opacity-60",
+                    )}
+                  >
+                    <Link
+                      href={`/users/${m.userId}`}
+                      className="relative shrink-0"
+                    >
+                      <Avatar
+                        src={m.user.avatar}
+                        fallback={m.user.username}
+                        size="sm"
+                      />
+                      <span
+                        className={cn(
+                          "absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2 border-bg-secondary",
+                          TONE_DOT[act.tone],
+                        )}
+                      />
+                    </Link>
+                    <div className="min-w-0 flex-1">
+                      <p className="flex min-w-0 items-center gap-1.5 text-[13px] font-bold text-text-primary">
+                        <span className="truncate">
+                          <UserName userId={m.userId}>
+                            {m.user.username}
+                          </UserName>
+                        </span>
+                        {m.role !== "MEMBER" && (
+                          <span
+                            className={cn(
+                              "shrink-0 rounded px-1 text-[10px] font-extrabold",
+                              m.role === "OWNER"
+                                ? "bg-accent-gold/15 text-accent-gold"
+                                : "bg-accent-primary/15 text-accent-primary",
+                            )}
+                          >
+                            {m.role === "OWNER" ? "클랜장" : "운영진"}
+                          </span>
+                        )}
+                        {tier && (
+                          <span className="shrink-0 text-[11px] font-medium text-text-muted">
+                            {tier}
+                          </span>
+                        )}
+                      </p>
+                      <p
+                        className={cn(
+                          "truncate text-[11.5px]",
+                          TONE_TEXT[act.tone],
+                        )}
+                      >
+                        {act.tone === "offline" && st?.lastSeenAt
+                          ? `오프라인 · ${getRelativeTime(st.lastSeenAt)}`
+                          : act.text}
+                      </p>
+                    </div>
+                    {inRoom && !isMe && (
+                      <button
+                        type="button"
+                        onClick={() => setJoinTarget(st!)}
+                        className="shrink-0 rounded-md bg-accent-primary/15 px-2 py-1 text-[11px] font-bold text-accent-primary"
+                      >
+                        같이 들어가기
+                      </button>
+                    )}
+                    {canInvite && (
+                      <button
+                        type="button"
+                        disabled={inviting === m.userId}
+                        onClick={async () => {
+                          setInviting(m.userId);
+                          try {
+                            await inviteFriendToRoom(myRoom!.id, m.userId);
+                            addToast("내전 초대를 보냈습니다.", "success");
+                          } catch {
+                            addToast("초대를 보내지 못했습니다.", "error");
+                          } finally {
+                            setInviting(null);
+                          }
+                        }}
+                        className="shrink-0 rounded-md bg-bg-tertiary px-2 py-1 text-[11px] font-bold text-text-secondary hover:text-text-primary disabled:opacity-50"
+                      >
+                        {inviting === m.userId ? "보내는 중" : "방에 부르기"}
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
             </div>
+          </section>
+        </div>
+
+        {/* ── 가운데: 클랜 채팅 ── */}
+        <section className="flex min-h-0 flex-col overflow-hidden rounded-xl border border-bg-tertiary bg-bg-secondary">
+          <h2 className="px-4 pb-2 pt-4 text-[15px] font-extrabold text-text-primary">
+            클랜 채팅
+          </h2>
+          <div className="min-h-0 flex-1">
+            <ClanChat clanId={clanId} myRole={myRole} />
           </div>
         </section>
 
-        <section className="flex min-h-0 flex-1 flex-col rounded-xl border border-bg-tertiary bg-bg-secondary p-4">
-          <div className="mb-2 flex items-center">
-            <h2 className="text-[15px] font-extrabold text-text-primary">
-              멤버
+        {/* ── 오른쪽: 클랜 내전 · 공지 · 순위 ── */}
+        <div className="flex min-h-0 flex-col gap-4">
+          <section className="rounded-xl border border-bg-tertiary bg-bg-secondary p-4">
+            <h2 className="mb-3 text-[15px] font-extrabold text-text-primary">
+              클랜 내전
             </h2>
-            <span className="ml-auto text-xs text-text-muted">
-              접속 {onlineCount} · 전체 {members.length}
-            </span>
+            <div className="grid grid-cols-2 gap-2">
+              <Mini
+                label="내전"
+                value={stats ? `${stats.totalGames}판` : "—"}
+                sub={
+                  stats
+                    ? `${stats.totalWins}승 ${stats.totalLosses}패`
+                    : undefined
+                }
+              />
+              {discord?.available ? (
+                <Mini
+                  label="디스코드"
+                  value={`${discord.onlineCount ?? 0} 접속`}
+                  sub={`서버 인원 ${discord.memberCount ?? 0}`}
+                />
+              ) : (
+                <Mini
+                  label="창설"
+                  value={new Date(clan.createdAt).toLocaleDateString("ko-KR")}
+                  sub={`클랜장 ${clan.owner.username}`}
+                />
+              )}
+            </div>
+          </section>
+
+          {/* 공지 — 사이트 클랜 화면의 칸을 그대로(글쓰기·삭제 포함). 길면 이 칸만 스크롤 */}
+          <div className="max-h-[300px] min-h-0 shrink-0 overflow-y-auto rounded-xl">
+            <AnnouncementSection clanId={clanId} canPost={canPost} />
           </div>
-          <div className="-mx-2 min-h-0 flex-1 overflow-y-auto">
-            {members.map((m) => {
-              const st = statusOf.get(m.userId);
-              const act = friendActivity(st);
-              const online = act.tone !== "offline";
-              const inRoom = online && !!st?.currentRoomId;
-              const isMe = m.userId === user?.id;
-              // 방 초대는 서버가 친구 사이만 받는다
-              const canInvite =
-                !isMe &&
-                online &&
-                !inRoom &&
-                friendIds.has(m.userId) &&
-                myRoom?.status === "WAITING";
-              const tier = tierLabel(m);
-              return (
-                <div
-                  key={m.id}
-                  className={cn(
-                    "group flex items-center gap-2.5 rounded-lg px-2 py-1.5 hover:bg-bg-tertiary/60",
-                    !online && "opacity-60",
-                  )}
-                >
-                  <Link
-                    href={`/users/${m.userId}`}
-                    className="relative shrink-0"
+
+          <section className="flex min-h-0 flex-1 flex-col rounded-xl border border-bg-tertiary bg-bg-secondary p-4">
+            <div className="mb-2 flex items-center">
+              <h2 className="text-[15px] font-extrabold text-text-primary">
+                내전 순위
+              </h2>
+              <span className="ml-auto text-xs text-text-muted">승률</span>
+            </div>
+            {rankings.length === 0 ? (
+              <p className="py-6 text-center text-xs text-text-muted">
+                아직 클랜 내전 기록이 없어요
+              </p>
+            ) : (
+              <div className="min-h-0 flex-1 space-y-1 overflow-y-auto">
+                {rankings.map((r, i) => (
+                  <div
+                    key={r.userId}
+                    className="grid grid-cols-[18px_28px_minmax(0,1fr)_76px] items-center gap-2 py-1 text-[12.5px]"
                   >
+                    <span className="font-extrabold tabular-nums text-text-muted">
+                      {i + 1}
+                    </span>
                     <Avatar
-                      src={m.user.avatar}
-                      fallback={m.user.username}
+                      src={r.user.avatar}
+                      fallback={r.user.username}
                       size="sm"
                     />
-                    <span
-                      className={cn(
-                        "absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2 border-bg-secondary",
-                        TONE_DOT[act.tone],
-                      )}
-                    />
-                  </Link>
-                  <div className="min-w-0 flex-1">
-                    <p className="flex min-w-0 items-center gap-1.5 text-[13px] font-bold text-text-primary">
-                      <span className="truncate">
-                        <UserName userId={m.userId}>{m.user.username}</UserName>
-                      </span>
-                      {m.role !== "MEMBER" && (
-                        <span
-                          className={cn(
-                            "shrink-0 rounded px-1 text-[10px] font-extrabold",
-                            m.role === "OWNER"
-                              ? "bg-accent-gold/15 text-accent-gold"
-                              : "bg-accent-primary/15 text-accent-primary",
-                          )}
-                        >
-                          {m.role === "OWNER" ? "클랜장" : "운영진"}
-                        </span>
-                      )}
-                      {tier && (
-                        <span className="shrink-0 text-[11px] font-medium text-text-muted">
-                          {tier}
-                        </span>
-                      )}
-                    </p>
-                    <p
-                      className={cn(
-                        "truncate text-[11.5px]",
-                        TONE_TEXT[act.tone],
-                      )}
-                    >
-                      {act.tone === "offline" && st?.lastSeenAt
-                        ? `오프라인 · ${getRelativeTime(st.lastSeenAt)}`
-                        : act.text}
-                    </p>
-                  </div>
-                  {inRoom && !isMe && (
-                    <button
-                      type="button"
-                      onClick={() => setJoinTarget(st!)}
-                      className="shrink-0 rounded-md bg-accent-primary/15 px-2 py-1 text-[11px] font-bold text-accent-primary"
-                    >
-                      같이 들어가기
-                    </button>
-                  )}
-                  {canInvite && (
-                    <button
-                      type="button"
-                      disabled={inviting === m.userId}
-                      onClick={async () => {
-                        setInviting(m.userId);
-                        try {
-                          await inviteFriendToRoom(myRoom!.id, m.userId);
-                          addToast("내전 초대를 보냈습니다.", "success");
-                        } catch {
-                          addToast("초대를 보내지 못했습니다.", "error");
-                        } finally {
-                          setInviting(null);
-                        }
-                      }}
-                      className="shrink-0 rounded-md bg-bg-tertiary px-2 py-1 text-[11px] font-bold text-text-secondary hover:text-text-primary disabled:opacity-50"
-                    >
-                      {inviting === m.userId ? "보내는 중" : "방에 부르기"}
-                    </button>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        </section>
-      </div>
-
-      {/* ── 가운데: 클랜 채팅 ── */}
-      <section className="flex min-h-0 flex-col overflow-hidden rounded-xl border border-bg-tertiary bg-bg-secondary">
-        <h2 className="px-4 pb-2 pt-4 text-[15px] font-extrabold text-text-primary">
-          클랜 채팅
-        </h2>
-        <div className="min-h-0 flex-1">
-          <ClanChat clanId={clanId} myRole={myRole} />
-        </div>
-      </section>
-
-      {/* ── 오른쪽: 클랜 내전 · 공지 · 순위 ── */}
-      <div className="flex min-h-0 flex-col gap-4">
-        <section className="rounded-xl border border-bg-tertiary bg-bg-secondary p-4">
-          <h2 className="mb-3 text-[15px] font-extrabold text-text-primary">
-            클랜 내전
-          </h2>
-          <div className="grid grid-cols-2 gap-2">
-            <Mini
-              label="내전"
-              value={stats ? `${stats.totalGames}판` : "—"}
-              sub={
-                stats
-                  ? `${stats.totalWins}승 ${stats.totalLosses}패`
-                  : undefined
-              }
-            />
-            {discord?.available ? (
-              <Mini
-                label="디스코드"
-                value={`${discord.onlineCount ?? 0} 접속`}
-                sub={`서버 인원 ${discord.memberCount ?? 0}`}
-              />
-            ) : (
-              <Mini
-                label="창설"
-                value={new Date(clan.createdAt).toLocaleDateString("ko-KR")}
-                sub={`클랜장 ${clan.owner.username}`}
-              />
-            )}
-          </div>
-        </section>
-
-        {/* 공지 — 사이트 클랜 화면의 칸을 그대로(글쓰기·삭제 포함). 길면 이 칸만 스크롤 */}
-        <div className="max-h-[300px] min-h-0 shrink-0 overflow-y-auto rounded-xl">
-          <AnnouncementSection clanId={clanId} canPost={canPost} />
-        </div>
-
-        <section className="flex min-h-0 flex-1 flex-col rounded-xl border border-bg-tertiary bg-bg-secondary p-4">
-          <div className="mb-2 flex items-center">
-            <h2 className="text-[15px] font-extrabold text-text-primary">
-              내전 순위
-            </h2>
-            <span className="ml-auto text-xs text-text-muted">승률</span>
-          </div>
-          {rankings.length === 0 ? (
-            <p className="py-6 text-center text-xs text-text-muted">
-              아직 클랜 내전 기록이 없어요
-            </p>
-          ) : (
-            <div className="min-h-0 flex-1 space-y-1 overflow-y-auto">
-              {rankings.map((r, i) => (
-                <div
-                  key={r.userId}
-                  className="grid grid-cols-[18px_28px_minmax(0,1fr)_76px] items-center gap-2 py-1 text-[12.5px]"
-                >
-                  <span className="font-extrabold tabular-nums text-text-muted">
-                    {i + 1}
-                  </span>
-                  <Avatar
-                    src={r.user.avatar}
-                    fallback={r.user.username}
-                    size="sm"
-                  />
-                  <div className="min-w-0">
-                    <p className="truncate font-bold text-text-primary">
-                      {r.user.username}
-                    </p>
-                    <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-bg-tertiary">
-                      <div
-                        className="h-full rounded-full bg-accent-primary"
-                        style={{
-                          width: `${Math.round((r.wins / r.totalGames) * 100)}%`,
-                        }}
-                      />
+                    <div className="min-w-0">
+                      <p className="truncate font-bold text-text-primary">
+                        {r.user.username}
+                      </p>
+                      <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-bg-tertiary">
+                        <div
+                          className="h-full rounded-full bg-accent-primary"
+                          style={{
+                            width: `${Math.round((r.wins / r.totalGames) * 100)}%`,
+                          }}
+                        />
+                      </div>
                     </div>
+                    <span className="whitespace-nowrap text-right tabular-nums">
+                      <b className="text-text-primary">
+                        {Math.round((r.wins / r.totalGames) * 100)}%
+                      </b>{" "}
+                      <span className="text-text-muted">{r.totalGames}판</span>
+                    </span>
                   </div>
-                  <span className="whitespace-nowrap text-right tabular-nums">
-                    <b className="text-text-primary">
-                      {Math.round((r.wins / r.totalGames) * 100)}%
-                    </b>{" "}
-                    <span className="text-text-muted">{r.totalGames}판</span>
-                  </span>
-                </div>
-              ))}
-            </div>
-          )}
-        </section>
+                ))}
+              </div>
+            )}
+          </section>
+        </div>
       </div>
 
       {joinTarget?.currentRoomId && (

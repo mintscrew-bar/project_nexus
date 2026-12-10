@@ -38,6 +38,7 @@ import {
 import { TierBadge } from "@/components/domain/TierBadge";
 import { cn } from "@/lib/utils";
 import { clanGameFromLocation } from "@/lib/clan-game";
+import { ClanViewTabs } from "@/components/clan/ClanViewTabs";
 
 const RECRUIT_ROLE_OPTIONS = ["TOP", "JUNGLE", "MID", "ADC", "SUPPORT"];
 
@@ -681,28 +682,26 @@ export default function ClanDetailClient({
     <>
       <div className="flex-grow p-4 md:p-8 animate-fade-in">
         <div className="container mx-auto max-w-7xl">
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <p className="text-xs font-semibold uppercase tracking-wider text-text-tertiary">
-                {isClanHome ? "My clan" : "Clan profile"}
-              </p>
-              <h1 className="text-xl font-bold text-text-primary">
-                {isClanHome ? "내 클랜 홈" : `${clan.name} 클랜`}
-              </h1>
+          {/* 머리 — 내 클랜 홈은 [내 클랜 | 둘러보기] 탭(앱과 같은 것), 남의 클랜은 제목 + 둘러보기 */}
+          {isClanHome ? (
+            <ClanViewTabs active="home" gameTitle={clan.gameTitle} className="mb-4" />
+          ) : (
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+              <h1 className="text-xl font-bold text-text-primary">{clan.name} 클랜</h1>
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() =>
+                  router.push(
+                    `/clans?game=${clan.gameTitle.toLowerCase()}&view=explore`,
+                  )
+                }
+              >
+                <Compass className="mr-2 h-4 w-4" />
+                클랜 둘러보기
+              </Button>
             </div>
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={() =>
-                router.push(
-                  `/clans?game=${clan.gameTitle.toLowerCase()}&view=explore`,
-                )
-              }
-            >
-              <Compass className="mr-2 h-4 w-4" />
-              클랜 둘러보기
-            </Button>
-          </div>
+          )}
 
           {/* ── 클랜 헤더 카드 (배너 + 엠블럼 + 대표색) ── */}
           <Card className="mb-6 overflow-hidden">
