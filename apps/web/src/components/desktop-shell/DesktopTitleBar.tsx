@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils";
 import { useDesktopBridge } from "@/hooks/useDesktopBridge";
 import { useFriendStore } from "@/stores/friend-store";
 import { useAuthStore } from "@/stores/auth-store";
+import { MedalChip } from "@/components/cosmetics/MedalChip";
 import { lcuStatusLabel } from "./lcu-status-label";
 import { updateNoticeVersion } from "./update-notice";
 
@@ -84,6 +85,8 @@ export function DesktopTitleBar() {
       )}
 
       <div className="ml-auto flex h-10 items-stretch">
+        {/* 메달(출석·상점) — 웹 헤더처럼 친구 버튼 왼쪽. 누르면 출석·내역·상점 가기 창 */}
+        {loggedIn && <MedalChip compact />}
         {loggedIn && (
           <button
             type="button"

@@ -90,7 +90,10 @@ function relativeTime(iso: string) {
  * - 새로 받은 메달이 있으면 칩 위로 「+N」이 떠오르고, 아래에 사유별 내역이
  *   몇 초 동안 펼쳐진다(경기·칭찬 창이 끝난 뒤, 또는 접속하지 않은 사이 받은 것).
  */
-export function MedalChip() {
+/**
+ * compact — 앱 제목 줄(높이 40px)용. 친구창 버튼과 같은 높이로 붙이고 글자를 한 단계 줄인다(2026-12-10, 앱엔 메달이 없었다).
+ */
+export function MedalChip({ compact = false }: { compact?: boolean } = {}) {
   const { isAuthenticated, user } = useAuthStore();
   const userId = user?.id;
 
@@ -206,17 +209,27 @@ export function MedalChip() {
         aria-label={`가진 ${MEDAL_LABEL} ${balance.toLocaleString()}개${needsCheckIn ? ", 오늘 출석 전" : ""}`}
         className={cn(
           // 헤더의 다른 아이콘 버튼(친구·알림)과 같은 높이·모양 — 평소엔 바탕 없이, 올리거나 열면 옅은 바탕
-          "relative inline-flex min-h-10 sm:min-h-11 items-center gap-1 rounded-lg px-2 text-sm font-bold tabular-nums transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary",
+          "relative inline-flex items-center gap-1 font-bold tabular-nums transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary",
+          compact
+            ? "h-10 px-3 text-[13px]"
+            : "min-h-10 sm:min-h-11 rounded-lg px-2 text-sm",
           open || gain
             ? "bg-amber-400/15 text-amber-200"
             : "text-text-primary hover:bg-bg-tertiary",
         )}
       >
-        <Medal className="h-5 w-5 text-amber-300" />
+        <Medal
+          className={cn("text-amber-300", compact ? "h-4 w-4" : "h-5 w-5")}
+        />
         {balance.toLocaleString()}
         {/* 오늘 출석 전 — 눌러서 받으라는 점 */}
         {needsCheckIn && (
-          <span className="absolute -right-0.5 -top-0.5 flex h-2.5 w-2.5">
+          <span
+            className={cn(
+              "absolute flex h-2.5 w-2.5",
+              compact ? "right-1.5 top-2" : "-right-0.5 -top-0.5",
+            )}
+          >
             <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-amber-300 opacity-60" />
             <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-amber-300" />
           </span>
