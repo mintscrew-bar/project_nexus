@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { useFillHeight } from "@/hooks/useFillHeight";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { cn } from "@/lib/utils";
 import { ArrowRight, Radio, Sparkles } from "lucide-react";
@@ -36,12 +37,21 @@ export function StreamersClient() {
   const [sort, setSort] = useState<"viewers" | "recent">("viewers");
   const [recruitOnly, setRecruitOnly] = useState(false);
   const [sideFilter, setSideFilter] = useState<"all" | "following">("all");
+
   const { data, isLoading, isError } = useQuery({
     queryKey: ["streamers", game, user?.id ?? null],
     queryFn: () => streamerApi.list(game),
     // 라이브 상태는 서버가 1분마다 갱신하므로 화면도 비슷한 주기로 따라간다.
     refetchInterval: 60_000,
     staleTime: 30_000,
+  });
+
+  // 왼쪽 목록은 화면 아래까지 — 내용만큼만 늘면 어중간한 데서 끝났다(2026-12-10). 파트너 칸은 맨 아래
+  const asideRef = useRef<HTMLElement>(null);
+  // 목록을 불러온 뒤에야 칸이 생긴다 — 그때 다시 잰다
+  const asideHeight = useFillHeight(asideRef, {
+    enabled: !isLoading && !isError,
+    min: 360,
   });
 
   const followMutation = useMutation({
@@ -165,7 +175,11 @@ export function StreamersClient() {
       {!isLoading && !isError && (
         <div className="grid gap-5 lg:grid-cols-[250px_minmax(0,1fr)] lg:items-start">
           {/* ── 왼쪽: 스트리머 목록 ── */}
-          <aside className="hidden flex-col rounded-xl border border-bg-tertiary bg-bg-secondary p-2.5 lg:sticky lg:top-4 lg:flex lg:max-h-[calc(100dvh-9rem)]">
+          <aside
+            ref={asideRef}
+            style={asideHeight ? { height: asideHeight } : undefined}
+            className="hidden flex-col rounded-xl border border-bg-tertiary bg-bg-secondary p-2.5 lg:sticky lg:top-4 lg:flex"
+          >
             {/* 제목 줄 — 「스트리머 N」 + 작은 글자 토글(전체 · 알림 켠). 큰 탭 버튼은 오른쪽 정렬 칩과
                 겹쳐 보여 줄였다(시안 C, 2026-12-10). 방송 중인 사람은 늘 맨 위에 모인다 */}
             <div className="mb-1 flex items-center px-1.5 pb-1 pt-0.5">
@@ -221,7 +235,7 @@ export function StreamersClient() {
                 ))
               )}
             </div>
-            <div className="mt-2">{partner}</div>
+            <div className="mt-auto pt-2">{partner}</div>
           </aside>
 
           {/* ── 오른쪽: 게임·정렬 + 방송 격자 ── */}

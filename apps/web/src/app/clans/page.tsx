@@ -1,13 +1,7 @@
 "use client";
 
-import {
-  Suspense,
-  useState,
-  useCallback,
-  useEffect,
-  useRef,
-  type RefObject,
-} from "react";
+import { Suspense, useState, useCallback, useRef } from "react";
+import { useFillHeight } from "@/hooks/useFillHeight";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuthStore } from "@/stores/auth-store";
@@ -174,42 +168,6 @@ function JoinByCodeModal({ isOpen, onClose, onSuccess }: JoinByCodeModalProps) {
 }
 
 // ─────────────────────────────────────────────────────────────
-// 웹 넓은 화면: 둘러보기 칸을 화면 남은 높이에 맞춘다(앱처럼 목록만 안에서 스크롤)
-// ─────────────────────────────────────────────────────────────
-/**
- * ref 칸의 위쪽(문서 기준)부터 화면 아래까지 높이 — 1024px 이상에서만, 그 아래는 null(페이지째 스크롤).
- * 머리·파트너 띠 높이가 바뀌면(띠 닫기) 다시 잰다. 최소 520px.
- */
-function useFillHeight(ref: RefObject<HTMLElement | null>, enabled: boolean) {
-  const [height, setHeight] = useState<number | null>(null);
-  useEffect(() => {
-    if (!enabled) return;
-    const mq = window.matchMedia("(min-width: 1024px)");
-    const measure = () => {
-      const el = ref.current;
-      if (!el || !mq.matches) {
-        setHeight(null);
-        return;
-      }
-      const top = el.getBoundingClientRect().top + window.scrollY;
-      // 아래 여백 24px(md:p-6)
-      setHeight(Math.max(520, Math.round(window.innerHeight - top - 24)));
-    };
-    measure();
-    const ro = new ResizeObserver(measure);
-    ro.observe(document.body);
-    window.addEventListener("resize", measure);
-    mq.addEventListener("change", measure);
-    return () => {
-      ro.disconnect();
-      window.removeEventListener("resize", measure);
-      mq.removeEventListener("change", measure);
-    };
-  }, [ref, enabled]);
-  return height;
-}
-
-// ─────────────────────────────────────────────────────────────
 // 메인 페이지 컴포넌트
 // ─────────────────────────────────────────────────────────────
 interface ClanExplorerProps {
@@ -237,7 +195,10 @@ function ClanExplorer({ knownHasMyClan }: ClanExplorerProps = {}) {
   const desktop = useDesktopMode();
   // 웹 1024px 이상 — 목록|미리보기 칸 높이(화면 남은 만큼)
   const webGridRef = useRef<HTMLDivElement>(null);
-  const webFillHeight = useFillHeight(webGridRef, !desktop);
+  const webFillHeight = useFillHeight(webGridRef, {
+    enabled: !desktop,
+    min: 520,
+  });
   const fillPanel = desktop || webFillHeight != null;
   const { addToast } = useToast();
 
