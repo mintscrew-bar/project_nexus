@@ -13,14 +13,16 @@ export function GameSectionTabs({
   section,
   game,
   hrefFor,
+  className,
 }: {
   section: GameScopedSection;
   game: GameTitle;
   /** 게임별 주소를 따로 만들 때(방송 화면의 스트리머 탭 등) */
   hrefFor?: (game: GameTitle) => string;
+  className?: string;
 }) {
   return (
-    <nav aria-label="게임 선택" className="mb-5 flex gap-2">
+    <nav aria-label="게임 선택" className={cn("mb-5 flex gap-2", className)}>
       {enabledGames().map((item) => (
         <Link
           key={item.title}

@@ -41,9 +41,10 @@ function formatLastLive(lastLiveAt: string | null): string {
 }
 
 /**
- * 방송 중인 스트리머 카드 — 썸네일 미리보기를 크게 보여준다.
- * 카드 본문을 누르면 스트리머 페이지(방송 내전 기록·공지·일정)로 간다.
- * 방송은 썸네일 오른쪽 위 「○○에서 보기」 버튼으로 플랫폼에 바로 보낸다.
+ * 방송 중인 스트리머 타일(시안 D2, 2026-12-10) — 치지직·SOOP 생방송 목록의 정보 배치를 빌렸다:
+ * 썸네일 위 LIVE·시청자 수, 아래 채널 사진·제목 두 줄·이름·플랫폼.
+ * 넥서스만의 것: 썸네일 오른쪽 아래 「시참 모집 중」(열린 방으로), 알림 버튼.
+ * 타일을 누르면 스트리머 페이지(방송 내전 기록·공지·일정), 방송은 오른쪽 위 「○○에서 보기」로 바깥에서.
  * (임베드로 여기서 시청하게 하면 플랫폼 시청자 수에 안 잡혀 홍보에 손해라 시청은 늘 바깥으로)
  */
 interface StreamerCardProps {
@@ -73,76 +74,97 @@ export function LiveStreamerCard({
       ? withCacheBuster(live.thumbnailUrl, live.checkedAt)
       : live?.thumbnailUrl;
   const thumbnailFailed = !!thumbnail && failedThumbnail === thumbnail;
+  const platformLabel =
+    PLATFORM_LABELS[selectedChannel.platform] ?? selectedChannel.platform;
 
+  const pageHref = `/streamers/${streamer.userId}`;
   return (
-    // relative: 채널 버튼을 Link 밖에 두고(앵커 중첩 금지) 썸네일 위에 겹쳐 올리기 위함
-    <div className="group relative overflow-hidden rounded-2xl border border-bg-tertiary bg-bg-secondary transition-colors hover:border-accent-primary/40">
-      <Link href={`/streamers/${streamer.userId}`} className="block">
-        {/* 썸네일 미리보기 */}
-        <div className="relative aspect-video w-full overflow-hidden bg-bg-tertiary">
-          {thumbnail && !thumbnailFailed ? (
-            <Image
-              src={thumbnail}
-              alt=""
-              fill
-              unoptimized
-              sizes="(max-width: 768px) 100vw, 420px"
-              className="object-cover transition-transform duration-500 group-hover:scale-[1.04]"
-              onError={() => thumbnail && setFailedThumbnail(thumbnail)}
-            />
-          ) : (
-            <div className="flex h-full items-center justify-center text-text-muted">
-              <Radio className="h-8 w-8" />
-            </div>
-          )}
-
-          <span className="absolute left-3 top-3 flex items-center gap-1.5 rounded-full bg-red-600 px-2.5 py-1 text-xs font-bold text-white shadow-lg">
+    <div className="group min-w-0">
+      {/* 썸네일 — 링크들을 겹쳐 올리려고 자리만 relative(앵커 중첩 금지: 덮는 링크 + 형제 링크) */}
+      <div className="relative aspect-video w-full overflow-hidden rounded-xl bg-bg-tertiary">
+        {thumbnail && !thumbnailFailed ? (
+          <Image
+            src={thumbnail}
+            alt=""
+            fill
+            unoptimized
+            sizes="(max-width: 768px) 100vw, 420px"
+            className="object-cover transition-transform duration-500 group-hover:scale-[1.03]"
+            onError={() => thumbnail && setFailedThumbnail(thumbnail)}
+          />
+        ) : (
+          <div className="flex h-full items-center justify-center text-text-muted">
+            <Radio className="h-8 w-8" />
+          </div>
+        )}
+        <Link
+          href={pageHref}
+          aria-label={`${streamer.username} 스트리머 페이지`}
+          className="absolute inset-0"
+        />
+        <span className="pointer-events-none absolute left-2.5 top-2.5 flex items-center gap-1.5">
+          <span className="flex items-center gap-1 rounded bg-red-600 px-1.5 py-0.5 text-[11px] font-black text-white">
             <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-white" />
             LIVE
           </span>
-
           {typeof live?.viewerCount === "number" && (
-            <span className="absolute bottom-3 right-3 flex items-center gap-1 rounded-md bg-black/75 px-2 py-1 text-xs font-medium text-white">
+            <span className="flex items-center gap-1 rounded bg-black/70 px-1.5 py-0.5 text-[11px] font-bold tabular-nums text-white">
               <Eye className="h-3 w-3" />
               {live.viewerCount.toLocaleString()}
             </span>
           )}
-        </div>
+        </span>
+        {/* 방송 보러 가기 — 고른 플랫폼 채널로 새 창(올렸을 때, 터치 화면은 늘) */}
+        <a
+          href={selectedChannel.channelUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          title={`${platformLabel}에서 방송 보기`}
+          className="absolute right-2.5 top-2.5 flex items-center gap-1 rounded bg-black/70 px-2 py-0.5 text-[11px] font-semibold text-white opacity-0 transition-opacity hover:bg-accent-primary group-hover:opacity-100 [@media(hover:none)]:opacity-100"
+        >
+          {platformLabel}에서 보기
+          <ExternalLink className="h-3 w-3" />
+        </a>
+        {/* 시참 모집 중 — 방 대기실로(/tournaments/{id} 자체엔 페이지가 없어 lobby 로) */}
+        {streamer.activeRoom && (
+          <Link
+            href={roomPath(streamer.activeRoom)}
+            title={`${streamer.activeRoom.name} 참가하기`}
+            className="absolute bottom-2.5 right-2.5 flex items-center gap-1 rounded-md bg-accent-gold px-2 py-1 text-[11px] font-black text-black shadow-lg hover:brightness-110"
+          >
+            <Swords className="h-3 w-3" />
+            시참 모집 중
+          </Link>
+        )}
+      </div>
 
-        <div className="flex gap-3 p-4">
-          <StreamerAvatar streamer={displayStreamer} size={40} />
-
+      <div className="mt-2.5 flex gap-2.5">
+        <Link href={pageHref} className="flex min-w-0 flex-1 gap-2.5">
+          <div className="h-fit rounded-full ring-2 ring-red-500 ring-offset-2 ring-offset-bg-primary">
+            <StreamerAvatar streamer={displayStreamer} size={34} />
+          </div>
           <div className="min-w-0 flex-1">
-            <p className="truncate font-semibold text-text-primary">
-              {streamer.username}
-            </p>
-            <p className="mt-0.5 truncate text-sm text-text-secondary">
+            <p className="line-clamp-2 text-[13.5px] font-bold leading-snug text-text-primary">
               {live?.title || selectedChannel.channelName || streamer.username}
             </p>
             <p className="mt-1 truncate text-xs text-text-muted">
-              {PLATFORM_LABELS[selectedChannel.platform] ??
-                selectedChannel.platform}
+              {streamer.username} · {platformLabel}
               {live?.categoryName ? ` · ${live.categoryName}` : ""}
             </p>
           </div>
-        </div>
-      </Link>
-
-      {/* 방송 보러 가기 — 썸네일 오른쪽 위. 고른 플랫폼 채널로 새 창 */}
-      <a
-        href={selectedChannel.channelUrl}
-        target="_blank"
-        rel="noopener noreferrer"
-        title={`${PLATFORM_LABELS[selectedChannel.platform] ?? selectedChannel.platform}에서 방송 보기`}
-        className="absolute right-3 top-3 flex items-center gap-1 rounded-full bg-black/75 px-2.5 py-1 text-xs font-semibold text-white shadow-lg transition-colors hover:bg-accent-primary"
-      >
-        {PLATFORM_LABELS[selectedChannel.platform] ?? selectedChannel.platform}
-        에서 보기
-        <ExternalLink className="h-3 w-3" />
-      </a>
+        </Link>
+        {onToggleFollow && (
+          <FollowButton
+            streamer={streamer}
+            pending={followPending}
+            small
+            onClick={() => onToggleFollow(streamer)}
+          />
+        )}
+      </div>
 
       {liveChannels.length > 1 && (
-        <div className="flex flex-wrap gap-1.5 border-t border-bg-tertiary px-4 py-2">
+        <div className="mt-2 flex flex-wrap gap-1.5 pl-11">
           {liveChannels.map((channel) => (
             <button
               key={channel.platform}
@@ -152,7 +174,7 @@ export function LiveStreamerCard({
               className={cn(
                 "rounded-md transition-opacity hover:opacity-80",
                 channel.platform === selectedChannel.platform
-                  ? "ring-2 ring-accent-primary ring-offset-1 ring-offset-bg-secondary"
+                  ? "ring-2 ring-accent-primary ring-offset-1 ring-offset-bg-primary"
                   : "opacity-60",
               )}
             >
@@ -161,91 +183,77 @@ export function LiveStreamerCard({
           ))}
         </div>
       )}
-
-      <div className="flex items-center gap-2 border-t border-bg-tertiary px-4 py-3">
-        {/* 방 대기실로 보낸다 — /tournaments/{id} 자체엔 페이지가 없어 404 였다(lobby·bracket·scrim 만 있음) */}
-        {streamer.activeRoom && (
-          <Link
-            href={roomPath(streamer.activeRoom)}
-            className="flex min-w-0 flex-1 items-center gap-2 text-sm font-medium text-accent-primary"
-          >
-            <Swords className="h-4 w-4 flex-shrink-0" />
-            <span className="truncate">{streamer.activeRoom.name}</span>
-            <span className="ml-auto flex-shrink-0 text-xs">참가하기 →</span>
-          </Link>
-        )}
-        {!streamer.activeRoom && (
-          // 방송 내전 기록·공지·일정이 있는 스트리머 페이지로
-          <Link
-            href={`/streamers/${streamer.userId}`}
-            className="flex-1 text-xs font-medium text-text-secondary transition-colors hover:text-accent-primary"
-          >
-            스트리머 페이지 →
-          </Link>
-        )}
-        {onToggleFollow && (
-          <FollowButton
-            streamer={streamer}
-            pending={followPending}
-            onClick={() => onToggleFollow(streamer)}
-          />
-        )}
-      </div>
     </div>
   );
 }
 
-/** 오프라인 스트리머 카드 — 목록이 비어 보이지 않게 하는 역할 */
-export function OfflineStreamerCard({
+/**
+ * 왼쪽 스트리머 목록 한 줄(시안 D2) — 방송 중이면 빨간 테두리·제목·시청자 수, 아니면 흐리게 「N시간 전 방송」.
+ * 누르면 스트리머 페이지. 꺼진 스트리머만 알림 버튼(방송 중엔 시청자 수 자리).
+ */
+export function StreamerSideRow({
   streamer,
   onToggleFollow,
   followPending,
 }: StreamerCardProps) {
   const channels = getStreamerChannels(streamer);
-
+  const liveChannel = channels.find((c) => c.live?.isLive);
+  const live = liveChannel?.live;
   return (
-    <div className="flex min-w-0 items-center gap-3 rounded-xl border border-bg-tertiary bg-bg-secondary p-3 transition-colors hover:border-bg-elevated hover:bg-bg-tertiary/60">
-      {/* 방송 중이 아니면 채널보다 스트리머 페이지(방송 내전 기록·일정)가 볼 게 많다.
-          채널은 오른쪽 플랫폼 배지로 바로 간다 */}
+    <div className="group flex min-w-0 items-center gap-2.5 rounded-lg px-2 py-1.5 hover:bg-bg-tertiary/60">
       <Link
         href={`/streamers/${streamer.userId}`}
-        className="flex min-w-0 flex-1 items-center gap-3"
+        className="flex min-w-0 flex-1 items-center gap-2.5"
       >
-        <StreamerAvatar streamer={streamer} size={44} />
-
+        <div
+          className={cn(
+            "rounded-full",
+            live
+              ? "ring-2 ring-red-500 ring-offset-2 ring-offset-bg-secondary"
+              : "opacity-60 grayscale-[60%]",
+          )}
+        >
+          <StreamerAvatar streamer={streamer} size={30} />
+        </div>
         <div className="min-w-0 flex-1">
-          <p className="truncate font-medium text-text-primary">
+          <p
+            className={cn(
+              "truncate text-[13px] font-bold",
+              live ? "text-text-primary" : "text-text-secondary",
+            )}
+          >
             {streamer.username}
           </p>
-          <p className="truncate text-xs text-text-muted">
-            {formatLastLive(streamer.lastLiveAt)}
+          <p className="truncate text-[11.5px] text-text-muted">
+            {live
+              ? live.title || "방송 중"
+              : formatLastLive(streamer.lastLiveAt)}
           </p>
         </div>
       </Link>
-      <div className="flex min-w-0 flex-wrap justify-end gap-1">
-        {channels.map((channel) => (
-          <a
-            key={channel.platform}
-            href={channel.channelUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            title={channel.channelName ?? channel.platform}
-            className="rounded-md transition-opacity hover:opacity-80"
-          >
-            <StreamerPlatformBadge platform={channel.platform} />
-          </a>
-        ))}
-      </div>
-      {onToggleFollow && (
-        <FollowButton
-          streamer={streamer}
-          pending={followPending}
-          onClick={() => onToggleFollow(streamer)}
-        />
+      {live ? (
+        <span className="flex shrink-0 items-center gap-1 text-[11px] font-extrabold tabular-nums text-red-400">
+          <span className="h-1.5 w-1.5 rounded-full bg-red-500" />
+          {typeof live.viewerCount === "number"
+            ? live.viewerCount.toLocaleString()
+            : "LIVE"}
+        </span>
+      ) : (
+        onToggleFollow && (
+          <FollowButton
+            streamer={streamer}
+            pending={followPending}
+            small
+            onClick={() => onToggleFollow(streamer)}
+          />
+        )
       )}
     </div>
   );
 }
+
+/** 마지막 방송 시각 — 목록 밖(빈 화면 안내 등)에서도 쓴다 */
+export { formatLastLive };
 
 function getStreamerChannels(
   streamer: StreamerListItem,
@@ -256,10 +264,13 @@ function getStreamerChannels(
 function FollowButton({
   streamer,
   pending,
+  small,
   onClick,
 }: {
   streamer: StreamerListItem;
   pending?: boolean;
+  /** 왼쪽 목록 줄 — 한 단계 작게 */
+  small?: boolean;
   onClick: () => void;
 }) {
   const Icon = streamer.isFollowing ? BellOff : Bell;
@@ -271,13 +282,14 @@ function FollowButton({
       aria-label={streamer.isFollowing ? "방송 알림 끄기" : "방송 알림 받기"}
       title={streamer.isFollowing ? "방송 알림 끄기" : "방송 알림 받기"}
       className={cn(
-        "flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg border transition-colors disabled:opacity-50",
+        "flex flex-shrink-0 items-center justify-center rounded-lg border transition-colors disabled:opacity-50",
+        small ? "h-7 w-7" : "h-8 w-8",
         streamer.isFollowing
           ? "border-accent-primary/40 bg-accent-primary/15 text-accent-primary"
           : "border-bg-elevated text-text-muted hover:border-accent-primary/40 hover:text-accent-primary",
       )}
     >
-      <Icon className="h-4 w-4" />
+      <Icon className={small ? "h-3.5 w-3.5" : "h-4 w-4"} />
     </button>
   );
 }
