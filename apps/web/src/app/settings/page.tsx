@@ -40,16 +40,13 @@ import {
   RefreshCw,
   Loader2,
   Server,
-  Radio,
   Volume2,
   VolumeX,
 } from "lucide-react";
 import { AddAccountModal } from "@/components/domain/AddAccountModal";
-import { BroadcastTokenSection } from "./_components/BroadcastTokenSection";
 import { DesktopAppSection } from "./_components/DesktopAppSection";
 import { WindowSizeSection } from "./_components/WindowSizeSection";
 import { DesktopDiagnostics } from "./_components/DesktopDiagnostics";
-import { StreamerSettingsSection } from "./_components/StreamerSettingsSection";
 import { CosmeticFxSection } from "./_components/CosmeticFxSection";
 import { useRiotStore } from "@/stores/riot-store";
 import { enabledGames } from "@nexus/types";
@@ -63,12 +60,7 @@ import { useIsClient } from "@/hooks/useIsClient";
 import { useDesktopMode } from "@/hooks/useDesktopMode";
 
 type SettingsTab =
-  | "accounts"
-  | "notifications"
-  | "privacy"
-  | "appearance"
-  | "broadcast"
-  | "about";
+  "accounts" | "notifications" | "privacy" | "appearance" | "about";
 
 interface UserSettings {
   notifyFriendRequest: boolean;
@@ -151,7 +143,6 @@ function tabFromUrl(): SettingsTab | null {
     tab === "notifications" ||
     tab === "privacy" ||
     tab === "appearance" ||
-    tab === "broadcast" ||
     tab === "about"
     ? tab
     : null;
@@ -191,19 +182,17 @@ export default function SettingsPage() {
   // setActiveTab 했다(react-hooks/set-state-in-effect). 주소는 하이드레이션 뒤에 읽는다.
   const [chosenTab, setActiveTab] = useState<SettingsTab | null>(null);
   const isClient = useIsClient();
-  // 앱에선 방송 설정이 왼쪽 메뉴 「방송」(조작·꾸미기·연결)에 다 있다 — 설정에 방송 탭을 또 두지 않는다
+  // 방송 설정(채널·OBS 연결)은 「방송」 화면의 연결 탭으로 옮겼다(웹·앱 모두, 2026-12-10).
   const desktop = useDesktopMode();
   const urlTab = isClient ? tabFromUrl() : null;
-  const activeTab: SettingsTab =
-    chosenTab ??
-    (desktop && urlTab === "broadcast" ? null : urlTab) ??
-    "notifications";
-  // 앱에서 예전 링크(?tab=broadcast)로 들어오면 방송 화면의 「연결」로 보낸다
+  const activeTab: SettingsTab = chosenTab ?? urlTab ?? "notifications";
+  // 예전 링크(?tab=broadcast)로 들어오면 방송 화면의 「연결」로 보낸다
+  const legacyBroadcast =
+    isClient &&
+    new URLSearchParams(window.location.search).get("tab") === "broadcast";
   useEffect(() => {
-    if (desktop && urlTab === "broadcast") {
-      router.replace("/streaming?tab=connection");
-    }
-  }, [desktop, urlTab, router]);
+    if (legacyBroadcast) router.replace("/streaming?tab=connection");
+  }, [legacyBroadcast, router]);
   const [isLogoutModalOpen, setIsLogoutModalOpen] = useState(false);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   // 회원 탈퇴 모달 상태
@@ -486,9 +475,6 @@ export default function SettingsPage() {
     { id: "notifications" as const, label: "알림", icon: Bell },
     { id: "privacy" as const, label: "개인정보", icon: Shield },
     { id: "appearance" as const, label: "화면 설정", icon: Palette },
-    ...(desktop
-      ? []
-      : [{ id: "broadcast" as const, label: "방송", icon: Radio }]),
     { id: "about" as const, label: "서비스 정보", icon: Info },
   ];
 
@@ -1394,13 +1380,6 @@ export default function SettingsPage() {
                   <CosmeticFxSection />
                 </CardContent>
               </Card>
-            )}
-
-            {activeTab === "broadcast" && (
-              <div className="space-y-4">
-                <StreamerSettingsSection />
-                <BroadcastTokenSection />
-              </div>
             )}
 
             {activeTab === "about" && (

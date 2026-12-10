@@ -75,6 +75,7 @@ export function DesktopNav() {
       icon: MonitorPlay,
       active: (p, t) =>
         p === "/streaming" ||
+        p.startsWith("/streamers") ||
         p.startsWith("/settings/broadcast") ||
         (p === "/settings" && t === "broadcast") ||
         p.startsWith("/broadcast-control"),

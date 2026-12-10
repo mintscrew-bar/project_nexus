@@ -57,7 +57,7 @@ export function LiveStreamersSection({
         </h2>
 
         <Link
-          href="/streamers"
+          href="/streaming?tab=streamers"
           className="flex items-center gap-1 text-xs font-medium text-text-secondary transition-colors hover:text-accent-primary"
         >
           전체 보기

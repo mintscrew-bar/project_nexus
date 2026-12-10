@@ -12,16 +12,23 @@ import { cn } from "@/lib/utils";
 export function GameSectionTabs({
   section,
   game,
+  hrefFor,
 }: {
   section: GameScopedSection;
   game: GameTitle;
+  /** 게임별 주소를 따로 만들 때(방송 화면의 스트리머 탭 등) */
+  hrefFor?: (game: GameTitle) => string;
 }) {
   return (
     <nav aria-label="게임 선택" className="mb-5 flex gap-2">
       {enabledGames().map((item) => (
         <Link
           key={item.title}
-          href={scopedSectionPath(section, item.title)}
+          href={
+            hrefFor
+              ? hrefFor(item.title)
+              : scopedSectionPath(section, item.title)
+          }
           aria-current={game === item.title ? "page" : undefined}
           className={cn(
             "rounded-lg border px-4 py-2 text-sm font-semibold",

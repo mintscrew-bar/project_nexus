@@ -50,7 +50,7 @@ export function LiveStreamers({ count = 2 }: { count?: number }) {
           방송 중
         </h2>
         <Link
-          href="/streamers"
+          href="/streaming?tab=streamers"
           className="text-xs font-bold text-accent-primary"
         >
           전체 →

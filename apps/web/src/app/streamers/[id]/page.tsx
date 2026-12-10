@@ -10,7 +10,7 @@ export const metadata: Metadata = {
     images: DEFAULT_OG_IMAGES,
     title: "NEXUS 스트리머",
     description: "방송 내전 기록과 다음 내전을 한곳에서 확인하세요.",
-    url: absoluteUrl("/streamers"),
+    url: absoluteUrl("/streaming"),
   },
 };
 

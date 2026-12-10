@@ -53,7 +53,7 @@ const staticRoutes = [
   { path: "/community", priority: 0.78, changeFrequency: "daily" },
   { path: "/clans", priority: 0.72, changeFrequency: "daily" },
   { path: "/lol/tournaments", priority: 0.72, changeFrequency: "daily" },
-  { path: "/streamers", priority: 0.68, changeFrequency: "hourly" },
+  { path: "/streaming", priority: 0.68, changeFrequency: "hourly" },
   { path: "/contact", priority: 0.45, changeFrequency: "yearly" },
   { path: "/terms", priority: 0.2, changeFrequency: "yearly" },
   { path: "/privacy", priority: 0.2, changeFrequency: "yearly" },

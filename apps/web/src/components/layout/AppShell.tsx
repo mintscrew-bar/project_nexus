@@ -9,7 +9,6 @@ import { Footer } from "./Footer";
 import { FriendsPanel } from "@/components/domain/FriendsPanel";
 import { FloatingDmPanel } from "@/components/domain/FloatingDmPanel";
 import { FloatingClanChatPanel } from "@/components/domain/FloatingClanChatPanel";
-import { CreatorPromoStrip } from "./CreatorPromoStrip";
 import { ActiveRoomBanner } from "./ActiveRoomBanner";
 import { RoomStartAlertModal } from "@/components/rooms/RoomStartAlertModal";
 import { RoomInvitePopup } from "@/components/rooms/RoomInvitePopup";
@@ -117,13 +116,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     pathname === "/dev/auction-layout" ||
     // 로비 구성 시안 — 실제 로비와 같은 높이 예산
     pathname === "/dev/lobby-layout";
-  // 파트너 모집 띠는 게임 진행 화면에선 숨긴다 — 세로 공간을 먹고 몰입을 깬다.
-  // 스크림은 대시보드(고정 높이)가 아니라 따로 짚는다.
-  const isScrimRoute = /^\/tournaments\/[^/]+\/scrim(?:\/|$)/.test(
-    gamePathname,
-  );
-  const showCreatorPromo =
-    pathname !== "/" && !isDashboardRoute && !isScrimRoute;
+  // 파트너 모집 띠는 없앴다 — 모든 화면 위쪽 61px 를 늘 먹었다. 입구는 「방송」 → 스트리머 탭 맨 위(2026-12-10).
 
   const usesShell = !(isAuthRoute || isLandingFullscreen || isBroadcastRoute);
 
@@ -255,7 +248,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         >
           {/* 사이트 머리 띠 — 데스크톱 앱(nexus-desktop)에서는 CSS 로 첫 화면부터 숨는다 */}
           <div data-site-chrome>
-            {showCreatorPromo && <CreatorPromoStrip />}
             <ActiveRoomBanner />
           </div>
           {/*

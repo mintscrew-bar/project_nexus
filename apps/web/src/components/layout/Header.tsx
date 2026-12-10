@@ -20,6 +20,7 @@ import { NotificationBell } from "@/components/NotificationBell";
 import { MedalChip } from "@/components/cosmetics/MedalChip";
 import { gamePath, useNavigationGame } from "@/hooks/useCurrentGame";
 import { scopedSectionPath } from "@/lib/scoped-section-routes";
+import { streamingPath } from "@/lib/streaming-path";
 import { useIsClient } from "@/hooks/useIsClient";
 
 // 게임별 화면은 `/lol/*` 처럼 현재 게임 프리픽스가 붙는다.
@@ -45,9 +46,11 @@ export function Header() {
      * 롤로 해석해서, 배그를 보던 사람이 눌러도 롤 클랜이 떴다.
      */
     { href: scopedSectionPath("clans", currentGame), label: "클랜" },
+    // 스트리머 목록 + 방송 도구를 합친 「방송」(2026-12-10). 스트리머 개인 페이지에서도 켜진다
     {
-      href: scopedSectionPath("streamers", currentGame),
-      label: "스트리머",
+      href: streamingPath(undefined, currentGame),
+      label: "방송",
+      alsoActive: ["/streamers"],
     },
     {
       href: scopedSectionPath("community", currentGame),
@@ -101,9 +104,10 @@ export function Header() {
   const clientIncomingCount = mounted ? incomingCount : 0;
   const clientUser = mounted ? user : null;
 
-  const isActive = (href: string) => {
-    const path = href.split("?")[0];
-    return pathname === path || pathname.startsWith(`${path}/`);
+  const isActive = (href: string, alsoActive?: string[]) => {
+    return [href.split("?")[0], ...(alsoActive ?? [])].some(
+      (path) => pathname === path || pathname.startsWith(`${path}/`),
+    );
   };
 
   return (
@@ -132,7 +136,10 @@ export function Header() {
                 href={item.href}
                 className={cn(
                   "whitespace-nowrap px-3 py-2 rounded-lg font-medium transition-colors duration-150",
-                  isActive(item.href)
+                  isActive(
+                    item.href,
+                    "alsoActive" in item ? item.alsoActive : undefined,
+                  )
                     ? "bg-accent-primary/10 text-accent-primary"
                     : "text-text-secondary hover:text-text-primary hover:bg-bg-tertiary",
                 )}

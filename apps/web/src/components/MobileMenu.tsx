@@ -35,6 +35,7 @@ import { GameSwitcher } from "@/components/layout/GameSwitcher";
 import { gamePath, useNavigationGame } from "@/hooks/useCurrentGame";
 import { myProfilePath } from "@/lib/profile-routes";
 import { scopedSectionPath } from "@/lib/scoped-section-routes";
+import { streamingPath } from "@/lib/streaming-path";
 import { useIsClient } from "@/hooks/useIsClient";
 import { useResetOn } from "@/hooks/useResetOn";
 import { BgmControls } from "@/components/bgm/BgmToggle";
@@ -135,9 +136,10 @@ export function MobileMenu({ className }: MobileMenuProps) {
       label: "클랜",
       icon: Users,
     },
+    // 스트리머 목록 + 방송 도구 = 「방송」(2026-12-10)
     {
-      href: scopedSectionPath("streamers", currentGame),
-      label: "스트리머",
+      href: streamingPath(undefined, currentGame),
+      label: "방송",
       icon: Radio,
     },
     {
@@ -162,6 +164,8 @@ export function MobileMenu({ className }: MobileMenuProps) {
 
   const isActive = (href: string) => {
     const path = href.split("?")[0];
+    // 방송은 스트리머 개인 페이지(/streamers/…)에서도 켠다
+    if (path === "/streaming" && pathname.startsWith("/streamers")) return true;
     return (
       pathname === path || (path !== "/" && pathname.startsWith(`${path}/`))
     );

@@ -1,23 +1,16 @@
-import type { Metadata } from "next";
-import { absoluteUrl, DEFAULT_OG_IMAGES } from "@/lib/seo";
-import { StreamersClient } from "./_StreamersClient";
+import { redirect } from "next/navigation";
 
-export const metadata: Metadata = {
-  title: "스트리머",
-  description:
-    "NEXUS와 함께하는 스트리머들의 방송을 확인하고, 지금 열려 있는 시참 내전에 참가해보세요.",
-  alternates: {
-    canonical: absoluteUrl("/streamers"),
-  },
-  openGraph: {
-    images: DEFAULT_OG_IMAGES,
-    title: "NEXUS 스트리머",
-    description:
-      "방송 중인 스트리머와 진행 중인 시참 내전을 한곳에서 확인하세요.",
-    url: absoluteUrl("/streamers"),
-  },
-};
-
-export default function StreamersPage() {
-  return <StreamersClient />;
+/**
+ * 예전 스트리머 목록 주소 — 「방송」 화면의 스트리머 탭으로 합쳤다(2026-12-10).
+ * 게임 쿼리(?game=pubg)는 그대로 넘긴다. 스트리머 개인 페이지(/streamers/[id])는 그대로.
+ */
+export default async function StreamersPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ game?: string }>;
+}) {
+  const { game } = await searchParams;
+  const q = new URLSearchParams({ tab: "streamers" });
+  if (game) q.set("game", game);
+  redirect(`/streaming?${q}`);
 }

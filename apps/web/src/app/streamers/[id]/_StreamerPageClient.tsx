@@ -177,7 +177,7 @@ export function StreamerPageClient({ streamerId }: { streamerId: string }) {
             스트리머를 찾을 수 없어요
           </h2>
           <Link
-            href="/streamers"
+            href="/streaming?tab=streamers"
             className="text-sm text-accent-primary hover:underline"
           >
             스트리머 목록으로

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Radio, Sparkles } from "lucide-react";
+import { ArrowRight, Radio, Sparkles } from "lucide-react";
 import { streamerApi } from "@/lib/api-client";
 import { LoadingSpinner } from "@/components/ui";
 import {
@@ -16,9 +16,13 @@ import { useRouter } from "next/navigation";
 import { StreamersTour } from "@/components/onboarding/PrimaryPageTours";
 import { useNavigationGame } from "@/hooks/useCurrentGame";
 import { GameSectionTabs } from "@/components/GameSectionTabs";
-import { scopedSectionPath } from "@/lib/scoped-section-routes";
+import { streamingPath } from "@/lib/streaming-path";
 import { AdSlotCard } from "@/components/ads/AdSlot";
 
+/**
+ * 스트리머 목록 — 방송 화면(/streaming)의 「스트리머」 탭.
+ * 예전 /streamers 는 이 탭으로 보낸다. 맨 위에 파트너 모집 칸(예전 사이트 위쪽 띠를 옮김).
+ */
 export function StreamersClient() {
   const game = useNavigationGame();
   const router = useRouter();
@@ -58,7 +62,7 @@ export function StreamersClient() {
   const toggleFollow = (streamer: StreamerListItem) => {
     if (!isAuthenticated) {
       router.push(
-        `/auth/login?redirect=${encodeURIComponent(scopedSectionPath("streamers", game))}`,
+        `/auth/login?redirect=${encodeURIComponent(streamingPath("streamers", game))}`,
       );
       return;
     }
@@ -72,17 +76,34 @@ export function StreamersClient() {
   );
 
   return (
-    <div className="mx-auto w-full max-w-6xl px-4 py-8 md:px-6">
+    <div>
       <StreamersTour />
-      <GameSectionTabs section="streamers" game={game} />
-      <header data-tour="streamers-intro" className="mb-8">
-        <h1 className="text-2xl font-bold text-text-primary md:text-3xl">
-          스트리머
-        </h1>
-        <p className="mt-2 text-sm text-text-secondary">
-          NEXUS와 함께하는 스트리머들입니다. 방송 중이면 위에 올라옵니다.
-        </p>
-      </header>
+      <GameSectionTabs
+        section="streamers"
+        game={game}
+        hrefFor={(g) => streamingPath("streamers", g)}
+      />
+      {/* 파트너 모집 — 예전엔 사이트 맨 위 띠였다(세로 61px 를 늘 먹어 2026-12-10 여기로) */}
+      <Link
+        data-tour="streamers-intro"
+        href="/partners"
+        className="group mb-8 flex items-center gap-4 rounded-xl bg-gradient-to-r from-accent-primary/15 via-accent-primary/5 to-transparent px-5 py-4 transition-colors hover:from-accent-primary/20"
+      >
+        <Sparkles className="h-5 w-5 shrink-0 text-accent-primary" />
+        <div className="min-w-0">
+          <p className="text-sm font-bold text-text-primary">
+            스트리머·클랜 파트너 모집
+          </p>
+          <p className="mt-0.5 text-xs text-text-secondary">
+            NEXUS와 함께 시참 내전을 열 스트리머와 클랜을 찾고 있어요. 방송
+            중이면 아래 목록 맨 위에 올라옵니다.
+          </p>
+        </div>
+        <span className="ml-auto inline-flex shrink-0 items-center gap-1 text-xs font-bold text-accent-primary">
+          안내 보기
+          <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
+        </span>
+      </Link>
 
       <div data-tour="streamers-list">
         {isLoading && (
