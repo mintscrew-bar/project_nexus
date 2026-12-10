@@ -12,7 +12,8 @@ const lobbyHref = (room: { id: string; gameTitle?: string | null }) =>
   `/${GAMES[(room.gameTitle ?? "LOL") as "LOL" | "PUBG"].slug}/tournaments/${room.id}/lobby`;
 
 /**
- * 앱 홈 「들어갈 수 있는 내전」(시안 M2 오른쪽 위) — 방 카드 두 장.
+ * 앱 홈 「들어갈 수 있는 내전」(시안 C1 왼쪽 위, 2026-12-10) — 방 카드 네 장(두 줄 두 장씩).
+ * 예전엔 오른쪽 좁은 칸에 두 장이라 방 이름이 「토요 4…」처럼 잘렸다. 두 장 이하면 한 줄이 칸을 채운다.
  * 참가 중인 방이 있으면 첫 카드가 그 방(방으로 가기), 나머지는 자리가 남은 모집 방.
  */
 export function RoomCardsBlock() {
@@ -38,12 +39,12 @@ export function RoomCardsBlock() {
   const cards = [
     ...(active ? [{ ...active, joined: true }] : []),
     ...open,
-  ].slice(0, 2);
+  ].slice(0, 4);
 
   return (
     <section
       data-home-rooms
-      className="flex h-[248px] shrink-0 flex-col rounded-lg bg-bg-tertiary px-4 py-3.5"
+      className="flex h-[320px] shrink-0 flex-col rounded-lg bg-bg-tertiary px-4 py-3.5"
     >
       <div className="mb-3 flex items-center justify-between">
         <h2 className="text-[13px] font-extrabold text-text-secondary">
@@ -70,14 +71,14 @@ export function RoomCardsBlock() {
         </p>
       ) : (
         // 내전 탭과 같은 카드 — 배지(참가 중·스트리머 모드·방송 중·비공개·Discord·방식)·들어가기 규칙이 같다
-        <div className="grid min-h-0 flex-1 grid-cols-2 gap-3">
+        <div className="grid min-h-0 flex-1 auto-rows-fr grid-cols-2 gap-3">
           {cards.map((room) => (
             <DesktopRoomCard
               key={room.id}
               room={room}
               currentUserId={userId}
               onClick={() => router.push(lobbyHref(room))}
-              className="bg-bg-secondary"
+              className="min-h-0 bg-bg-secondary"
             />
           ))}
         </div>
