@@ -3105,6 +3105,19 @@ export const statsApi = {
     return response.data;
   },
 
+  /** 넥서스에 등록된 롤 계정 자동 완성 — 「이름」 또는 「이름#태」(롤 계정을 숨긴 사람은 빠진다) */
+  searchRiotAccounts: async (
+    query: string,
+    limit: number = 8,
+  ): Promise<
+    { gameName: string; tagLine: string; tier: string; rank: string }[]
+  > => {
+    const response = await apiClient.get("/stats/riot-accounts/search", {
+      params: { q: query, limit },
+    });
+    return response.data;
+  },
+
   searchUsers: async (query: string, limit: number = 10) => {
     const response = await apiClient.get("/stats/users/search", {
       params: { q: query, limit },

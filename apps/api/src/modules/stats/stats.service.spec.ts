@@ -786,4 +786,63 @@ describe("StatsService", () => {
       expect(prisma.championScanState.findMany).not.toHaveBeenCalled();
     });
   });
+
+  describe("searchRiotAccounts — 넥서스에 등록된 롤 계정 자동 완성", () => {
+    it("이름이 두 글자보다 짧으면 DB 를 보지 않고 빈 목록", async () => {
+      await expect(service.searchRiotAccounts("h")).resolves.toEqual([]);
+      await expect(service.searchRiotAccounts(" #KR1")).resolves.toEqual([]);
+      expect(prisma.riotAccount.findMany).not.toHaveBeenCalled();
+    });
+
+    it("이름 일부로 찾고, 계정을 숨긴 사람·정지된 사람은 뺀다", async () => {
+      prisma.riotAccount.findMany.mockResolvedValue([
+        {
+          gameName: "Hide on bush",
+          tagLine: "KR1",
+          tier: "CHALLENGER",
+          rank: "I",
+        },
+      ]);
+      const result = await service.searchRiotAccounts(" hide ");
+      const where = prisma.riotAccount.findMany.mock.calls[0][0].where;
+      expect(where.gameName).toEqual({ contains: "hide", mode: "insensitive" });
+      expect(where.tagLine).toBeUndefined();
+      expect(where.user).toEqual({
+        isBanned: false,
+        NOT: { settings: { is: { showRiotAccounts: false } } },
+      });
+      expect(result).toEqual([
+        {
+          gameName: "Hide on bush",
+          tagLine: "KR1",
+          tier: "CHALLENGER",
+          rank: "I",
+        },
+      ]);
+    });
+
+    it("「이름#태」면 태그는 앞부분으로 좁힌다", async () => {
+      prisma.riotAccount.findMany.mockResolvedValue([]);
+      await service.searchRiotAccounts("Hide on bush#kr");
+      const where = prisma.riotAccount.findMany.mock.calls[0][0].where;
+      expect(where.gameName).toEqual({
+        contains: "Hide on bush",
+        mode: "insensitive",
+      });
+      expect(where.tagLine).toEqual({ startsWith: "kr", mode: "insensitive" });
+    });
+
+    it("이름이 검색어로 시작하는 계정을 먼저, 그다음 짧은 이름 순으로 limit 개", async () => {
+      prisma.riotAccount.findMany.mockResolvedValue([
+        { gameName: "나는하늘", tagLine: "KR1", tier: "GOLD", rank: "II" },
+        { gameName: "하늘바람바람", tagLine: "KR1", tier: "SILVER", rank: "I" },
+        { gameName: "하늘", tagLine: "0001", tier: "UNRANKED", rank: "" },
+      ]);
+      const result = await service.searchRiotAccounts("하늘", 2);
+      expect(result.map((a: any) => a.gameName)).toEqual([
+        "하늘",
+        "하늘바람바람",
+      ]);
+    });
+  });
 });

@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Search } from "lucide-react";
 import { getChampionKoreanName } from "@nexus/types";
 import { cn } from "@/lib/utils";
 import { useAuthStore } from "@/stores/auth-store";
@@ -22,13 +21,14 @@ import {
   useRecordsProfile,
 } from "./records-data";
 import { Stat, TIER_KO } from "./parts";
+import { RecordsSearch } from "./RecordsSearch";
 
 type Tab = "inhouse" | "riot";
 
 /**
  * 데스크톱 앱 전적 탭(시안 R2 — docs/features/desktop-app-mockups/records.html?v=r2).
  * 전적 탭을 누르면 검색 첫 화면 대신 내 전적이 바로 나온다(1600×900, 페이지는 스크롤하지 않고 블록 안에서만).
- * 맨 위: 제목 · 내 계정 · 내전/랭크·일반 · 소환사 검색
+ * 맨 위: 제목 · 내 계정 · 내전/랭크·일반 · 소환사 검색(RecordsSearch)
  * 다음 줄: 숫자 여섯(승률·KDA·피해량·CS·시야·칭찬) + 최근 승패 막대
  * 아래: 경기 기록(왼쪽, 넓게) · 챔피언과 라인(오른쪽)
  */
@@ -43,7 +43,6 @@ export function DesktopRecords() {
   const primary = accounts.find((a) => a.isPrimary) ?? accounts[0];
 
   const [tab, setTab] = useState<Tab>("inhouse");
-  const [query, setQuery] = useState("");
 
   const profile = useRecordsProfile(user?.id).data;
   const history = useRecordsHistory(user?.id);
@@ -68,21 +67,6 @@ export function DesktopRecords() {
         ? "Perfect"
         : "—";
   const commend = profile?.reputation?.commendations;
-
-  // 「이름#태그」면 소환사 전적, 아니면 넥서스 닉네임 검색(기존 검색 화면)
-  const search = () => {
-    const q = query.trim();
-    if (!q) return;
-    const [gameName, tagLine] = q.split("#");
-    if (gameName && tagLine) {
-      router.push(
-        `/lol/matches/summoner/${encodeURIComponent(gameName.trim())}/${encodeURIComponent(tagLine.trim())}`,
-      );
-    } else {
-      // 넥서스 닉네임은 기존 검색 화면(닉네임 검색 목록)에서
-      router.push("/lol/matches?view=search");
-    }
-  };
 
   return (
     <div
@@ -135,19 +119,8 @@ export function DesktopRecords() {
             </button>
           ))}
         </div>
-        <label className="ml-auto flex h-10 w-[520px] items-center gap-2 rounded-lg bg-bg-secondary px-3.5 text-text-muted focus-within:ring-1 focus-within:ring-accent-primary">
-          <Search className="h-4 w-4 shrink-0" aria-hidden />
-          <input
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") search();
-            }}
-            aria-label="소환사·넥서스 닉네임 검색"
-            placeholder="소환사 이름#태그 또는 넥서스 닉네임"
-            className="min-w-0 flex-1 bg-transparent text-sm text-text-primary outline-none placeholder:text-text-muted"
-          />
-        </label>
+        {/* 소환사·넥서스 회원 검색 — 치는 동안 아래에 목록(넥서스에 등록된 롤 계정 자동 완성) */}
+        <RecordsSearch />
       </div>
 
       {/* 숫자 여섯 + 최근 승패 */}

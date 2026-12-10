@@ -1441,6 +1441,46 @@ export class StatsService {
   }
 
   /**
+   * 넥서스에 등록된 롤 계정 자동 완성(앱 전적 검색창, 2026-12-10).
+   * 「이름」 또는 「이름#태」 — 이름은 일부 일치, 태그는 앞부분 일치. Riot API 는 부르지 않는다
+   * (앱 전체가 100req/2분을 나눠 쓴다). 결과는 소환사 전적 주소에 필요한 것(이름·태그)과 티어만.
+   *
+   * 개인정보: 롤 계정을 숨긴 사람(showRiotAccounts=false)과 정지된 사람의 계정은 나오지 않는다.
+   */
+  async searchRiotAccounts(query: string, limit = 8) {
+    const [rawName = "", rawTag = ""] = query.split("#");
+    const name = rawName.trim();
+    const tag = rawTag.trim();
+    if (name.length < 2) return [];
+
+    const accounts = await this.prisma.riotAccount.findMany({
+      where: {
+        gameName: { contains: name, mode: "insensitive" },
+        ...(tag ? { tagLine: { startsWith: tag, mode: "insensitive" } } : {}),
+        // 설정 행이 없으면 기본값(공개)
+        user: {
+          isBanned: false,
+          NOT: { settings: { is: { showRiotAccounts: false } } },
+        },
+      },
+      select: { gameName: true, tagLine: true, tier: true, rank: true },
+      // 앞부분 일치를 위로 올리려고 넉넉히 받아 여기서 줄 세운다
+      take: 30,
+    });
+
+    // 이름이 검색어로 시작하는 계정 먼저, 같으면 짧은 이름(더 가까운 일치) 먼저
+    const lower = name.toLowerCase();
+    const starts = (a: { gameName: string }) =>
+      a.gameName.toLowerCase().startsWith(lower) ? 0 : 1;
+    return accounts
+      .sort(
+        (a, b) =>
+          starts(a) - starts(b) || a.gameName.length - b.gameName.length,
+      )
+      .slice(0, limit);
+  }
+
+  /**
    * Get Riot match history for a summoner by gameName + tagLine
    */
   async getRiotMatchHistory(

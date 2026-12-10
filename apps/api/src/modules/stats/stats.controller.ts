@@ -109,6 +109,15 @@ export class StatsController {
   }
 
   /**
+   * 넥서스에 등록된 롤 계정 자동 완성 — 「이름」 또는 「이름#태」
+   */
+  @Get("riot-accounts/search")
+  @Throttle({ default: { limit: 30, ttl: 60000 } })
+  async searchRiotAccounts(@Query() query: SearchUsersQueryDto) {
+    return this.statsService.searchRiotAccounts(query.q, query.limit);
+  }
+
+  /**
    * Search users by username
    */
   @Get("users/search")
