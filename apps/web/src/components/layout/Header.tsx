@@ -56,7 +56,7 @@ export function Header() {
       href: scopedSectionPath("community", currentGame),
       label: "커뮤니티",
     },
-    { href: gamePath(currentGame, "/guide"), label: "가이드" },
+    // 가이드는 프로필 드롭다운으로 옮겼다(2026-12-10) — 로그아웃 상태는 사이트 맨 아래 「가이드 · 자료」
     // 메달 상점 — 게임과 무관한 화면이라 프리픽스 없이
     { href: "/shop", label: "상점" },
   ];

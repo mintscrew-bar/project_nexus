@@ -8,6 +8,7 @@ import {
   LogOut,
   User,
   Settings,
+  LifeBuoy,
   ChevronDown,
   Shield,
   Sun,
@@ -20,7 +21,7 @@ import Link from "next/link";
 import { useState, useRef, useEffect } from "react";
 import { resetOnboardingGuides } from "@/lib/onboarding";
 import { userApi } from "@/lib/api-client";
-import { useNavigationGame } from "@/hooks/useCurrentGame";
+import { gamePath, useNavigationGame } from "@/hooks/useCurrentGame";
 import { myProfilePath } from "@/lib/profile-routes";
 
 export function UserMenu() {
@@ -114,6 +115,15 @@ export function UserMenu() {
             >
               <Settings className="h-4 w-4" />
               <span>설정</span>
+            </Link>
+            {/* 가이드 — 위쪽 메뉴에서 옮겨 왔다(2026-12-10). 보고 있는 게임의 가이드로 */}
+            <Link
+              href={gamePath(gameInPath, "/guide")}
+              onClick={() => setIsOpen(false)}
+              className="flex items-center gap-3 px-3 py-2 text-text-secondary hover:text-text-primary hover:bg-bg-tertiary rounded-lg transition-colors"
+            >
+              <LifeBuoy className="h-4 w-4" />
+              <span>가이드</span>
             </Link>
             <button
               type="button"
