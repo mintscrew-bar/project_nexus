@@ -559,6 +559,7 @@ export default function UserProfilePage() {
           : null;
 
   // ── 왼쪽 카드 — 배경·사진·이름·배지·소개·클랜·롤 계정·버튼 ──
+  // 폭 440px(1280+) — 360px 이면 라이브 배경(12:5)이 150px 로 작았다. 비율 그대로라 잘리지 않는다
   const profileCard = (
     <aside
       ref={cardRef}
@@ -935,7 +936,7 @@ export default function UserProfilePage() {
     <div className="flex-grow p-3 sm:p-4 md:p-6">
       {/* 왼쪽 프로필 카드 + 오른쪽 탭(2026-12-10). 예전엔 배경이 360px 를 먹어 앱(1280×720) 첫 화면에
           배경·이름·소개만 보였다. 폰은 카드 아래로 탭이 내려간다 */}
-      <div className="mx-auto grid max-w-[1480px] gap-4 lg:grid-cols-[340px_minmax(0,1fr)] lg:items-start xl:grid-cols-[360px_minmax(0,1fr)]">
+      <div className="mx-auto grid max-w-[1480px] gap-4 lg:grid-cols-[400px_minmax(0,1fr)] lg:items-start xl:grid-cols-[440px_minmax(0,1fr)]">
         {profileCard}
 
         <section className="min-w-0">
