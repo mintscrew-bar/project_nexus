@@ -34,32 +34,59 @@ function apply(mode: CosmeticFxMode) {
   root.classList.toggle("cfx-off", mode === "off");
 }
 
+/**
+ * 게임 중 잠깐 멈춤(앱, 2026-12-10) — 롤 게임이 돌아가는 동안(또는 앱 창이 안 보일 때) 「움직임 그대로」를
+ * 「멈춘 그림」으로 낮춘다. 저장하지 않고, 게임이 끝나면 고른 설정으로 돌아온다.
+ * 앱 창은 게임 뒤에서도 「보이는 창」이라 영상·장식 애니메이션이 계속 그려져 게임과 GPU 를 나눠 썼다.
+ */
+const effective = (
+  saved: CosmeticFxMode,
+  gamePaused: boolean,
+): CosmeticFxMode => (gamePaused && saved === "full" ? "still" : saved);
+
 interface CosmeticFxState {
+  /** 지금 실제로 적용되는 모드(게임 중 멈춤 반영) — 장식·영상은 이걸 본다 */
   mode: CosmeticFxMode;
+  /** 사용자가 고른 모드(저장값) — 설정 화면은 이걸 보여 준다 */
+  saved: CosmeticFxMode;
+  /** 게임 중이라 잠깐 멈춘 상태인가 — 캐러셀 자동 넘김도 이걸 보고 멈춘다 */
+  gamePaused: boolean;
   hydrated: boolean;
   hydrate: () => void;
   setMode: (mode: CosmeticFxMode) => void;
+  setGamePaused: (paused: boolean) => void;
 }
 
 export const useCosmeticFxStore = create<CosmeticFxState>((set, get) => ({
   mode: "full",
+  saved: "full",
+  gamePaused: false,
   hydrated: false,
 
   hydrate: () => {
     if (get().hydrated) return;
-    const mode = read();
+    const saved = read();
+    const mode = effective(saved, get().gamePaused);
     apply(mode);
-    set({ mode, hydrated: true });
+    set({ saved, mode, hydrated: true });
   },
 
-  setMode: (mode) => {
+  setMode: (saved) => {
     try {
-      window.localStorage.setItem(KEY, mode);
+      window.localStorage.setItem(KEY, saved);
     } catch {
       // 저장이 막힌 환경에서는 지금 탭에서만 적용된다
     }
+    const mode = effective(saved, get().gamePaused);
     apply(mode);
-    set({ mode });
+    set({ saved, mode });
+  },
+
+  setGamePaused: (gamePaused) => {
+    if (get().gamePaused === gamePaused) return;
+    const mode = effective(get().saved, gamePaused);
+    apply(mode);
+    set({ gamePaused, mode });
   },
 }));
 

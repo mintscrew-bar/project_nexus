@@ -8,6 +8,7 @@ import { DesktopWelcome } from "./welcome/DesktopWelcome";
 import { DesktopTitleBar } from "./DesktopTitleBar";
 import { DesktopNav } from "./DesktopNav";
 import { useDesktopAutoRoute } from "./useDesktopAutoRoute";
+import { useGamePause } from "./useGamePause";
 
 /** 넓은 화면이 필요한 곳 — 들어오면 친구창을 접어 둔다(친구 버튼으로 다시 펼침) */
 const ROUTES_HIDING_SOCIAL = ["/settings/broadcast", "/streaming"];
@@ -38,6 +39,9 @@ export function DesktopShell() {
 
   // 게임이 끝나면 결과 화면으로(입력 중이면 알림만)
   const autoRoute = useDesktopAutoRoute();
+
+  // 롤 게임 중(또는 창 최소화)엔 영상·장식·캐러셀을 멈춘다 — 게임과 GPU 를 나눠 쓰지 않게
+  useGamePause();
 
   return (
     <>

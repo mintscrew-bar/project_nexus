@@ -3,17 +3,20 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useCosmeticFxStore } from "@/stores/cosmetic-fx-store";
 
 /** 앱 홈 캐러셀이 저절로 넘어가는 간격(ms) */
 export const HOME_CAROUSEL_MS = 6000;
 
 /**
  * 앱 홈 캐러셀(상점·방송 중) 공통 — 몇 장 중 몇 번째인지와 넘기기.
- * 마우스를 올리면 멈추고, 장 수가 줄어 지금 번호가 넘치면 처음으로 돌아간다.
+ * 마우스를 올리면 멈추고, 롤 게임 중에도 멈춘다(useGamePause). 장 수가 줄어 지금 번호가 넘치면 처음으로.
  */
 export function useCarousel(count: number, ms = HOME_CAROUSEL_MS) {
   const [index, setIndex] = useState(0);
-  const [paused, setPaused] = useState(false);
+  const [hovered, setPaused] = useState(false);
+  const gamePaused = useCosmeticFxStore((s) => s.gamePaused);
+  const paused = hovered || gamePaused;
 
   useEffect(() => {
     if (paused || count <= 1) return;

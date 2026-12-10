@@ -23,7 +23,8 @@ const OPTIONS: { mode: CosmeticFxMode; label: string; hint: string }[] = [
  * 다른 사람에게 내 장식이 어떻게 보이는지는 바뀌지 않는다.
  */
 export function CosmeticFxSection() {
-  const mode = useCosmeticFxStore((s) => s.mode);
+  // 고른 값(저장값) — 게임 중 잠깐 멈춘 상태가 설정처럼 보이지 않게
+  const mode = useCosmeticFxStore((s) => s.saved);
   const setMode = useCosmeticFxStore((s) => s.setMode);
 
   return (
