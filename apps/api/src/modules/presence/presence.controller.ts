@@ -59,6 +59,17 @@ export class PresenceController {
     return this.presenceService.getFriendsStatuses(userId);
   }
 
+  /** 클랜원 접속 상태 — 앱 클랜 홈 멤버 칸. 친구창처럼 30초마다 다시 묻는다 */
+  @Get("clan/:clanId")
+  @Throttle({ default: { limit: 120, ttl: 60000 } })
+  @UseGuards(JwtAuthGuard)
+  async getClanMemberStatuses(
+    @CurrentUser("sub") userId: string,
+    @Param("clanId") clanId: string,
+  ) {
+    return this.presenceService.getClanMemberStatuses(userId, clanId);
+  }
+
   @Get("online")
   @UseGuards(JwtAuthGuard)
   async getOnlineUsers() {

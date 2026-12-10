@@ -1,4 +1,4 @@
-import { Injectable } from "@nestjs/common";
+import { ForbiddenException, Injectable } from "@nestjs/common";
 import { PrismaService } from "../prisma/prisma.service";
 import { RoomStatus, UserStatus } from "@nexus/database";
 
@@ -13,6 +13,39 @@ export interface LolActivity extends LolActivityInput {
 }
 /** 앱은 활동 중 1분마다 다시 알린다 — 3분 넘게 소식이 없으면 끝난 것으로 본다(앱 꺼짐·PC 잠듦) */
 const LOL_ACTIVITY_TTL_MS = 3 * 60_000;
+
+/** 상태 줄에 필요한 유저 열 */
+const PRESENCE_USER_SELECT = {
+  id: true,
+  username: true,
+  avatar: true,
+  status: true,
+  lastSeenAt: true,
+  settings: { select: { showOnlineStatus: true } },
+} as const;
+
+interface PresenceUserRow {
+  id: string;
+  username: string;
+  avatar: string | null;
+  status: UserStatus;
+  lastSeenAt: Date | null;
+  settings: { showOnlineStatus: boolean } | null;
+}
+
+/** 친구창·클랜 멤버 칸 한 줄 */
+export interface PresenceEntry {
+  id: string;
+  username: string;
+  avatar: string | null;
+  status: UserStatus;
+  lastSeenAt: Date | null;
+  lolActivity: LolActivity | null;
+  currentRoomId: string | null;
+  currentRoomName: string | null;
+  currentRoomIsPrivate: boolean;
+  currentRoomGameTitle: string | null;
+}
 
 @Injectable()
 export class PresenceService {
@@ -207,20 +240,7 @@ export class PresenceService {
   async getFriendsStatuses(
     userId: string,
     now = Date.now(),
-  ): Promise<
-    Array<{
-      id: string;
-      username: string;
-      avatar: string | null;
-      status: UserStatus;
-      lastSeenAt: Date | null;
-      lolActivity: LolActivity | null;
-      currentRoomId: string | null;
-      currentRoomName: string | null;
-      currentRoomIsPrivate: boolean;
-      currentRoomGameTitle: string | null;
-    }>
-  > {
+  ): Promise<PresenceEntry[]> {
     // Get accepted friendships where this user is involved
     const friendships = await this.prisma.friendship.findMany({
       where: {
@@ -262,25 +282,59 @@ export class PresenceService {
     });
 
     // Extract friend info (the other person in the friendship)
-    const friends = friendships.map((f: (typeof friendships)[number]) => {
-      const friend = f.userId === userId ? f.friend : f.user;
-      return { friend, showStatus: friend.settings?.showOnlineStatus ?? true };
+    const friends = friendships.map((f: (typeof friendships)[number]) =>
+      f.userId === userId ? f.friend : f.user,
+    );
+    return this.statusesOf(friends, now);
+  }
+
+  /**
+   * 클랜원 접속 상태 — 앱 클랜 홈 멤버 칸(친구가 아니어도 같은 클랜이면 본다).
+   * 모양·숨김 규칙은 친구 상태와 같다. 클랜원만 물을 수 있다.
+   */
+  async getClanMemberStatuses(
+    requesterId: string,
+    clanId: string,
+    now = Date.now(),
+  ): Promise<PresenceEntry[]> {
+    const me = await this.prisma.clanMember.findFirst({
+      where: { clanId, userId: requesterId },
     });
-    // 친구창 「방 참가 중」 — 상태를 보여 주는 친구만 묻는다
+    if (!me) throw new ForbiddenException("클랜원만 볼 수 있습니다");
+    const members = await this.prisma.clanMember.findMany({
+      where: { clanId },
+      select: { userId: true, user: { select: PRESENCE_USER_SELECT } },
+    });
+    return this.statusesOf(
+      members.map((m: (typeof members)[number]) => m.user),
+      now,
+    );
+  }
+
+  /** 유저 목록 → 상태 줄(롤 활동·참가 중인 방). 접속 상태를 숨긴 사람은 오프라인으로만 */
+  private async statusesOf(
+    users: PresenceUserRow[],
+    now: number,
+  ): Promise<PresenceEntry[]> {
+    const rows = users.map((u) => ({
+      user: u,
+      showStatus: u.settings?.showOnlineStatus ?? true,
+    }));
+    // 「방 참가 중」 — 상태를 보여 주는 사람만 묻는다
     const rooms = await this.activeRoomsOf(
-      friends.filter((f) => f.showStatus).map((f) => f.friend.id),
+      rows.filter((r) => r.showStatus).map((r) => r.user.id),
     );
 
-    return friends.map(({ friend, showStatus }) => {
-      const room = showStatus ? rooms.get(friend.id) : undefined;
+    return rows.map(({ user, showStatus }) => {
+      const room = showStatus ? rooms.get(user.id) : undefined;
       return {
-        id: friend.id,
-        username: friend.username,
-        avatar: friend.avatar,
-        status: showStatus ? friend.status : UserStatus.OFFLINE,
-        lastSeenAt: showStatus ? friend.lastSeenAt : null,
-        // 온라인 상태를 숨긴 친구는 롤 활동·방도 숨긴다
-        lolActivity: showStatus ? this.getLolActivity(friend.id, now) : null,
+        id: user.id,
+        username: user.username,
+        avatar: user.avatar,
+        status: showStatus ? user.status : UserStatus.OFFLINE,
+        lastSeenAt: showStatus ? user.lastSeenAt : null,
+        // 온라인 상태를 숨긴 사람은 롤 활동·방도 숨긴다
+        lolActivity: showStatus ? this.getLolActivity(user.id, now) : null,
         currentRoomId: room?.id ?? null,
         currentRoomName: room?.name ?? null,
         currentRoomIsPrivate: room?.isPrivate ?? false,
