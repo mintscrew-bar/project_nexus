@@ -2484,6 +2484,12 @@ export const presenceApi = {
     const response = await apiClient.get("/presence/friends");
     return response.data;
   },
+
+  /** 클랜원 접속 상태(클랜원만) — 친구 상태와 같은 모양 */
+  getClanMemberStatuses: async (clanId: string) => {
+    const response = await apiClient.get(`/presence/clan/${clanId}`);
+    return response.data;
+  },
 };
 
 // 알림 관련 API

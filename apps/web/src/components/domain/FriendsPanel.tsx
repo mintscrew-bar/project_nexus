@@ -3,7 +3,12 @@
 import { UserAvatarDecoration } from "@/components/cosmetics/UserAvatarDecoration";
 import { UserName } from "@/components/cosmetics/UserName";
 import { useQuery } from "@tanstack/react-query";
-import { friendActivity, friendRank, type FriendTone } from "./friend-activity";
+import {
+  friendActivity,
+  friendRank,
+  TONE_DOT,
+  TONE_TEXT,
+} from "./friend-activity";
 import { useDesktopMode } from "@/hooks/useDesktopMode";
 import { useDesktopBridge } from "@/hooks/useDesktopBridge";
 import { lcuStatusLabel } from "@/components/desktop-shell/lcu-status-label";
@@ -79,24 +84,6 @@ interface CtxState {
 }
 
 // ─── Context Menu ─────────────────────────────────────────────────────────────
-/** 친구 줄 상태 색 — 게임 중 빨강 · 밴픽 중 보라 · 방 노랑 · 온라인 초록 · 자리비움 노랑 · 오프라인 회색 */
-const TONE_DOT: Record<FriendTone, string> = {
-  game: "bg-accent-danger",
-  draft: "bg-accent-primary",
-  room: "bg-accent-gold",
-  online: "bg-accent-success",
-  away: "bg-accent-gold",
-  offline: "bg-text-tertiary/40",
-};
-const TONE_TEXT: Record<FriendTone, string> = {
-  game: "text-accent-danger",
-  draft: "text-accent-primary",
-  room: "text-accent-gold",
-  online: "text-accent-success",
-  away: "text-accent-gold",
-  offline: "text-text-tertiary",
-};
-
 function ContextMenu({
   ctx,
   onClose,
@@ -1085,7 +1072,8 @@ function ConfirmModal({
   );
 }
 
-function JoinRoomModal({
+/** 친구(또는 클랜원)가 있는 방 보기·참가 — 앱 클랜 홈 멤버 칸도 쓴다 */
+export function JoinRoomModal({
   roomId,
   roomName,
   isPrivate,

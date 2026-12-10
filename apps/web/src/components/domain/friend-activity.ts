@@ -52,3 +52,22 @@ const RANK: Record<FriendTone, number> = {
 export function friendRank(status: FriendStatus | undefined): number {
   return RANK[friendActivity(status).tone];
 }
+
+/** 상태 색 — 게임 중 빨강 · 밴픽 중 보라 · 방 노랑 · 온라인 초록 · 자리비움 노랑 · 오프라인 회색
+ * (친구창·앱 클랜 홈 멤버 칸 공통) */
+export const TONE_DOT: Record<FriendTone, string> = {
+  game: "bg-accent-danger",
+  draft: "bg-accent-primary",
+  room: "bg-accent-gold",
+  online: "bg-accent-success",
+  away: "bg-accent-gold",
+  offline: "bg-text-tertiary/40",
+};
+export const TONE_TEXT: Record<FriendTone, string> = {
+  game: "text-accent-danger",
+  draft: "text-accent-primary",
+  room: "text-accent-gold",
+  online: "text-accent-success",
+  away: "text-accent-gold",
+  offline: "text-text-tertiary",
+};

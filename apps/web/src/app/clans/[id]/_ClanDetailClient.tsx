@@ -95,7 +95,7 @@ const ClanStats = dynamic(
 // 타입 정의
 // ─────────────────────────────────────────────────────────────
 
-interface ClanMember {
+export interface ClanMember {
   id: string;
   userId: string;
   role: "OWNER" | "OFFICER" | "MEMBER";
@@ -114,7 +114,7 @@ interface ClanMember {
   };
 }
 
-interface Clan {
+export interface Clan {
   id: string;
   name: string;
   tag: string;
@@ -313,7 +313,7 @@ interface AnnouncementSectionProps {
   canPost: boolean; // OWNER 또는 OFFICER 여부
 }
 
-function AnnouncementSection({ clanId, canPost }: AnnouncementSectionProps) {
+export function AnnouncementSection({ clanId, canPost }: AnnouncementSectionProps) {
   const [newContent, setNewContent] = useState("");
   const [isPosting, setIsPosting] = useState(false);
   const [showForm, setShowForm] = useState(false);

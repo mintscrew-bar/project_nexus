@@ -37,6 +37,8 @@ import { ClansTour } from "@/components/onboarding/PrimaryPageTours";
 import ClanDetailClient from "./[id]/_ClanDetailClient";
 import { useClanGame, type ClanGameTitle } from "@/lib/clan-game";
 import { GameSectionTabs } from "@/components/GameSectionTabs";
+import { useDesktopMode } from "@/hooks/useDesktopMode";
+import { DesktopClanHome } from "@/components/desktop-shell/clan/DesktopClanHome";
 
 interface Clan {
   id: string;
@@ -777,6 +779,8 @@ function ClansPageContent() {
   const searchParams = useSearchParams();
   const forceExplore = searchParams.get("view") === "explore";
   const gameTitle = useClanGame();
+  // 앱에선 내 클랜 홈을 한 화면 틀(DesktopClanHome)로
+  const desktop = useDesktopMode();
   const { data: myClan, isLoading } = useQuery<{ id: string } | null>({
     queryKey: ["clans", "my", gameTitle, user?.id],
     queryFn: () => clanApi.getMyClan(gameTitle).catch(() => null),
@@ -787,6 +791,10 @@ function ClansPageContent() {
 
   if (isAuthenticated && isLoading) {
     return <ClanHomeSkeleton />;
+  }
+
+  if (isAuthenticated && myClan && !forceExplore && desktop) {
+    return <DesktopClanHome clanId={myClan.id} />;
   }
 
   if (isAuthenticated && myClan && !forceExplore) {
