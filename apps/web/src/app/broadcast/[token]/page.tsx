@@ -32,7 +32,9 @@ import {
 import { BroadcastAuctionLive } from "./_components/BroadcastAuctionLive";
 import { BroadcastSnakeDraftLive } from "./_components/BroadcastSnakeDraftLive";
 import { DraftScene } from "./_components/DraftScene";
-import type { LiveDraftView } from "@nexus/types";
+import type { LiveDraftView, LiveGameView } from "@nexus/types";
+import { LiveGameHud } from "./_components/LiveGameHud";
+import { LIVE_STALE_MS, shouldShowLiveHud } from "./_live/live-game-rules";
 import {
   draftStillLive,
   receiveDraft,
@@ -211,6 +213,12 @@ export default function BroadcastPage() {
     held: HeldDraft;
   } | null>(null);
 
+  // 롤 경기 중 실시간(데스크톱 앱 관전 → 서버 → "broadcast-live", 1초마다). 스냅샷에도 실린다.
+  const [liveGame, setLiveGame] = useState<{
+    view: LiveGameView;
+    receivedAt: number;
+  } | null>(null);
+
   const { data: snapshot, isError } = useQuery({
     queryKey,
     queryFn: async () => {
@@ -229,6 +237,15 @@ export default function BroadcastPage() {
                 held: receiveDraft(null, fromSnapshot.phase, Date.now())!,
               }
             : prev,
+        );
+      }
+      // 관전 중인 경기 — 소켓이 3초 넘게 조용할 때만 스냅샷으로 채운다
+      const gameFromSnapshot = (data?.liveGame ?? null) as LiveGameView | null;
+      if (gameFromSnapshot) {
+        setLiveGame((prev) =>
+          prev && Date.now() - prev.receivedAt <= 3_000
+            ? prev
+            : { view: gameFromSnapshot, receivedAt: Date.now() },
         );
       }
       return data;
@@ -287,6 +304,12 @@ export default function BroadcastPage() {
     eyebrow: "LIVE DRAFT",
     tone: "match" as const,
   };
+  const liveTransition = {
+    label: "LIVE",
+    subLabel: "경기 중",
+    eyebrow: "IN GAME",
+    tone: "match" as const,
+  };
   const rpsTransition = {
     label: "SIDE SELECT",
     subLabel: "진영 결정",
@@ -303,6 +326,16 @@ export default function BroadcastPage() {
     const timer = setTimeout(() => setRpsLive(null), RPS_DONE_HOLD_MS);
     return () => clearTimeout(timer);
   }, [rpsFinished]);
+
+  // 경기 상태가 5초 넘게 안 오면(게임 끝·앱 끊김) 경기 중 화면을 내린다
+  useEffect(() => {
+    if (!liveGame) return;
+    const timer = window.setTimeout(
+      () => setLiveGame(null),
+      Math.max(0, liveGame.receivedAt + LIVE_STALE_MS + 50 - Date.now()),
+    );
+    return () => window.clearTimeout(timer);
+  }, [liveGame]);
 
   // 앱이 끊기거나(15초) 최종 밴픽 유지 시간(10초)이 지나면 원래 장면으로
   useEffect(() => {
@@ -353,6 +386,9 @@ export default function BroadcastPage() {
       } else if (cue?.type === "clear-player") {
         setSpotlight(null);
       }
+    });
+    socket.on("broadcast-live", (view: LiveGameView) => {
+      setLiveGame({ view, receivedAt: Date.now() });
     });
     socket.on("broadcast-draft", (view: LiveDraftView) => {
       setLiveDraft((prev) => {
@@ -450,8 +486,18 @@ export default function BroadcastPage() {
       snapshot.settings?.draft?.autoShow !== false,
       !!liveDraft,
     );
+  // 롤 경기 중(관전) — 자동이나 「경기 HUD」 장면일 때 실시간 데이터가 있으면 관전 화면 위 HUD 로
+  const liveActive =
+    !rpsActive &&
+    !draftActive &&
+    !snapshot.idle &&
+    !!liveGame &&
+    // 5초 끊김은 위 타이머가 liveGame 을 비워 처리한다(그리는 중에 시계를 읽지 않게)
+    shouldShowLiveHud(controlScene, true);
   const sceneNode = rpsActive ? (
     <RpsBroadcastScene snapshot={snapshot} rps={rpsLive!} />
+  ) : liveActive ? (
+    <LiveGameHud game={liveGame!.view} receivedAt={liveGame!.receivedAt} />
   ) : draftActive ? (
     <DraftScene
       snapshot={snapshot}
@@ -497,6 +543,7 @@ export default function BroadcastPage() {
   const sceneOverlay =
     rpsActive ||
     draftActive ||
+    liveActive ||
     snapshot?.broadcast?.lowerThirdVisible === false ||
     displayScene === "match" ||
     displayScene === "match-intro" ||
@@ -556,10 +603,22 @@ export default function BroadcastPage() {
         scene={sceneNode}
         persistent={persistent}
         transitionKey={
-          rpsActive ? "rps" : draftActive ? "champ-select" : broadcastSceneKey
+          rpsActive
+            ? "rps"
+            : draftActive
+              ? "champ-select"
+              : liveActive
+                ? "live-game"
+                : broadcastSceneKey
         }
         transition={
-          rpsActive ? rpsTransition : draftActive ? draftTransition : transition
+          rpsActive
+            ? rpsTransition
+            : draftActive
+              ? draftTransition
+              : liveActive
+                ? liveTransition
+                : transition
         }
       />
     </>
