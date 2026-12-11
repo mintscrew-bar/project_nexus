@@ -716,4 +716,16 @@ describe("DesktopEogService", () => {
     expect(message).not.toContain("nobody-");
     expect(message).not.toContain("x1");
   });
+
+  it("결과창 두 선수가 같은 사람으로 잡히면 무시(다른 puuid 에 남의 이름#태그를 붙인 결과)", async () => {
+    const { prisma, service } = make([candidate()]);
+    // 1번 자리에 모르는 puuid + 0번 선수의 이름#태그 — 둘 다 u0 으로 잡힌다
+    const forged = lcuEog((i) =>
+      i === 1 ? { puuid: "nobody-1", gameName: "P0", tagLine: "KR1" } : {},
+    );
+    await expect(service.record("u0", forged, NOW)).resolves.toEqual({
+      matched: false,
+    });
+    expect(prisma.match.updateMany).not.toHaveBeenCalled();
+  });
 });

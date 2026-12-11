@@ -376,23 +376,25 @@ export class DesktopEogService {
    */
   private pickMatch(candidates: EogCandidate[], players: EogPlayerDto[]) {
     return candidates.find((m) => {
-      const { overlap, rosterSize } = this.overlapOf(m, players);
+      const { overlap, rosterSize, collided } = this.overlapOf(m, players);
+      // 결과창 두 선수가 같은 사람으로 잡히면(다른 puuid 에 남의 이름#태그) 그 경기로 보지 않는다
+      if (collided) return false;
       return overlap * 2 > rosterSize && overlap * 2 > players.length;
     });
   }
 
-  /** 결과창 선수 중 로스터의 서로 다른 사람으로 알아본 수, 알아볼 값이 있는 로스터 인원 */
+  /** 결과창 선수 중 로스터의 서로 다른 사람으로 알아본 수, 알아볼 값이 있는 로스터 인원, 한 사람에 두 선수가 몰렸는지 */
   private overlapOf(m: EogCandidate, players: EogPlayerDto[]) {
     const lookup = rosterLookup(m.roster);
-    const found = new Set(
-      players.flatMap((p) => {
-        const r = lookup(p);
-        return r ? [r] : [];
-      }),
-    );
+    const found = players.flatMap((p) => {
+      const r = lookup(p);
+      return r ? [r] : [];
+    });
+    const distinct = new Set(found);
     return {
-      overlap: found.size,
+      overlap: distinct.size,
       rosterSize: m.roster.filter((r) => r.keys.length > 0).length,
+      collided: distinct.size !== found.length,
     };
   }
 
