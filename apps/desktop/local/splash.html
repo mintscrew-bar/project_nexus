@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>Nexus</title>
+<!--
+  앱 시작 창(2026-12-11) — 앱을 직접 켜면 사이트 창보다 먼저 뜬다.
+  본체(updater.rs)가 업데이트를 확인하고, 새 버전이 있으면 내려받아 설치한 뒤 새 버전으로 연다.
+  본체가 window.nexusSplash({ state, from, to, pct }) 를 eval 로 불러 글자와 막대를 바꾼다.
+    state: "checking"(확인 중) | "downloading"(받는 중, pct 는 0~100 또는 null) | "installing"(설치 중)
+  이 창에는 앱 명령 권한이 없다(capabilities/site.json 은 main·site-* 만) — 화면만 그린다.
+-->
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    background: #0f0f0f;
+    color: #f0f0f0;
+    font-family: "Pretendard", "Malgun Gothic", "Apple SD Gothic Neo", sans-serif;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 14px; padding: 28px 32px;
+    user-select: none; cursor: default; overflow: hidden;
+  }
+  .logo { font-size: 26px; font-weight: 800; letter-spacing: 0.18em; color: #667eea; }
+  .title { font-size: 14px; font-weight: 600; min-height: 20px; text-align: center; }
+  .ver { font-size: 12px; color: #b0b0b0; min-height: 16px; font-variant-numeric: tabular-nums; }
+  .bar { width: 100%; height: 6px; border-radius: 999px; background: #262626; overflow: hidden; position: relative; }
+  .fill { height: 100%; width: 0; border-radius: inherit; background: #667eea; transition: width .2s ease; }
+  /* 전체 크기를 모를 때·확인·설치 중 — 막대가 좌우로 흐른다 */
+  .bar.flow .fill { width: 35%; position: absolute; animation: flow 1.2s ease-in-out infinite; }
+  @keyframes flow { 0% { left: -35%; } 100% { left: 100%; } }
+  .hint { font-size: 11px; color: #767676; min-height: 14px; }
+</style>
+</head>
+<body>
+  <div class="logo">NEXUS</div>
+  <div class="title" id="title">업데이트 확인 중</div>
+  <div class="ver" id="ver"></div>
+  <div class="bar flow" id="bar"><div class="fill" id="fill"></div></div>
+  <div class="hint" id="hint"></div>
+<script>
+  (function () {
+    var $ = function (id) { return document.getElementById(id); };
+    function render(s) {
+      s = s || {};
+      var ver = s.to ? (s.from ? "v" + s.from + " → v" + s.to : "v" + s.to) : "";
+      var known = typeof s.pct === "number";
+      $("ver").textContent = ver;
+      $("bar").classList.toggle("flow", !(s.state === "downloading" && known));
+      $("fill").style.width = s.state === "downloading" && known ? s.pct + "%" : "";
+      if (s.state === "downloading") {
+        $("title").textContent = "새 버전을 받는 중" + (known ? " · " + s.pct + "%" : "");
+        $("hint").textContent = "다 받으면 설치하고 새 버전으로 열어요";
+      } else if (s.state === "installing") {
+        $("title").textContent = "새 버전을 설치하는 중";
+        $("hint").textContent = "잠시 뒤 다시 열려요";
+      } else {
+        $("title").textContent = "업데이트 확인 중";
+        $("hint").textContent = "";
+      }
+    }
+    window.nexusSplash = function (s) { window.__splash = s; render(s); };
+    // 본체가 페이지가 뜨기 전에 상태를 보냈으면 그것부터
+    render(window.__splash);
+  })();
+</script>
+</body>
+</html>

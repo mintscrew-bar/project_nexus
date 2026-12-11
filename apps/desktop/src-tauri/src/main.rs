@@ -12,6 +12,7 @@ mod lcu_client;
 mod live_recorder;
 mod presence_sender;
 mod recorder;
+mod splash;
 mod tray;
 mod updater;
 mod window;
@@ -39,6 +40,8 @@ pub struct AppState {
     pub paired_user: Mutex<Option<String>>,
     /// 받아 두고 아직 설치하지 않은 업데이트
     pub pending_update: Mutex<Option<updater::PendingUpdate>>,
+    /// 받는 중인 새 버전(시작 창 「v0.1.8 → v0.1.9」)
+    pub downloading: Mutex<Option<String>>,
 }
 
 fn main() {
@@ -83,6 +86,7 @@ fn main() {
                 tray: Mutex::new(None),
                 paired: AtomicBool::new(device_key::load().is_some()),
                 pending_update: Mutex::new(None),
+                downloading: Mutex::new(None),
                 paired_user: Mutex::new(None),
             });
 
@@ -132,11 +136,16 @@ fn main() {
             tray::watch_status(handle.clone(), lcu_rx.clone());
             device_key::spawn_periodic_check(handle.clone());
 
+            // 직접 켰으면 시작 창(업데이트 확인·설치)이 먼저 뜨고, 끝나면 updater 가 본창을 연다
             let hidden = std::env::args().any(|a| a == HIDDEN_ARG);
-            updater::spawn(handle.clone());
-            if !hidden && !opened_by_link {
-                window::show_main(&handle);
-            }
+            let mode = if hidden {
+                updater::StartMode::Hidden
+            } else if opened_by_link {
+                updater::StartMode::Link
+            } else {
+                updater::StartMode::Window
+            };
+            updater::spawn(handle.clone(), mode);
             Ok(())
         })
         .build(tauri::generate_context!())

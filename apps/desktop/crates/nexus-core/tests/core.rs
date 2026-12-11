@@ -184,6 +184,8 @@ fn update_install_timing() {
     assert!(!should_install_update_now(Startup, Some("InProgress")));
     assert!(!should_install_update_now(Startup, Some("GameStart")));
     assert!(!should_install_update_now(Startup, Some("Reconnect")));
+    // 결과 집계 대기도 게임의 끝 — 제목 줄 「다시 시작」(can_restart_for_update)과 같은 기준
+    assert!(!should_install_update_now(Startup, Some("WaitingForStats")));
     // 켜 둔 채 6시간마다 확인할 때는 받아 두기만(쓰는 도중에 앱이 내려가지 않게)
     assert!(!should_install_update_now(Periodic, None));
 }
@@ -312,4 +314,16 @@ fn client_pids_from_process_names() {
     assert_eq!(pids_named(&procs, "LeagueClientUx.exe"), vec![120, 300]);
     // 클라이언트가 없으면 빈 목록 — 이때는 아무 프로세스도 열지 않고 끝난다
     assert!(pids_named(&procs[..2], "LeagueClientUx.exe").is_empty());
+}
+
+#[test]
+fn update_download_percent() {
+    use nexus_core::download_percent;
+    // 받은 바이트 / 전체 → 0~100. 전체를 모르면(None·0) 진행률 없이 「받는 중」만
+    assert_eq!(download_percent(0, Some(1000)), Some(0));
+    assert_eq!(download_percent(683, Some(1000)), Some(68));
+    assert_eq!(download_percent(1000, Some(1000)), Some(100));
+    assert_eq!(download_percent(1200, Some(1000)), Some(100));
+    assert_eq!(download_percent(500, None), None);
+    assert_eq!(download_percent(500, Some(0)), None);
 }

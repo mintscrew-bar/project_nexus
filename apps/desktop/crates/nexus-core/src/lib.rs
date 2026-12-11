@@ -136,12 +136,16 @@ pub enum UpdateTrigger {
 pub fn should_install_update_now(trigger: UpdateTrigger, gameflow_phase: Option<&str>) -> bool {
     match trigger {
         UpdateTrigger::Quit => true,
-        UpdateTrigger::Startup => !matches!(
-            gameflow_phase,
-            Some("ChampSelect" | "GameStart" | "InProgress" | "Reconnect")
-        ),
+        // 제목 줄 「다시 시작」과 같은 기준(결과 집계 대기 포함)
+        UpdateTrigger::Startup => can_restart_for_update(gameflow_phase),
         UpdateTrigger::Periodic => false,
     }
+}
+
+/// 업데이트 내려받기 진행률(0~100) — 시작 창 진행 막대. 전체 크기를 모르면 None(「받는 중」만 보인다)
+pub fn download_percent(received: u64, total: Option<u64>) -> Option<u8> {
+    let total = total.filter(|t| *t > 0)?;
+    Some((received.min(total) * 100 / total) as u8)
 }
 
 /// 프로세스 스냅숏 (번호, 부모 번호, 실행 파일 이름) 에서 이름이 같은 것들의 번호 — 대소문자 무시.
