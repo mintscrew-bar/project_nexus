@@ -177,20 +177,14 @@ fn update_install_timing() {
     use UpdateTrigger::*;
     // 종료할 때는 언제든 설치
     assert!(should_install_update_now(Quit, Some("ChampSelect")));
-    // 자동 시작으로 조용히 켜졌을 때 — 게임·밴픽 중이 아니면 바로
-    assert!(should_install_update_now(HiddenStartup, None));
-    assert!(should_install_update_now(HiddenStartup, Some("Lobby")));
-    assert!(!should_install_update_now(
-        HiddenStartup,
-        Some("ChampSelect")
-    ));
-    assert!(!should_install_update_now(
-        HiddenStartup,
-        Some("InProgress")
-    ));
-    assert!(!should_install_update_now(HiddenStartup, Some("GameStart")));
-    assert!(!should_install_update_now(HiddenStartup, Some("Reconnect")));
-    // 쓰는 중(창을 열고 켰거나 6시간마다 확인)에는 받아 두기만
+    // 앱을 켤 때(창을 열고 켰든 자동 시작이든) — 게임·밴픽 중이 아니면 바로 설치하고 다시 켠다
+    assert!(should_install_update_now(Startup, None));
+    assert!(should_install_update_now(Startup, Some("Lobby")));
+    assert!(!should_install_update_now(Startup, Some("ChampSelect")));
+    assert!(!should_install_update_now(Startup, Some("InProgress")));
+    assert!(!should_install_update_now(Startup, Some("GameStart")));
+    assert!(!should_install_update_now(Startup, Some("Reconnect")));
+    // 켜 둔 채 6시간마다 확인할 때는 받아 두기만(쓰는 도중에 앱이 내려가지 않게)
     assert!(!should_install_update_now(Periodic, None));
 }
 

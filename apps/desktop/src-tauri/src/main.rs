@@ -133,7 +133,7 @@ fn main() {
             device_key::spawn_periodic_check(handle.clone());
 
             let hidden = std::env::args().any(|a| a == HIDDEN_ARG);
-            updater::spawn(handle.clone(), hidden);
+            updater::spawn(handle.clone());
             if !hidden && !opened_by_link {
                 window::show_main(&handle);
             }

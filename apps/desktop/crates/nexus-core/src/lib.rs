@@ -126,9 +126,9 @@ pub fn handle_me_response(status: u16) -> KeyCheck {
 pub enum UpdateTrigger {
     /// 트레이 「종료」
     Quit,
-    /// 윈도우 자동 시작으로 창 없이 켜진 직후
-    HiddenStartup,
-    /// 쓰는 중(창을 열고 켰거나 주기 확인)
+    /// 앱을 켠 직후 — 창을 열고 켰든 윈도우 자동 시작이든(2026-12-11부터 둘 다 바로 설치)
+    Startup,
+    /// 켜 둔 채 6시간마다 확인 — 쓰는 도중이라 받아 두기만 한다
     Periodic,
 }
 
@@ -136,7 +136,7 @@ pub enum UpdateTrigger {
 pub fn should_install_update_now(trigger: UpdateTrigger, gameflow_phase: Option<&str>) -> bool {
     match trigger {
         UpdateTrigger::Quit => true,
-        UpdateTrigger::HiddenStartup => !matches!(
+        UpdateTrigger::Startup => !matches!(
             gameflow_phase,
             Some("ChampSelect" | "GameStart" | "InProgress" | "Reconnect")
         ),
