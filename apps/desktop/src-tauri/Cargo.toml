@@ -30,3 +30,13 @@ base64 = "0.22"
 url = "2"
 keyring = { version = "3", features = ["windows-native"] }
 sysinfo = { version = "0.33", default-features = false, features = ["system"] }
+
+# 앱 진단 기록(src/diag.rs) — 프로세스 목록 스냅숏·앱/웹뷰 CPU·GPU 성능 카운터
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = [
+  "Win32_Foundation",
+  "Win32_System_Diagnostics_ToolHelp",
+  "Win32_System_Threading",
+  "Win32_System_ProcessStatus",
+  "Win32_System_Performance",
+] }

@@ -1,6 +1,8 @@
 //! 넥서스 데스크톱 앱 순수 로직 — 이동 규칙, nexus:// 링크, 열쇠 확인 응답 해석, 롤 설치 폴더 찾기.
 //! 타우리에 기대지 않아 리눅스에서도 테스트한다(docs/superpowers/plans/2026-12-07-nexus-desktop-stage1.md).
 
+pub mod diag;
+
 use url::Url;
 
 /// 앱 창에서 어떤 주소로 가려 할 때 어떻게 할지

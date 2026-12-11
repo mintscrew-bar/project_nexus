@@ -6,6 +6,7 @@
 
 mod bridge;
 mod device_key;
+mod diag;
 mod eog_sender;
 mod lcu_client;
 mod live_recorder;
@@ -117,6 +118,12 @@ fn main() {
                 _ => false,
             };
 
+            // 앱 진단 기록(2026-12-11, 게임 중 느려짐 조사용) — CPU·GPU·롤 연결을 파일과 서버에
+            diag::spawn(
+                lcu_tx.subscribe(),
+                data_dir.clone(),
+                app.package_info().version.to_string(),
+            );
             live_recorder::spawn(lcu_tx.subscribe(), recorder.clone());
             presence_sender::spawn(lcu_tx.subscribe());
             lcu_client::spawn(lcu_tx.clone(), recorder);

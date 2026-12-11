@@ -206,47 +206,56 @@ struct WindowsSource;
 
 impl CredentialSource for WindowsSource {
     fn read(&self) -> Option<LcuCredentials> {
-        use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
-        let mut system = System::new();
-        system.refresh_processes_specifics(
-            ProcessesToUpdate::All,
-            true,
-            ProcessRefreshKind::nothing()
-                .with_cmd(UpdateKind::Always)
-                .with_exe(UpdateKind::Always),
-        );
-        let mut dirs: Vec<PathBuf> = Vec::new();
-        for process in system.processes().values() {
-            if !process
-                .name()
-                .to_string_lossy()
-                .eq_ignore_ascii_case(CLIENT_PROCESS)
-            {
-                continue;
-            }
-            let cmdline = process
-                .cmd()
-                .iter()
-                .map(|arg| arg.to_string_lossy())
-                .collect::<Vec<_>>()
-                .join(" ");
-            if let Some(creds) = parse_cmdline(&cmdline) {
-                return Some(creds);
-            }
-            if let Some(dir) = process.exe().and_then(Path::parent) {
-                dirs.push(dir.to_path_buf());
-            }
-        }
-        if let Ok(json) = std::fs::read_to_string(RIOT_INSTALLS) {
-            dirs.extend(
-                nexus_core::league_dirs_from_riot_installs(&json)
-                    .into_iter()
-                    .map(PathBuf::from),
-            );
-        }
-        dirs.push(PathBuf::from(DEFAULT_LEAGUE_DIR));
-        dirs.iter()
-            .filter_map(|dir| std::fs::read_to_string(dir.join("lockfile")).ok())
-            .find_map(|contents| parse_lockfile(&contents))
+        // 진단 기록(diag) — 찾기 한 번에 걸린 시간
+        let started = std::time::Instant::now();
+        let found = read_credentials();
+        crate::diag::note_scan(started.elapsed());
+        found
     }
+}
+
+/// 프로세스 명령줄 → lockfile 순으로 롤 클라이언트 자격 정보를 찾는다
+fn read_credentials() -> Option<LcuCredentials> {
+    use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
+    let mut system = System::new();
+    system.refresh_processes_specifics(
+        ProcessesToUpdate::All,
+        true,
+        ProcessRefreshKind::nothing()
+            .with_cmd(UpdateKind::Always)
+            .with_exe(UpdateKind::Always),
+    );
+    let mut dirs: Vec<PathBuf> = Vec::new();
+    for process in system.processes().values() {
+        if !process
+            .name()
+            .to_string_lossy()
+            .eq_ignore_ascii_case(CLIENT_PROCESS)
+        {
+            continue;
+        }
+        let cmdline = process
+            .cmd()
+            .iter()
+            .map(|arg| arg.to_string_lossy())
+            .collect::<Vec<_>>()
+            .join(" ");
+        if let Some(creds) = parse_cmdline(&cmdline) {
+            return Some(creds);
+        }
+        if let Some(dir) = process.exe().and_then(Path::parent) {
+            dirs.push(dir.to_path_buf());
+        }
+    }
+    if let Ok(json) = std::fs::read_to_string(RIOT_INSTALLS) {
+        dirs.extend(
+            nexus_core::league_dirs_from_riot_installs(&json)
+                .into_iter()
+                .map(PathBuf::from),
+        );
+    }
+    dirs.push(PathBuf::from(DEFAULT_LEAGUE_DIR));
+    dirs.iter()
+        .filter_map(|dir| std::fs::read_to_string(dir.join("lockfile")).ok())
+        .find_map(|contents| parse_lockfile(&contents))
 }
