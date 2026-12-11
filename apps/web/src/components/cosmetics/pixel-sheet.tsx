@@ -3,6 +3,9 @@
 import { useEffect, useRef } from "react";
 import { cosmeticFxPaused } from "@/stores/cosmetic-fx-store";
 
+/** 멈춘 동안 다시 움직여도 되는지 보는 간격 */
+const PAUSED_CHECK_MS = 500;
+
 /**
  * 스프라이트 시트 한 장을 캔버스에 한 칸씩 돌려 그리는 픽셀 애니메이션.
  *
@@ -46,8 +49,7 @@ export function PixelSheet({
 
     const img = new Image();
     let frame = 0;
-    let raf = 0;
-    let last = 0;
+    let timer = 0;
     let visible = true;
     let cancelled = false;
 
@@ -70,21 +72,26 @@ export function PixelSheet({
       ).matches;
       if (reduce) return;
       io.observe(canvas);
-      const loop = (now: number) => {
-        raf = requestAnimationFrame(loop);
-        if (!visible || document.hidden || cosmeticFxPaused()) return;
-        if (now - last < 1000 / fps) return;
-        last = now;
+      // 칸 넘김은 자기 박자(fps)대로 타이머로 — 전에는 requestAnimationFrame 을 매 프레임 불러
+      // 멈춘 동안에도 화면 주사율대로(10초에 약 390번) 웹뷰를 깨웠다(2026-12-11).
+      // 멈춘 동안·화면 밖이면 0.5초마다 다시 움직여도 되는지만 본다.
+      const tick = () => {
+        if (cancelled) return;
+        if (!visible || document.hidden || cosmeticFxPaused()) {
+          timer = window.setTimeout(tick, PAUSED_CHECK_MS);
+          return;
+        }
         frame = (frame + 1) % frames;
         paint();
+        timer = window.setTimeout(tick, 1000 / fps);
       };
-      raf = requestAnimationFrame(loop);
+      timer = window.setTimeout(tick, 1000 / fps);
     };
     img.src = src;
 
     return () => {
       cancelled = true;
-      cancelAnimationFrame(raf);
+      window.clearTimeout(timer);
       io.disconnect();
     };
   }, [src, frameW, frameH, frames, columns, fps]);
