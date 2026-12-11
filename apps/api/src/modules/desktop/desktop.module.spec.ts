@@ -14,6 +14,8 @@ import { RiotModule } from "../riot/riot.module";
 import { PresenceService } from "../presence/presence.service";
 import { PresenceGateway } from "../presence/presence.gateway";
 import { DesktopPresenceService } from "./desktop-presence.service";
+import { LiveDraftService } from "../broadcast/live-draft.service";
+import { BroadcastModule } from "../broadcast/broadcast.module";
 
 /** 컨트롤러가 쓰는 서비스가 모두 주입되는지 — 모듈 등록 누락을 잡는다 */
 describe("DesktopModule 구성", () => {
@@ -35,6 +37,10 @@ describe("DesktopModule 구성", () => {
     }
     // 챔피언 번호 → 이름(DataDragonService)은 RiotModule 에서 받는다
     expect(Reflect.getMetadata("imports", DesktopModule)).toContain(RiotModule);
+    // 밴픽 오버레이 서비스는 BroadcastModule 이 내보낸다
+    expect(Reflect.getMetadata("exports", BroadcastModule)).toContain(
+      LiveDraftService,
+    );
     const moduleRef = await Test.createTestingModule({
       controllers: [DesktopController],
       providers: [
@@ -43,6 +49,7 @@ describe("DesktopModule 구성", () => {
         { provide: MatchGateway, useValue: {} },
         { provide: MatchDataCollectionService, useValue: {} },
         { provide: BroadcastService, useValue: {} },
+        { provide: LiveDraftService, useValue: {} },
         { provide: DataDragonService, useValue: {} },
         { provide: PresenceService, useValue: {} },
         { provide: PresenceGateway, useValue: {} },

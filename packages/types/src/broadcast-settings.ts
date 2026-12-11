@@ -126,6 +126,8 @@ export interface BroadcastSettings {
   teamLabel: BroadcastTeamLabel;
   /** 조작 패널 공지 문구 프리셋 — 자주 쓰는 안내를 한 번에 띄운다 (최대 6개, 80자) */
   announcementPresets: string[];
+  /** 롤 밴픽 오버레이 — 앱이 챔피언 선택을 보내면 지금 장면 위로 밴픽 장면을 띄울지(끄면 조작 패널에서 직접) */
+  draft: { autoShow: boolean };
 }
 
 export const DEFAULT_BROADCAST_SETTINGS: BroadcastSettings = {
@@ -168,6 +170,7 @@ export const DEFAULT_BROADCAST_SETTINGS: BroadcastSettings = {
   nameDisplay: "nickname",
   teamLabel: "team",
   announcementPresets: [],
+  draft: { autoShow: true },
 };
 
 /** 넥서스 기본 진영 색 — 설정이 비었을 때 */
@@ -327,6 +330,9 @@ export function normalizeBroadcastSettings(raw: unknown): BroadcastSettings {
           .filter((item): item is string => item !== null)
           .slice(0, BROADCAST_ANNOUNCEMENT_PRESET_MAX)
       : [],
+    draft: {
+      autoShow: bool(asRecord(r.draft).autoShow, d.draft.autoShow),
+    },
   };
 }
 

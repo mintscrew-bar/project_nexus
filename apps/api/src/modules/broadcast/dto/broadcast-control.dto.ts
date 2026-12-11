@@ -23,6 +23,8 @@ export const BROADCAST_CONTROL_SCENES = [
   "result",
   "summary",
   "break",
+  // 롤 밴픽 — 자동 전환을 꺼 둬도 직접 띄울 수 있게(스네이크 드래프트의 "draft" 와 다른 장면)
+  "champ-select",
 ] as const;
 
 export type BroadcastControlScene = (typeof BROADCAST_CONTROL_SCENES)[number];

@@ -1037,6 +1037,11 @@ export class MatchGateway implements OnGatewayConnection, OnGatewayDisconnect {
     this.server.to(`bracket:${roomId}`).emit("match-result", { matchId });
   }
 
+  /** 롤 밴픽 라이브(데스크톱 앱 → 서버) — 오버레이가 밴픽 장면을 그린다 */
+  emitBroadcastDraft(roomId: string, draft: unknown) {
+    this.server.to(`bracket:${roomId}`).emit("broadcast-draft", draft);
+  }
+
   emitBroadcastCue(roomId: string, cue: Record<string, unknown>) {
     this.server.to(`bracket:${roomId}`).emit("broadcast-cue", cue);
   }

@@ -1,4 +1,9 @@
-import { Injectable, Logger, NotFoundException } from "@nestjs/common";
+import {
+  Injectable,
+  Logger,
+  NotFoundException,
+  Optional,
+} from "@nestjs/common";
 import { randomBytes } from "crypto";
 import { PrismaService } from "../prisma/prisma.service";
 import {
@@ -10,6 +15,7 @@ import { MatchSeriesService } from "../match/match-series.service";
 import { UserService } from "../user/user.service";
 import { summarizeCommendations } from "../reputation/commendation.service";
 import type { SeriesScore } from "../match/match-series.service";
+import { LiveDraftService } from "./live-draft.service";
 import {
   hashBroadcastToken,
   broadcastStreamerWhere,
@@ -79,6 +85,8 @@ export class BroadcastService {
     private readonly balanceScores: BalanceScoreService,
     private readonly matchSeries: MatchSeriesService,
     private readonly userService: UserService,
+    // 롤 밴픽 라이브 — 스냅샷 복원·조작 패널 수신 표시(단위 테스트는 안 넘겨도 된다)
+    @Optional() private readonly liveDraft?: LiveDraftService,
   ) {}
 
   /**
@@ -332,12 +340,17 @@ export class BroadcastService {
       userId,
       user.broadcastLiveRoomId,
     );
-    const room = await this.controlRoomSummary(roomId);
+    const [room, draftSeenAt] = await Promise.all([
+      this.controlRoomSummary(roomId),
+      this.liveDraft?.lastSeenAt(userId) ?? Promise.resolve(null),
+    ]);
     return {
       ...this.controlState(user),
       roomId,
       room,
       focusMatchId: room?.focusMatchId ?? null,
+      // 데스크톱 앱이 마지막으로 밴픽을 보낸 시각(epoch ms) — 「밴픽 오버레이」 칸 연결 표시
+      draftSeenAt,
     };
   }
 
@@ -1026,6 +1039,8 @@ export class BroadcastService {
       scene: effectiveScene,
       // auto 모드의 시간 기반 전환 시각(epoch ms). 오버레이가 이 시점에 맞춰 갱신한다.
       sceneNextChangeAt: resolved.nextChangeAt,
+      // 진행 중인 롤 밴픽(데스크톱 앱) — 오버레이를 새로 열어도 밴픽 장면이 바로 복원되게
+      liveDraft: (await this.liveDraft?.snapshotFor(roomId)) ?? null,
     };
 
     if (effectiveScene === "side-swap") {

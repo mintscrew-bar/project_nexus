@@ -22,6 +22,8 @@ import { DesktopHomeService } from "./desktop-home.service";
 import { DesktopResultService } from "./desktop-result.service";
 import { DesktopDiagService } from "./desktop-diag.service";
 import { DesktopDiagDto } from "./dto/diag.dto";
+import { LiveDraftDto } from "./dto/draft.dto";
+import { LiveDraftService } from "../broadcast/live-draft.service";
 import { Throttle } from "@nestjs/throttler";
 
 /**
@@ -37,6 +39,7 @@ export class DesktopController {
     private readonly resultService: DesktopResultService,
     private readonly presenceService: DesktopPresenceService,
     private readonly diagService: DesktopDiagService,
+    private readonly liveDraft: LiveDraftService,
   ) {}
 
   /** 앱 안에서 로그인하면 사이트가 부른다. 열쇠 원문은 이 응답에만 실린다 */
@@ -89,6 +92,20 @@ export class DesktopController {
     @Body() body: EogDto,
   ) {
     return this.eogService.record(req.desktopDevice.userId, body);
+  }
+
+  /**
+   * 롤 챔피언 선택(사설방만) — 방송 밴픽 오버레이. 앱은 바뀔 때마다(초당 4번까지)와 5초마다 보낸다.
+   * 열쇠 주인이 송출 중인 방이 없으면 delivered=false — 앱은 그동안 천천히 다시 보낸다.
+   */
+  @Post("draft")
+  @UseGuards(DesktopDeviceGuard)
+  @Throttle({ default: { limit: 300, ttl: 60000 } })
+  recordDraft(
+    @Req() req: { desktopDevice: { id: string; userId: string } },
+    @Body() body: LiveDraftDto,
+  ) {
+    return this.liveDraft.publish(req.desktopDevice.userId, body);
   }
 
   /** 앱이 알리는 롤 활동(밴픽 중·게임 중) — 친구창 상태. 바뀔 때와 활동 중 1분마다 온다 */
