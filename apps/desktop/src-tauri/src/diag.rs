@@ -63,7 +63,7 @@ pub fn spawn(lcu: watch::Receiver<LcuState>, dir: PathBuf, version: String) {
                 (s.phase.clone(), format!("{:?}", s.connection))
             };
             let active = sample_every(phase.as_deref()) < Duration::from_secs(60);
-            let with_gpu = active && active_count % GPU_EVERY_NTH == 0;
+            let with_gpu = active && active_count.is_multiple_of(GPU_EVERY_NTH);
             if active {
                 active_count += 1;
             }
