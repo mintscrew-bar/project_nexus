@@ -9,6 +9,7 @@ import { DesktopTitleBar } from "./DesktopTitleBar";
 import { DesktopNav } from "./DesktopNav";
 import { useDesktopAutoRoute } from "./useDesktopAutoRoute";
 import { useGamePause } from "./useGamePause";
+import { useDiagReport } from "./useDiagReport";
 
 /** 넓은 화면이 필요한 곳 — 들어오면 친구창을 접어 둔다(친구 버튼으로 다시 펼침) */
 const ROUTES_HIDING_SOCIAL = ["/settings/broadcast", "/streaming"];
@@ -42,6 +43,9 @@ export function DesktopShell() {
 
   // 롤 게임 중(또는 창 최소화)엔 영상·장식·캐러셀을 멈춘다 — 게임과 GPU 를 나눠 쓰지 않게
   useGamePause();
+
+  // 앱 진단 기록(2026-12-11, 게임 중 느려짐 조사용) — 지금 화면이 하는 일을 서버 로그로
+  useDiagReport();
 
   return (
     <>

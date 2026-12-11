@@ -784,6 +784,12 @@ export const desktopApi = {
     const response = await apiClient.get("/desktop/devices");
     return response.data;
   },
+  /** 앱 진단 측정값(2026-12-11, 게임 중 느려짐 조사용) — 서버 로그에만 남는다 */
+  diag: async (
+    samples: Record<string, number | boolean | string | null>[],
+  ): Promise<void> => {
+    await apiClient.post("/desktop/diag/web", { samples });
+  },
   /** 데스크톱 앱 홈 — 내가 지금 참가 중인 방 */
   home: async (): Promise<{ activeRoom: DesktopActiveRoom | null }> => {
     const response = await apiClient.get("/desktop/home");
