@@ -16,6 +16,7 @@ import { UserService } from "../user/user.service";
 import { summarizeCommendations } from "../reputation/commendation.service";
 import type { SeriesScore } from "../match/match-series.service";
 import { LiveDraftService } from "./live-draft.service";
+import { LiveGameService } from "./live-game.service";
 import {
   hashBroadcastToken,
   broadcastStreamerWhere,
@@ -87,6 +88,8 @@ export class BroadcastService {
     private readonly userService: UserService,
     // 롤 밴픽 라이브 — 스냅샷 복원·조작 패널 수신 표시(단위 테스트는 안 넘겨도 된다)
     @Optional() private readonly liveDraft?: LiveDraftService,
+    // 롤 경기 중 실시간 — 스냅샷 복원
+    @Optional() private readonly liveGame?: LiveGameService,
   ) {}
 
   /**
@@ -1041,6 +1044,8 @@ export class BroadcastService {
       sceneNextChangeAt: resolved.nextChangeAt,
       // 진행 중인 롤 밴픽(데스크톱 앱) — 오버레이를 새로 열어도 밴픽 장면이 바로 복원되게
       liveDraft: (await this.liveDraft?.snapshotFor(roomId)) ?? null,
+      // 관전 중인 롤 경기(데스크톱 앱) — 새로고침해도 경기 중 화면이 바로 복원되게
+      liveGame: (await this.liveGame?.snapshotFor(roomId)) ?? null,
     };
 
     if (effectiveScene === "side-swap") {

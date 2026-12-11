@@ -1042,6 +1042,11 @@ export class MatchGateway implements OnGatewayConnection, OnGatewayDisconnect {
     this.server.to(`bracket:${roomId}`).emit("broadcast-draft", draft);
   }
 
+  /** 롤 경기 중 실시간(데스크톱 앱 관전 → 서버, 1초마다) — 오버레이가 경기 중 화면을 그린다 */
+  emitBroadcastLive(roomId: string, game: unknown) {
+    this.server.to(`bracket:${roomId}`).emit("broadcast-live", game);
+  }
+
   emitBroadcastCue(roomId: string, cue: Record<string, unknown>) {
     this.server.to(`bracket:${roomId}`).emit("broadcast-cue", cue);
   }

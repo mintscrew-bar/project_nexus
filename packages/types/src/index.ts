@@ -371,3 +371,4 @@ export * from "./signup-attribution";
 export * from "./broadcast-settings";
 export * from "./cosmetics";
 export * from "./live-draft";
+export * from "./live-game";

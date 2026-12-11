@@ -15,6 +15,7 @@ import { PresenceService } from "../presence/presence.service";
 import { PresenceGateway } from "../presence/presence.gateway";
 import { DesktopPresenceService } from "./desktop-presence.service";
 import { LiveDraftService } from "../broadcast/live-draft.service";
+import { LiveGameService } from "../broadcast/live-game.service";
 import { BroadcastModule } from "../broadcast/broadcast.module";
 
 /** 컨트롤러가 쓰는 서비스가 모두 주입되는지 — 모듈 등록 누락을 잡는다 */
@@ -50,6 +51,7 @@ describe("DesktopModule 구성", () => {
         { provide: MatchDataCollectionService, useValue: {} },
         { provide: BroadcastService, useValue: {} },
         { provide: LiveDraftService, useValue: {} },
+        { provide: LiveGameService, useValue: {} },
         { provide: DataDragonService, useValue: {} },
         { provide: PresenceService, useValue: {} },
         { provide: PresenceGateway, useValue: {} },

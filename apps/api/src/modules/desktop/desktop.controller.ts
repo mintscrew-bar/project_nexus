@@ -24,6 +24,8 @@ import { DesktopDiagService } from "./desktop-diag.service";
 import { DesktopDiagDto } from "./dto/diag.dto";
 import { LiveDraftDto } from "./dto/draft.dto";
 import { LiveDraftService } from "../broadcast/live-draft.service";
+import { LiveGameDto } from "./dto/live.dto";
+import { LiveGameService } from "../broadcast/live-game.service";
 import { Throttle } from "@nestjs/throttler";
 
 /**
@@ -40,6 +42,7 @@ export class DesktopController {
     private readonly presenceService: DesktopPresenceService,
     private readonly diagService: DesktopDiagService,
     private readonly liveDraft: LiveDraftService,
+    private readonly liveGame: LiveGameService,
   ) {}
 
   /** 앱 안에서 로그인하면 사이트가 부른다. 열쇠 원문은 이 응답에만 실린다 */
@@ -106,6 +109,20 @@ export class DesktopController {
     @Body() body: LiveDraftDto,
   ) {
     return this.liveDraft.publish(req.desktopDevice.userId, body);
+  }
+
+  /**
+   * 롤 경기 중 실시간 데이터(사설방 관전 중만, 1초마다) — 방송 경기 중 오버레이.
+   * 열쇠 주인이 송출 중인 방이 없으면 delivered=false — 앱은 그동안 15초마다만 보낸다.
+   */
+  @Post("live")
+  @UseGuards(DesktopDeviceGuard)
+  @Throttle({ default: { limit: 120, ttl: 60000 } })
+  recordLive(
+    @Req() req: { desktopDevice: { id: string; userId: string } },
+    @Body() body: LiveGameDto,
+  ) {
+    return this.liveGame.publish(req.desktopDevice.userId, body);
   }
 
   /** 앱이 알리는 롤 활동(밴픽 중·게임 중) — 친구창 상태. 바뀔 때와 활동 중 1분마다 온다 */
