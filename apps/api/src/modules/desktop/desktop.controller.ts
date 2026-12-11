@@ -20,6 +20,8 @@ import { DesktopPresenceService } from "./desktop-presence.service";
 import { DesktopEogService } from "./desktop-eog.service";
 import { DesktopHomeService } from "./desktop-home.service";
 import { DesktopResultService } from "./desktop-result.service";
+import { DesktopDiagService } from "./desktop-diag.service";
+import { DesktopDiagDto } from "./dto/diag.dto";
 import { Throttle } from "@nestjs/throttler";
 
 /**
@@ -34,6 +36,7 @@ export class DesktopController {
     private readonly homeService: DesktopHomeService,
     private readonly resultService: DesktopResultService,
     private readonly presenceService: DesktopPresenceService,
+    private readonly diagService: DesktopDiagService,
   ) {}
 
   /** 앱 안에서 로그인하면 사이트가 부른다. 열쇠 원문은 이 응답에만 실린다 */
@@ -97,6 +100,32 @@ export class DesktopController {
     @Body() body: DesktopPresenceDto,
   ) {
     return this.presenceService.record(req.desktopDevice.userId, body);
+  }
+
+  /** 앱 진단 — 웹 화면이 보내는 측정값(애니메이션·그리기 시간). 서버 로그에만 남는다(2026-12-11) */
+  @Post("diag/web")
+  @UseGuards(JwtAuthGuard)
+  @Throttle({ default: { limit: 10, ttl: 60000 } })
+  recordWebDiag(
+    @CurrentUser("sub") userId: string,
+    @Body() body: DesktopDiagDto,
+  ) {
+    return this.diagService.record("web", userId, body.samples);
+  }
+
+  /** 앱 진단 — 앱 본체가 보내는 측정값(CPU·GPU·롤 연결). 서버 로그에만 남는다(2026-12-11) */
+  @Post("diag/app")
+  @UseGuards(DesktopDeviceGuard)
+  @Throttle({ default: { limit: 10, ttl: 60000 } })
+  recordAppDiag(
+    @Req() req: { desktopDevice: { id: string; userId: string } },
+    @Body() body: DesktopDiagDto,
+  ) {
+    return this.diagService.record(
+      "app",
+      req.desktopDevice.userId,
+      body.samples,
+    );
   }
 
   /** 데스크톱 앱 홈 — 내가 지금 참가 중인 방 */

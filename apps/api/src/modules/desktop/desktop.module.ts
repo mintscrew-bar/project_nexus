@@ -10,6 +10,7 @@ import { RiotModule } from "../riot/riot.module";
 import { PresenceModule } from "../presence/presence.module";
 import { DesktopPresenceService } from "./desktop-presence.service";
 import { DesktopResultService } from "./desktop-result.service";
+import { DesktopDiagService } from "./desktop-diag.service";
 
 /**
  * 넥서스 데스크톱 앱 (docs/features/2026-12-07-nexus-desktop-design.md).
@@ -26,6 +27,7 @@ import { DesktopResultService } from "./desktop-result.service";
     DesktopHomeService,
     DesktopResultService,
     DesktopPresenceService,
+    DesktopDiagService,
   ],
   exports: [DesktopService, DesktopDeviceGuard],
 })
