@@ -11,6 +11,7 @@ mod draft_sender;
 mod eog_sender;
 mod lcu_client;
 mod live_recorder;
+mod live_sender;
 mod presence_sender;
 mod recorder;
 mod splash;
@@ -136,6 +137,8 @@ fn main() {
             eog_sender::spawn(handle.clone(), lcu_rx.clone());
             // 사설방 밴픽을 넥서스로(방송 밴픽 오버레이) — 송출 중인 방이 있을 때만 오버레이에 뜬다
             draft_sender::spawn(lcu_rx.clone());
+            // 사설방 게임을 관전 중이면 실시간 경기 데이터를 넥서스로(방송 경기 중 오버레이)
+            live_sender::spawn(lcu_rx.clone());
             tray::watch_status(handle.clone(), lcu_rx.clone());
             device_key::spawn_periodic_check(handle.clone());
 

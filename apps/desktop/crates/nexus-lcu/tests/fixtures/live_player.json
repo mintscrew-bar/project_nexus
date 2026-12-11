@@ -1,0 +1,647 @@
+{
+ "_note": "공개된 Live Client Data 형식으로 손으로 만든 것 — 기록 모드 실측 파일로 교체할 것",
+ "activePlayer": {
+  "abilities": {},
+  "championStats": {},
+  "currentGold": 1200.0,
+  "fullRunes": {},
+  "level": 11,
+  "riotId": "하루#KR1",
+  "riotIdGameName": "하루",
+  "riotIdTagLine": "KR1",
+  "summonerName": "하루#KR1",
+  "teamRelativeColors": true
+ },
+ "allPlayers": [
+  {
+   "championName": "Aatrox",
+   "isBot": false,
+   "isDead": false,
+   "items": [
+    {
+     "itemID": 3071,
+     "slot": 0,
+     "count": 1,
+     "displayName": "",
+     "price": 0,
+     "canUse": false,
+     "consumable": false,
+     "rawDescription": "",
+     "rawDisplayName": ""
+    },
+    {
+     "itemID": 3047,
+     "slot": 1,
+     "count": 1,
+     "displayName": "",
+     "price": 0,
+     "canUse": false,
+     "consumable": false,
+     "rawDescription": "",
+     "rawDisplayName": ""
+    },
+    {
+     "itemID": 3340,
+     "slot": 6,
+     "count": 1,
+     "displayName": "",
+     "price": 0,
+     "canUse": false,
+     "consumable": false,
+     "rawDescription": "",
+     "rawDisplayName": ""
+    }
+   ],
+   "level": 11,
+   "position": "TOP",
+   "rawChampionName": "game_character_displayname_Aatrox",
+   "rawSkinName": "",
+   "respawnTimer": 0.0,
+   "riotId": "하루#KR1",
+   "riotIdGameName": "하루",
+   "riotIdTagLine": "KR1",
+   "runes": {},
+   "scores": {
+    "assists": 4,
+    "creepScore": 186,
+    "deaths": 1,
+    "kills": 3,
+    "wardScore": 10.5
+   },
+   "skinID": 0,
+   "summonerName": "하루#KR1",
+   "summonerSpells": {
+    "summonerSpellOne": {
+     "displayName": "점멸",
+     "rawDescription": "",
+     "rawDisplayName": "GeneratedTip_SummonerSpell_SummonerFlash_DisplayName"
+    },
+    "summonerSpellTwo": {
+     "displayName": "",
+     "rawDescription": "",
+     "rawDisplayName": "GeneratedTip_SummonerSpell_SummonerTeleport_DisplayName"
+    }
+   },
+   "team": "ORDER"
+  },
+  {
+   "championName": "LeeSin",
+   "isBot": false,
+   "isDead": false,
+   "items": [
+    {
+     "itemID": 6692,
+     "slot": 0,
+     "count": 1,
+     "displayName": "",
+     "price": 0,
+     "canUse": false,
+     "consumable": false,
+     "rawDescription": "",
+     "rawDisplayName": ""
+    },
+    {
+     "itemID": 3364,
+     "slot": 6,
+     "count": 1,
+     "displayName": "",
+     "price": 0,
+     "canUse": false,
+     "consumable": false,
+     "rawDescription": "",
+     "rawDisplayName": ""
+    }
+   ],
+   "level": 10,
+   "position": "JUNGLE",
+   "rawChampionName": "game_character_displayname_LeeSin",
+   "rawSkinName": "",
+   "respawnTimer": 0.0,
+   "riotId": "정글러킹#KR1",
+   "riotIdGameName": "정글러킹",
+   "riotIdTagLine": "KR1",
+   "runes": {},
+   "scores": {
+    "assists": 7,
+    "creepScore": 121,
+    "deaths": 2,
+    "kills": 4,
+    "wardScore": 10.5
+   },
+   "skinID": 0,
+   "summonerName": "정글러킹#KR1",
+   "summonerSpells": {
+    "summonerSpellOne": {
+     "displayName": "점멸",
+     "rawDescription": "",
+     "rawDisplayName": "GeneratedTip_SummonerSpell_SummonerFlash_DisplayName"
+    },
+    "summonerSpellTwo": {
+     "displayName": "",
+     "rawDescription": "",
+     "rawDisplayName": "GeneratedTip_SummonerSpell_SummonerSmite_DisplayName"
+    }
+   },
+   "team": "ORDER"
+  },
+  {
+   "championName": "Ahri",
+   "isBot": false,
+   "isDead": false,
+   "items": [
+    {
+     "itemID": 6655,
+     "slot": 0,
+     "count": 1,
+     "displayName": "",
+     "price": 0,
+     "canUse": false,
+     "consumable": false,
+     "rawDescription": "",
+     "rawDisplayName": ""
+    },
+    {
+     "itemID": 3020,
+     "slot": 1,
+     "count": 1,
+     "displayName": "",
+     "price": 0,
+     "canUse": false,
+     "consumable": false,
+     "rawDescription": "",
+     "rawDisplayName": ""
+    },
+    {
+     "itemID": 4645,
+     "slot": 2,
+     "count": 1,
+     "displayName": "",
+     "price": 0,
+     "canUse": false,
+     "consumable": false,
+     "rawDescription": "",
+     "rawDisplayName": ""
+    }
+   ],
+   "level": 12,
+   "position": "MIDDLE",
+   "rawChampionName": "game_character_displayname_Ahri",
+   "rawSkinName": "",
+   "respawnTimer": 0.0,
+   "riotId": "미드갓#KR1",
+   "riotIdGameName": "미드갓",
+   "riotIdTagLine": "KR1",
+   "runes": {},
+   "scores": {
+    "assists": 5,
+    "creepScore": 204,
+    "deaths": 1,
+    "kills": 6,
+    "wardScore": 10.5
+   },
+   "skinID": 0,
+   "summonerName": "미드갓#KR1",
+   "summonerSpells": {
+    "summonerSpellOne": {
+     "displayName": "점멸",
+     "rawDescription": "",
+     "rawDisplayName": "GeneratedTip_SummonerSpell_SummonerFlash_DisplayName"
+    },
+    "summonerSpellTwo": {
+     "displayName": "",
+     "rawDescription": "",
+     "rawDisplayName": "GeneratedTip_SummonerSpell_SummonerDot_DisplayName"
+    }
+   },
+   "team": "ORDER"
+  },
+  {
+   "championName": "Jinx",
+   "isBot": false,
+   "isDead": false,
+   "items": [
+    {
+     "itemID": 6672,
+     "slot": 0,
+     "count": 1,
+     "displayName": "",
+     "price": 0,
+     "canUse": false,
+     "consumable": false,
+     "rawDescription": "",
+     "rawDisplayName": ""
+    }
+   ],
+   "level": 11,
+   "position": "BOTTOM",
+   "rawChampionName": "game_character_displayname_Jinx",
+   "rawSkinName": "",
+   "respawnTimer": 0.0,
+   "riotId": "원딜에이스#KR1",
+   "riotIdGameName": "원딜에이스",
+   "riotIdTagLine": "KR1",
+   "runes": {},
+   "scores": {
+    "assists": 6,
+    "creepScore": 215,
+    "deaths": 1,
+    "kills": 2,
+    "wardScore": 10.5
+   },
+   "skinID": 0,
+   "summonerName": "원딜에이스#KR1",
+   "summonerSpells": {
+    "summonerSpellOne": {
+     "displayName": "점멸",
+     "rawDescription": "",
+     "rawDisplayName": "GeneratedTip_SummonerSpell_SummonerFlash_DisplayName"
+    },
+    "summonerSpellTwo": {
+     "displayName": "",
+     "rawDescription": "",
+     "rawDisplayName": "GeneratedTip_SummonerSpell_SummonerHeal_DisplayName"
+    }
+   },
+   "team": "ORDER"
+  },
+  {
+   "championName": "Thresh",
+   "isBot": false,
+   "isDead": false,
+   "items": [
+    {
+     "itemID": 3190,
+     "slot": 0,
+     "count": 1,
+     "displayName": "",
+     "price": 0,
+     "canUse": false,
+     "consumable": false,
+     "rawDescription": "",
+     "rawDisplayName": ""
+    }
+   ],
+   "level": 9,
+   "position": "UTILITY",
+   "rawChampionName": "game_character_displayname_Thresh",
+   "rawSkinName": "",
+   "respawnTimer": 0.0,
+   "riotId": "서포터장인#KR1",
+   "riotIdGameName": "서포터장인",
+   "riotIdTagLine": "KR1",
+   "runes": {},
+   "scores": {
+    "assists": 11,
+    "creepScore": 31,
+    "deaths": 2,
+    "kills": 0,
+    "wardScore": 10.5
+   },
+   "skinID": 0,
+   "summonerName": "서포터장인#KR1",
+   "summonerSpells": {
+    "summonerSpellOne": {
+     "displayName": "점멸",
+     "rawDescription": "",
+     "rawDisplayName": "GeneratedTip_SummonerSpell_SummonerFlash_DisplayName"
+    },
+    "summonerSpellTwo": {
+     "displayName": "",
+     "rawDescription": "",
+     "rawDisplayName": "GeneratedTip_SummonerSpell_SummonerExhaust_DisplayName"
+    }
+   },
+   "team": "ORDER"
+  },
+  {
+   "championName": "Darius",
+   "isBot": false,
+   "isDead": true,
+   "items": [
+    {
+     "itemID": 6631,
+     "slot": 0,
+     "count": 1,
+     "displayName": "",
+     "price": 0,
+     "canUse": false,
+     "consumable": false,
+     "rawDescription": "",
+     "rawDisplayName": ""
+    }
+   ],
+   "level": 10,
+   "position": "TOP",
+   "rawChampionName": "game_character_displayname_Darius",
+   "rawSkinName": "",
+   "respawnTimer": 12.4,
+   "riotId": "탑솔러#KR1",
+   "riotIdGameName": "탑솔러",
+   "riotIdTagLine": "KR1",
+   "runes": {},
+   "scores": {
+    "assists": 1,
+    "creepScore": 172,
+    "deaths": 3,
+    "kills": 2,
+    "wardScore": 10.5
+   },
+   "skinID": 0,
+   "summonerName": "탑솔러#KR1",
+   "summonerSpells": {
+    "summonerSpellOne": {
+     "displayName": "점멸",
+     "rawDescription": "",
+     "rawDisplayName": "GeneratedTip_SummonerSpell_SummonerFlash_DisplayName"
+    },
+    "summonerSpellTwo": {
+     "displayName": "",
+     "rawDescription": "",
+     "rawDisplayName": "GeneratedTip_SummonerSpell_SummonerTeleport_DisplayName"
+    }
+   },
+   "team": "CHAOS"
+  },
+  {
+   "championName": "MonkeyKing",
+   "isBot": false,
+   "isDead": false,
+   "items": [
+    {
+     "itemID": 6692,
+     "slot": 0,
+     "count": 1,
+     "displayName": "",
+     "price": 0,
+     "canUse": false,
+     "consumable": false,
+     "rawDescription": "",
+     "rawDisplayName": ""
+    }
+   ],
+   "level": 9,
+   "position": "JUNGLE",
+   "rawChampionName": "game_character_displayname_MonkeyKing",
+   "rawSkinName": "",
+   "respawnTimer": 0.0,
+   "riotId": "갱킹장인#KR1",
+   "riotIdGameName": "갱킹장인",
+   "riotIdTagLine": "KR1",
+   "runes": {},
+   "scores": {
+    "assists": 3,
+    "creepScore": 98,
+    "deaths": 4,
+    "kills": 1,
+    "wardScore": 10.5
+   },
+   "skinID": 0,
+   "summonerName": "갱킹장인#KR1",
+   "summonerSpells": {
+    "summonerSpellOne": {
+     "displayName": "점멸",
+     "rawDescription": "",
+     "rawDisplayName": "GeneratedTip_SummonerSpell_SummonerFlash_DisplayName"
+    },
+    "summonerSpellTwo": {
+     "displayName": "",
+     "rawDescription": "",
+     "rawDisplayName": "GeneratedTip_SummonerSpell_SummonerSmite_DisplayName"
+    }
+   },
+   "team": "CHAOS"
+  },
+  {
+   "championName": "Syndra",
+   "isBot": false,
+   "isDead": false,
+   "items": [
+    {
+     "itemID": 6655,
+     "slot": 0,
+     "count": 1,
+     "displayName": "",
+     "price": 0,
+     "canUse": false,
+     "consumable": false,
+     "rawDescription": "",
+     "rawDisplayName": ""
+    }
+   ],
+   "level": 11,
+   "position": "MIDDLE",
+   "rawChampionName": "game_character_displayname_Syndra",
+   "rawSkinName": "",
+   "respawnTimer": 0.0,
+   "riotId": "로밍메타#KR1",
+   "riotIdGameName": "로밍메타",
+   "riotIdTagLine": "KR1",
+   "runes": {},
+   "scores": {
+    "assists": 2,
+    "creepScore": 188,
+    "deaths": 3,
+    "kills": 3,
+    "wardScore": 10.5
+   },
+   "skinID": 0,
+   "summonerName": "로밍메타#KR1",
+   "summonerSpells": {
+    "summonerSpellOne": {
+     "displayName": "점멸",
+     "rawDescription": "",
+     "rawDisplayName": "GeneratedTip_SummonerSpell_SummonerFlash_DisplayName"
+    },
+    "summonerSpellTwo": {
+     "displayName": "",
+     "rawDescription": "",
+     "rawDisplayName": "GeneratedTip_SummonerSpell_SummonerDot_DisplayName"
+    }
+   },
+   "team": "CHAOS"
+  },
+  {
+   "championName": "Kaisa",
+   "isBot": false,
+   "isDead": false,
+   "items": [
+    {
+     "itemID": 6672,
+     "slot": 0,
+     "count": 1,
+     "displayName": "",
+     "price": 0,
+     "canUse": false,
+     "consumable": false,
+     "rawDescription": "",
+     "rawDisplayName": ""
+    }
+   ],
+   "level": 10,
+   "position": "BOTTOM",
+   "rawChampionName": "game_character_displayname_Kaisa",
+   "rawSkinName": "",
+   "respawnTimer": 0.0,
+   "riotId": "와드요정#KR1",
+   "riotIdGameName": "와드요정",
+   "riotIdTagLine": "KR1",
+   "runes": {},
+   "scores": {
+    "assists": 2,
+    "creepScore": 201,
+    "deaths": 2,
+    "kills": 1,
+    "wardScore": 10.5
+   },
+   "skinID": 0,
+   "summonerName": "와드요정#KR1",
+   "summonerSpells": {
+    "summonerSpellOne": {
+     "displayName": "점멸",
+     "rawDescription": "",
+     "rawDisplayName": "GeneratedTip_SummonerSpell_SummonerFlash_DisplayName"
+    },
+    "summonerSpellTwo": {
+     "displayName": "",
+     "rawDescription": "",
+     "rawDisplayName": "GeneratedTip_SummonerSpell_SummonerHeal_DisplayName"
+    }
+   },
+   "team": "CHAOS"
+  },
+  {
+   "championName": "Lulu",
+   "isBot": false,
+   "isDead": false,
+   "items": [
+    {
+     "itemID": 3853,
+     "slot": 0,
+     "count": 1,
+     "displayName": "",
+     "price": 0,
+     "canUse": false,
+     "consumable": false,
+     "rawDescription": "",
+     "rawDisplayName": ""
+    }
+   ],
+   "level": 8,
+   "position": "UTILITY",
+   "rawChampionName": "game_character_displayname_Lulu",
+   "rawSkinName": "",
+   "respawnTimer": 0.0,
+   "riotId": "막타학살#KR1",
+   "riotIdGameName": "막타학살",
+   "riotIdTagLine": "KR1",
+   "runes": {},
+   "scores": {
+    "assists": 5,
+    "creepScore": 22,
+    "deaths": 3,
+    "kills": 0,
+    "wardScore": 10.5
+   },
+   "skinID": 0,
+   "summonerName": "막타학살#KR1",
+   "summonerSpells": {
+    "summonerSpellOne": {
+     "displayName": "점멸",
+     "rawDescription": "",
+     "rawDisplayName": "GeneratedTip_SummonerSpell_SummonerFlash_DisplayName"
+    },
+    "summonerSpellTwo": {
+     "displayName": "",
+     "rawDescription": "",
+     "rawDisplayName": "GeneratedTip_SummonerSpell_SummonerExhaust_DisplayName"
+    }
+   },
+   "team": "CHAOS"
+  }
+ ],
+ "events": {
+  "Events": [
+   {
+    "EventID": 0,
+    "EventName": "GameStart",
+    "EventTime": 0.05
+   },
+   {
+    "EventID": 1,
+    "EventName": "MinionsSpawning",
+    "EventTime": 65.0
+   },
+   {
+    "EventID": 2,
+    "EventName": "FirstBlood",
+    "EventTime": 190.2,
+    "Recipient": "미드갓"
+   },
+   {
+    "EventID": 3,
+    "EventName": "ChampionKill",
+    "EventTime": 190.2,
+    "KillerName": "미드갓",
+    "VictimName": "로밍메타",
+    "Assisters": []
+   },
+   {
+    "EventID": 4,
+    "EventName": "DragonKill",
+    "EventTime": 400.0,
+    "DragonType": "Fire",
+    "Stolen": "False",
+    "KillerName": "정글러킹",
+    "Assisters": []
+   },
+   {
+    "EventID": 5,
+    "EventName": "HeraldKill",
+    "EventTime": 600.0,
+    "Stolen": "False",
+    "KillerName": "갱킹장인",
+    "Assisters": []
+   },
+   {
+    "EventID": 6,
+    "EventName": "TurretKilled",
+    "EventTime": 700.0,
+    "TurretKilled": "Turret_T2_L_03_A",
+    "KillerName": "하루",
+    "Assisters": []
+   },
+   {
+    "EventID": 7,
+    "EventName": "TurretKilled",
+    "EventTime": 760.0,
+    "TurretKilled": "Turret_T1_R_03_A",
+    "KillerName": "Minion_T200L0S16N0",
+    "Assisters": []
+   },
+   {
+    "EventID": 8,
+    "EventName": "DragonKill",
+    "EventTime": 900.0,
+    "DragonType": "Water",
+    "Stolen": "False",
+    "KillerName": "갱킹장인",
+    "Assisters": []
+   },
+   {
+    "EventID": 9,
+    "EventName": "BaronKill",
+    "EventTime": 1250.0,
+    "Stolen": "False",
+    "KillerName": "정글러킹",
+    "Assisters": []
+   }
+  ]
+ },
+ "gameData": {
+  "gameMode": "CLASSIC",
+  "gameTime": 1297.5,
+  "mapName": "Map11",
+  "mapNumber": 11,
+  "mapTerrain": "Default"
+ }
+}
