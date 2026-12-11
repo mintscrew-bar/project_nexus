@@ -297,3 +297,19 @@ fn window_shrinks_to_fit_small_screens() {
     // 화면 정보를 모르면(아주 큰 값) 기본 크기
     assert_eq!(fit_window(f64::MAX, f64::MAX).zoom, 1.0);
 }
+
+#[test]
+fn client_pids_from_process_names() {
+    use nexus_core::pids_named;
+    // (번호, 부모 번호, 실행 파일 이름) — 윈도우 스냅숏 그대로. 이름은 대소문자를 가리지 않는다
+    let procs = vec![
+        (4, 0, "System".to_string()),
+        (100, 4, "LeagueClient.exe".to_string()),
+        (120, 100, "LeagueClientUx.exe".to_string()),
+        (121, 120, "LeagueClientUxRender.exe".to_string()),
+        (300, 4, "leagueclientux.EXE".to_string()),
+    ];
+    assert_eq!(pids_named(&procs, "LeagueClientUx.exe"), vec![120, 300]);
+    // 클라이언트가 없으면 빈 목록 — 이때는 아무 프로세스도 열지 않고 끝난다
+    assert!(pids_named(&procs[..2], "LeagueClientUx.exe").is_empty());
+}

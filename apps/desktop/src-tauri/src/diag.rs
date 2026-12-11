@@ -232,7 +232,7 @@ impl Probe {
 }
 
 #[cfg(windows)]
-mod win {
+pub(crate) mod win {
     use nexus_core::diag::gpu_instance_pid;
     use std::collections::HashSet;
     use std::mem::{size_of, zeroed};

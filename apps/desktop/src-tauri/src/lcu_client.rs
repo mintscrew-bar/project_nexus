@@ -214,12 +214,28 @@ impl CredentialSource for WindowsSource {
     }
 }
 
-/// 프로세스 명령줄 → lockfile 순으로 롤 클라이언트 자격 정보를 찾는다
+/// 프로세스 명령줄 → lockfile 순으로 롤 클라이언트 자격 정보를 찾는다.
+///
+/// 클라이언트가 꺼져 있는 동안 2초마다 불린다. 롤 「게임 중 클라이언트 닫기」를 켠 사람은
+/// 게임 내내 꺼져 있다. 그래서 먼저 이름만 보는 가벼운 목록(어떤 프로세스도 열지 않음)으로
+/// 클라이언트가 떠 있는지 보고, 있을 때만 그 프로세스 하나를 열어 명령줄을 읽는다.
+/// (2026-12-11 전에는 매번 모든 프로세스 — 게임 프로세스까지 — 를 열어 명령줄을 읽었다)
 fn read_credentials() -> Option<LcuCredentials> {
-    use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
+    use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
+    // None = 가벼운 목록을 못 얻음 → 예전처럼 전체를 본다(안전한 쪽)
+    let found: Option<Vec<Pid>> =
+        client_pids().map(|pids| pids.into_iter().map(Pid::from_u32).collect());
+    if found.as_ref().is_some_and(Vec::is_empty) {
+        // 클라이언트가 없다 — 남은 lockfile 도 볼 필요 없다(꺼질 때 지워지고, 남았으면 낡은 것)
+        return None;
+    }
+    let targets = match &found {
+        Some(pids) => ProcessesToUpdate::Some(pids),
+        None => ProcessesToUpdate::All,
+    };
     let mut system = System::new();
     system.refresh_processes_specifics(
-        ProcessesToUpdate::All,
+        targets,
         true,
         ProcessRefreshKind::nothing()
             .with_cmd(UpdateKind::Always)
@@ -258,4 +274,21 @@ fn read_credentials() -> Option<LcuCredentials> {
     dirs.iter()
         .filter_map(|dir| std::fs::read_to_string(dir.join("lockfile")).ok())
         .find_map(|contents| parse_lockfile(&contents))
+}
+
+/// 떠 있는 롤 클라이언트(`LeagueClientUx.exe`) 프로세스 번호 — 이름 목록만 보고 아무것도 열지 않는다.
+/// 목록을 못 얻으면 None.
+#[cfg(windows)]
+fn client_pids() -> Option<Vec<u32>> {
+    let procs = crate::diag::win::snapshot();
+    if procs.is_empty() {
+        return None;
+    }
+    Some(nexus_core::pids_named(&procs, CLIENT_PROCESS))
+}
+
+/// 윈도우가 아니면(개발용 빌드) 가벼운 목록이 없다 — 전체를 본다
+#[cfg(not(windows))]
+fn client_pids() -> Option<Vec<u32>> {
+    None
 }

@@ -144,6 +144,17 @@ pub fn should_install_update_now(trigger: UpdateTrigger, gameflow_phase: Option<
     }
 }
 
+/// 프로세스 스냅숏 (번호, 부모 번호, 실행 파일 이름) 에서 이름이 같은 것들의 번호 — 대소문자 무시.
+/// 롤 클라이언트 찾기가 2초마다 모든 프로세스를 열어 명령줄을 읽던 것을(2026-12-11 전),
+/// 이름만 먼저 보고 클라이언트가 있을 때 그 하나만 열도록 바꾸는 데 쓴다.
+pub fn pids_named(procs: &[(u32, u32, String)], name: &str) -> Vec<u32> {
+    procs
+        .iter()
+        .filter(|(_, _, n)| n.eq_ignore_ascii_case(name))
+        .map(|(pid, _, _)| *pid)
+        .collect()
+}
+
 /// `GET /api/desktop/me` 응답에서 열쇠 주인 계정 id
 pub fn me_user_id(body: &str) -> Option<String> {
     serde_json::from_str::<serde_json::Value>(body)
