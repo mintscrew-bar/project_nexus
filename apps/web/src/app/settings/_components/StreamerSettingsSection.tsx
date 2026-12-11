@@ -28,7 +28,8 @@ import {
   type StreamerPlatform,
   type StreamerProfile,
 } from "@/lib/api-client";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { MY_STREAMER_PROFILES_KEY } from "@/lib/streamer-profiles-query";
 
 const PLATFORMS: Array<{
   value: StreamerPlatform;
@@ -58,6 +59,7 @@ const EMPTY_LINKS: StreamerLink[] = [];
 
 export function StreamerSettingsSection() {
   const { addToast } = useToast();
+  const queryClient = useQueryClient();
   // 방송 채널·링크 목록은 React Query 로 — 예전엔 효과에서 reload() 로 setProfiles·
   // setLoading 했다(react-hooks/set-state-in-effect).
   const streamerQuery = useQuery({
@@ -106,6 +108,9 @@ export function StreamerSettingsSection() {
   // 처리 뒤 새로고침 — 실패하면 예전처럼 던져서 부른 쪽 catch 가 받게 한다
   const reload = async () => {
     await streamerQuery.refetch({ throwOnError: true });
+    // 방송 화면은 채널 등록 여부로 「조작」·「꾸미기」 탭을 보여 주고 숨긴다.
+    // 「연결」 탭에서 채널을 등록·삭제하면 새로고침 없이 탭이 바로 바뀌도록 같이 갱신한다.
+    void queryClient.invalidateQueries({ queryKey: MY_STREAMER_PROFILES_KEY });
   };
 
   const saveChannel = async () => {
