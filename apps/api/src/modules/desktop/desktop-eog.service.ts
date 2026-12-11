@@ -26,12 +26,63 @@ interface EogCandidate {
   blueSideTeamId: string | null;
   teamAId: string | null;
   winnerId: string | null;
-  roster: {
-    userId: string | null;
-    username: string;
-    puuid: string | null;
-    teamId: string | null;
-  }[];
+  roster: RosterEntry[];
+}
+
+/** 경기 로스터 한 명 — puuid 는 공식 기록이 쓰는 값(스냅샷·대표 계정), keys 는 결과창 선수를 알아보는 값 전부 */
+interface RosterEntry {
+  userId: string | null;
+  username: string;
+  puuid: string | null;
+  teamId: string | null;
+  keys: string[];
+}
+
+interface RiotAccountKey {
+  puuid: string;
+  gameName: string | null;
+  tagLine: string | null;
+}
+
+/** 이름#태그 — 대소문자·앞뒤 공백 무시 */
+const riotIdKey = (name?: string | null, tag?: string | null) =>
+  name?.trim() && tag?.trim()
+    ? `${name.trim()}#${tag.trim()}`.toLowerCase()
+    : null;
+
+/** 결과창 선수를 알아보는 값 — puuid 와 이름#태그 */
+const playerKeys = (p: EogPlayerDto) =>
+  [p.puuid || null, riotIdKey(p.gameName, p.tagLine)].filter(
+    (k): k is string => !!k,
+  );
+
+/** 계정들로 알아보는 값 — 스냅샷 puuid + 그 사람의 모든 롤 계정(부계정 포함) puuid·이름#태그 */
+const accountKeys = (puuid: string | null, accounts: RiotAccountKey[]) => [
+  ...new Set(
+    [
+      puuid,
+      ...accounts.flatMap((a) => [a.puuid, riotIdKey(a.gameName, a.tagLine)]),
+    ].filter((k): k is string => !!k),
+  ),
+];
+
+/**
+ * 결과창 선수 → 로스터 한 명. 롤 클라이언트가 주는 puuid 는 넥서스가 Riot API 로 저장한 값과
+ * 다를 수 있어(12-11 내전 7판 결과창이 전부 못 붙었다) puuid 다음 이름#태그로도 찾는다.
+ * 두 사람이 같은 값을 가지면 먼저 온 사람으로.
+ */
+function rosterLookup(roster: RosterEntry[]) {
+  const byKey = new Map<string, RosterEntry>();
+  for (const r of roster) {
+    for (const k of r.keys) if (!byKey.has(k)) byKey.set(k, r);
+  }
+  return (p: EogPlayerDto): RosterEntry | undefined => {
+    for (const k of playerKeys(p)) {
+      const r = byKey.get(k);
+      if (r) return r;
+    }
+    return undefined;
+  };
 }
 
 interface StoredProvisional {
@@ -115,24 +166,27 @@ export class DesktopEogService {
     eog: EogDto,
     now = Date.now(),
   ): Promise<{ matched: boolean; matchId?: string }> {
-    const eogPuuids = eog.teams.flatMap((t) =>
-      t.players.flatMap((p) => (p.puuid ? [p.puuid] : [])),
-    );
-    // 비었거나 같은 선수가 겹친 결과창은 받지 않는다
+    const eogPlayers = eog.teams.flatMap((t) => t.players);
+    // 선수마다 대표 식별값(puuid, 없으면 이름#태그) — 비었거나 같은 선수가 겹친 결과창은 받지 않는다
+    const identities = eogPlayers.flatMap((p) => playerKeys(p).slice(0, 1));
     if (
-      eogPuuids.length === 0 ||
-      new Set(eogPuuids).size !== eogPuuids.length
+      identities.length === 0 ||
+      new Set(identities).size !== identities.length
     ) {
+      this.logger.warn(
+        `[eog] 결과창 선수 식별값이 비었거나 겹쳐 무시 선수 ${eogPlayers.length} 식별 ${identities.length}`,
+      );
       return { matched: false };
     }
     eog = await this.withChampionKeys(eog);
 
     for (let attempt = 0; attempt < WRITE_ATTEMPTS; attempt++) {
-      const match = this.pickMatch(
-        await this.candidates(ownerUserId, now),
-        eogPuuids,
-      );
-      if (!match) return { matched: false };
+      const candidates = await this.candidates(ownerUserId, now);
+      const match = this.pickMatch(candidates, eogPlayers);
+      if (!match) {
+        this.logMiss(candidates, eogPlayers);
+        return { matched: false };
+      }
 
       const byHost = match.hostId === ownerUserId;
       if (!this.shouldWrite(match, eog.gameId, byHost)) {
@@ -193,10 +247,10 @@ export class DesktopEogService {
         user: {
           select: {
             username: true,
+            // 부계정으로 뛴 판도 찾게 계정 전부 — 공식 기록 puuid 는 대표 계정
             riotAccounts: {
-              where: { isPrimary: true },
-              take: 1,
-              select: { puuid: true },
+              orderBy: { isPrimary: "desc" as const },
+              select: { puuid: true, gameName: true, tagLine: true },
             },
           },
         },
@@ -259,13 +313,40 @@ export class DesktopEogService {
       }),
     ]);
 
-    const liveRoster = (team: any) =>
-      (team?.members ?? []).map((m: any) => ({
-        userId: m.userId ?? null,
-        username: m.user?.username ?? "",
-        puuid: m.user?.riotAccounts?.[0]?.puuid ?? null,
-        teamId: team.id as string,
-      }));
+    const liveRoster = (team: any): RosterEntry[] =>
+      (team?.members ?? []).map((m: any) => {
+        const owned: RiotAccountKey[] = m.user?.riotAccounts ?? [];
+        const puuid = owned[0]?.puuid ?? null;
+        return {
+          userId: m.userId ?? null,
+          username: m.user?.username ?? "",
+          puuid,
+          teamId: team.id as string,
+          keys: accountKeys(puuid, owned),
+        };
+      });
+    // 끝난 경기는 스냅샷에 puuid 하나뿐 — 그 사람들의 롤 계정 전부를 한 번에 읽는다
+    const snapshotUserIds = [
+      ...new Set(
+        done.flatMap((m: any) =>
+          (m.rosterSnapshots ?? []).flatMap((r: any) =>
+            r.userId ? [r.userId as string] : [],
+          ),
+        ),
+      ),
+    ];
+    const accountsByUser = new Map<string, RiotAccountKey[]>();
+    if (snapshotUserIds.length > 0) {
+      const rows = await this.prisma.riotAccount.findMany({
+        where: { userId: { in: snapshotUserIds } },
+        select: { userId: true, puuid: true, gameName: true, tagLine: true },
+      });
+      for (const a of rows) {
+        const list = accountsByUser.get(a.userId) ?? [];
+        list.push(a);
+        accountsByUser.set(a.userId, list);
+      }
+    }
     return [
       ...live.map((m: any) => ({
         ...m,
@@ -275,11 +356,15 @@ export class DesktopEogService {
       ...done.map((m: any) => ({
         ...m,
         hostId: m.roomHostId ?? null,
-        roster: (m.rosterSnapshots ?? []).map((r: any) => ({
+        roster: (m.rosterSnapshots ?? []).map((r: any): RosterEntry => ({
           userId: r.userId,
           username: r.username,
           puuid: r.puuid,
           teamId: r.teamIdSnapshot,
+          keys: accountKeys(
+            r.puuid ?? null,
+            (r.userId && accountsByUser.get(r.userId)) || [],
+          ),
         })),
       })),
     ];
@@ -289,14 +374,44 @@ export class DesktopEogService {
    * 결과창이 그 경기 로스터의 과반을 덮고, 결과창 선수의 과반도 로스터에 있어야 한다.
    * (보낸 목록 기준만 보면 참가자 한 명이 자기 puuid 하나만 넣은 가짜 결과로 자리를 차지할 수 있었다)
    */
-  private pickMatch(candidates: EogCandidate[], eogPuuids: string[]) {
+  private pickMatch(candidates: EogCandidate[], players: EogPlayerDto[]) {
     return candidates.find((m) => {
-      const roster = new Set(
-        m.roster.flatMap((r) => (r.puuid ? [r.puuid] : [])),
-      );
-      const overlap = eogPuuids.filter((p) => roster.has(p)).length;
-      return overlap * 2 > roster.size && overlap * 2 > eogPuuids.length;
+      const { overlap, rosterSize } = this.overlapOf(m, players);
+      return overlap * 2 > rosterSize && overlap * 2 > players.length;
     });
+  }
+
+  /** 결과창 선수 중 로스터의 서로 다른 사람으로 알아본 수, 알아볼 값이 있는 로스터 인원 */
+  private overlapOf(m: EogCandidate, players: EogPlayerDto[]) {
+    const lookup = rosterLookup(m.roster);
+    const found = new Set(
+      players.flatMap((p) => {
+        const r = lookup(p);
+        return r ? [r] : [];
+      }),
+    );
+    return {
+      overlap: found.size,
+      rosterSize: m.roster.filter((r) => r.keys.length > 0).length,
+    };
+  }
+
+  /**
+   * 못 붙은 이유를 숫자로만 남긴다(선수 식별값·이름은 남기지 않는다).
+   * 후보 0 = 보낸 사람이 방장·참가자인 경기가 없음, 겹침이 낮음 = 선수 식별값이 안 맞음.
+   */
+  private logMiss(candidates: EogCandidate[], players: EogPlayerDto[]) {
+    const best = candidates
+      .map((m) => this.overlapOf(m, players))
+      .sort((a, b) => b.overlap - a.overlap)[0];
+    const lengths = [
+      ...new Set(players.flatMap((p) => (p.puuid ? [p.puuid.length] : []))),
+    ].join(",");
+    this.logger.warn(
+      `[eog] 결과창이 경기에 안 붙음 — 후보 ${candidates.length} 최대 겹침 ${best?.overlap ?? 0}/${players.length}` +
+        ` 로스터 ${best?.rosterSize ?? 0} puuid 있음 ${players.filter((p) => p.puuid).length}` +
+        ` 이름#태그 있음 ${players.filter((p) => riotIdKey(p.gameName, p.tagLine)).length} puuid 길이 ${lengths || "-"}`,
+    );
   }
 
   /**
@@ -327,19 +442,19 @@ export class DesktopEogService {
     byHost: boolean,
     receivedAt: Date,
   ) {
-    const rosterByPuuid = new Map(
-      match.roster.flatMap((r) => (r.puuid ? [[r.puuid, r] as const] : [])),
-    );
+    const lookup = rosterLookup(match.roster);
+    // 경기 쪽 puuid(공식 기록이 선수를 찾는 값) — 로스터에서 못 찾은 선수는 결과창 값 그대로
+    const canonicalPuuid = (p: EogPlayerDto) =>
+      lookup(p)?.puuid ?? p.puuid ?? null;
     // 결과창 팀 → 로스터 팀(과반) → 경기 블루 진영
     const blueTeamId = match.blueSideTeamId ?? match.teamAId;
     const [first, second] = eog.teams;
-    const firstIsBlue =
-      this.teamOf(first.players, rosterByPuuid) === blueTeamId;
+    const firstIsBlue = this.teamOf(first.players, lookup) === blueTeamId;
     const blueTeam = firstIsBlue ? first : second;
     const redTeam = firstIsBlue ? second : first;
 
     const line = (p: EogPlayerDto) => {
-      const r = p.puuid ? rosterByPuuid.get(p.puuid) : undefined;
+      const r = lookup(p);
       return {
         userId: r?.userId ?? null,
         username: r?.username || p.gameName || null,
@@ -379,7 +494,10 @@ export class DesktopEogService {
         barons: null,
         heralds: null,
         riotTeamId: null,
-        puuids: team.players.flatMap((p) => (p.puuid ? [p.puuid] : [])),
+        puuids: team.players.flatMap((p) => {
+          const puuid = canonicalPuuid(p);
+          return puuid ? [puuid] : [];
+        }),
         players,
       };
     };
@@ -417,7 +535,21 @@ export class DesktopEogService {
       provisional: true,
       source: "client",
       // 방장 결과창은 원본(기록 79개)을 둔다 — 공식 전적으로 바꿀 때 쓴다(참가자 결과창은 임시로만)
-      ...(byHost ? { raw: eog } : {}),
+      // puuid 는 경기 쪽 값으로 바꿔 둔다 — 공식 전적 저장이 로스터 puuid 로 선수를 찾는다
+      ...(byHost
+        ? {
+            raw: {
+              ...eog,
+              teams: eog.teams.map((t) => ({
+                ...t,
+                players: t.players.map((p) => ({
+                  ...p,
+                  puuid: canonicalPuuid(p),
+                })),
+              })),
+            },
+          }
+        : {}),
       gameId: eog.gameId,
       submittedBy: ownerUserId,
       byHost,
@@ -435,11 +567,11 @@ export class DesktopEogService {
 
   private teamOf(
     players: EogPlayerDto[],
-    rosterByPuuid: Map<string, { teamId: string | null }>,
+    lookup: (p: EogPlayerDto) => RosterEntry | undefined,
   ): string | null {
     const counts = new Map<string, number>();
     for (const p of players) {
-      const team = p.puuid ? rosterByPuuid.get(p.puuid)?.teamId : null;
+      const team = lookup(p)?.teamId;
       if (team) counts.set(team, (counts.get(team) ?? 0) + 1);
     }
     return [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
@@ -448,12 +580,9 @@ export class DesktopEogService {
   /** 승패는 방장 입력이 기준 — 결과창과 다르면 기록만 남긴다 */
   private warnIfWinnerDiffers(match: EogCandidate, eog: EogDto) {
     if (!match.winnerId) return;
-    const rosterByPuuid = new Map(
-      match.roster.flatMap((r) => (r.puuid ? [[r.puuid, r] as const] : [])),
-    );
     const eogWinner = this.teamOf(
       eog.teams.find((t) => t.isWinning)?.players ?? [],
-      rosterByPuuid,
+      rosterLookup(match.roster),
     );
     if (eogWinner && eogWinner !== match.winnerId) {
       this.logger.warn(

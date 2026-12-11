@@ -100,6 +100,20 @@ describe("DesktopEogService", () => {
   beforeEach(() => {
     matchData = { saveFromClient: jest.fn().mockResolvedValue(true) };
   });
+  let accounts: {
+    userId: string;
+    puuid: string;
+    gameName: string;
+    tagLine: string;
+  }[];
+  beforeEach(() => {
+    accounts = [0, 1, 2, 3, 4, 5, 6, 7, 8].map((i) => ({
+      userId: `u${i}`,
+      puuid: `puuid-${i}`,
+      gameName: `p${i}`,
+      tagLine: "KR1",
+    }));
+  });
   const make = (candidates: any[], liveCandidates: any[] = []) => {
     const prisma = {
       match: {
@@ -112,6 +126,16 @@ describe("DesktopEogService", () => {
           ),
         update: jest.fn().mockResolvedValue({}),
         updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+      },
+      // 끝난 경기 선수의 롤 계정 전부(부계정 포함) — 기본은 u0..u8 의 Riot API puuid·이름#태그
+      riotAccount: {
+        findMany: jest
+          .fn()
+          .mockImplementation(({ where }: any) =>
+            Promise.resolve(
+              accounts.filter((a) => where.userId.in.includes(a.userId)),
+            ),
+          ),
       },
     };
     const gateway = {
@@ -169,6 +193,8 @@ describe("DesktopEogService", () => {
   });
 
   it("로스터 puuid 과반 안 겹치면 무시", async () => {
+    // 다른 사람들 — 롤 계정도 결과창 선수와 다르다
+    accounts = [];
     const strangers = roster.map((r, i) =>
       i < 5 ? { ...r, puuid: `other-${i}` } : { ...r, puuid: `other2-${i}` },
     );
@@ -537,5 +563,157 @@ describe("DesktopEogService", () => {
     const liveRun = make([], [live()]);
     await liveRun.service.record("u0", eog(), NOW);
     expect(liveRun.matchData.saveFromClient).not.toHaveBeenCalled();
+  });
+  // ── 실기: 12-11 내전 7판 결과창이 전부 matched:false 로 버려졌다 ──
+  // 롤 클라이언트가 주는 puuid 와 넥서스가 Riot API 로 저장한 puuid 가 다르면 영영 안 겹친다.
+  // 결과창에 같이 오는 이름#태그와 부계정까지 보고 선수를 찾는다.
+  const lcuEog = (over: (i: number) => object = () => ({})) => {
+    const base = eog();
+    return {
+      ...base,
+      teams: base.teams.map((t) => ({
+        ...t,
+        players: t.players.map((p, idx) => {
+          const i = Number(p.puuid.split("-")[1] ?? idx);
+          return {
+            ...p,
+            puuid: `lcu-${i}`,
+            gameName: `P${i}`,
+            tagLine: "kr1",
+            ...over(i),
+          };
+        }),
+      })),
+    };
+  };
+
+  it("앱 puuid 가 저장된 Riot puuid 와 달라도 이름#태그(대소문자 무시)로 끝난 경기를 찾는다", async () => {
+    const { prisma, service } = make([candidate()]);
+    await expect(service.record("u3", lcuEog(), NOW)).resolves.toEqual({
+      matched: true,
+      matchId: "m1",
+    });
+    const result = written(prisma).data.provisionalResult;
+    expect(result.blue.players[0]).toMatchObject({
+      userId: "u5",
+      username: "닉5",
+    });
+    // 경기 쪽 puuid 로 바꿔 싣는다(계정 없는 용병은 결과창 값 그대로)
+    expect(result.blue.puuids).toEqual([
+      "puuid-5",
+      "puuid-6",
+      "puuid-7",
+      "puuid-8",
+      "lcu-9",
+    ]);
+    expect(result.winnerSide).toBe("red");
+  });
+
+  it("방장 결과창 원본도 경기 쪽 puuid 로 바꿔 둔다 — 공식 전적이 선수를 찾게", async () => {
+    const { prisma, service } = make([candidate()]);
+    await service.record("u0", lcuEog(), NOW);
+    const raw = written(prisma).data.provisionalResult.raw;
+    expect(raw.teams[0].players.map((p: any) => p.puuid)).toEqual([
+      "puuid-0",
+      "puuid-1",
+      "puuid-2",
+      "puuid-3",
+      "puuid-4",
+    ]);
+  });
+
+  it("진행 중 경기도 이름#태그로 찾는다(승패 입력 전 도착)", async () => {
+    const withNames = (i: number) => ({
+      userId: i === 9 ? null : `u${i}`,
+      user:
+        i === 9
+          ? null
+          : {
+              username: `닉${i}`,
+              riotAccounts: [
+                { puuid: `puuid-${i}`, gameName: `p${i}`, tagLine: "KR1" },
+              ],
+            },
+    });
+    const { prisma, service } = make(
+      [],
+      [
+        live({
+          teamA: { id: "T-A", members: [0, 1, 2, 3, 4].map(withNames) },
+          teamB: { id: "T-B", members: [5, 6, 7, 8].map(withNames) },
+        }),
+      ],
+    );
+    await expect(service.record("u3", lcuEog(), NOW)).resolves.toEqual({
+      matched: true,
+      matchId: "m1",
+    });
+    expect(written(prisma).data.provisionalResult.red.players[0].userId).toBe(
+      "u0",
+    );
+  });
+
+  it("부계정으로 뛰어도 그 사람 계정이면 찾는다", async () => {
+    // u0..u4 가 대표 계정이 아닌 부계정으로 뛰었다(결과창 puuid = 부계정 Riot puuid)
+    accounts.push(
+      ...[0, 1, 2, 3, 4].map((i) => ({
+        userId: `u${i}`,
+        puuid: `alt-${i}`,
+        gameName: `부캐${i}`,
+        tagLine: "KR2",
+      })),
+    );
+    const { prisma, service } = make([candidate()]);
+    const altEog = lcuEog((i) =>
+      i < 5
+        ? { puuid: `alt-${i}`, gameName: `부캐${i}`, tagLine: "KR2" }
+        : { puuid: `puuid-${i}` },
+    );
+    await expect(service.record("u0", altEog, NOW)).resolves.toMatchObject({
+      matched: true,
+    });
+    expect(written(prisma).data.provisionalResult.red.players[0].userId).toBe(
+      "u0",
+    );
+  });
+
+  it("결과창에 puuid 가 비어 있어도 이름#태그로 찾고, 같은 이름#태그가 겹치면 무시", async () => {
+    const { service } = make([candidate()]);
+    await expect(
+      service.record(
+        "u3",
+        lcuEog(() => ({ puuid: null })),
+        NOW,
+      ),
+    ).resolves.toMatchObject({ matched: true });
+
+    const dup = make([candidate()]);
+    await expect(
+      dup.service.record(
+        "u3",
+        lcuEog(() => ({ puuid: null, gameName: "same", tagLine: "KR1" })),
+        NOW,
+      ),
+    ).resolves.toEqual({ matched: false });
+    expect(dup.prisma.match.updateMany).not.toHaveBeenCalled();
+  });
+
+  it("못 찾으면 이유를 숫자로만 남긴다(선수 식별값은 남기지 않는다)", async () => {
+    const { service } = make([candidate()]);
+    const warn = jest
+      .spyOn((service as any).logger, "warn")
+      .mockImplementation(() => undefined);
+    const strangers = lcuEog((i) => ({
+      puuid: `nobody-${i}`,
+      gameName: `x${i}`,
+    }));
+    await expect(service.record("u3", strangers, NOW)).resolves.toEqual({
+      matched: false,
+    });
+    const message = String(warn.mock.calls[0]?.[0] ?? "");
+    expect(message).toContain("후보 1");
+    expect(message).toContain("최대 겹침 0/10");
+    expect(message).not.toContain("nobody-");
+    expect(message).not.toContain("x1");
   });
 });
