@@ -990,7 +990,9 @@ export type BroadcastControlScene =
   | "match"
   | "result"
   | "summary"
-  | "break";
+  | "break"
+  // 롤 밴픽(데스크톱 앱) — 자동 전환을 꺼 둬도 직접 띄운다
+  | "champ-select";
 
 export type BroadcastControlState = {
   scene: BroadcastControlScene;
@@ -998,11 +1000,13 @@ export type BroadcastControlState = {
   announcement: string | null;
   /** 휴식 카운트다운 종료 시각(ISO). 없으면 카운트다운 없음 */
   breakEndsAt: string | null;
+  /** 데스크톱 앱이 마지막으로 롤 밴픽을 보낸 시각(epoch ms) — 조회 응답에만 */
+  draftSeenAt?: number | null;
 };
 
 /** PATCH /broadcast/control 본문 — breakMinutes 는 저장 시 종료 시각으로 바뀐다 */
 export type BroadcastControlPatch = Partial<
-  Omit<BroadcastControlState, "breakEndsAt">
+  Omit<BroadcastControlState, "breakEndsAt" | "draftSeenAt">
 > & { breakMinutes?: number | null };
 
 export type BroadcastControlRoom = {

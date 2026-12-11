@@ -31,6 +31,15 @@ import {
 } from "./_components/scenes";
 import { BroadcastAuctionLive } from "./_components/BroadcastAuctionLive";
 import { BroadcastSnakeDraftLive } from "./_components/BroadcastSnakeDraftLive";
+import { DraftScene } from "./_components/DraftScene";
+import type { LiveDraftView } from "@nexus/types";
+import {
+  draftStillLive,
+  receiveDraft,
+  shouldHydrateFromSnapshot,
+  shouldShowDraftScene,
+  type HeldDraft,
+} from "./_live/live-draft-rules";
 
 const SCENE_TRANSITIONS: Record<
   string,
@@ -196,9 +205,34 @@ export default function BroadcastPage() {
     [token, scene, matchId],
   );
 
+  // 롤 밴픽 라이브(데스크톱 앱 → 서버 → "broadcast-draft"). 스냅샷에도 실려 새로고침해도 복원된다.
+  const [liveDraft, setLiveDraft] = useState<{
+    view: LiveDraftView;
+    held: HeldDraft;
+  } | null>(null);
+
   const { data: snapshot, isError } = useQuery({
     queryKey,
-    queryFn: () => broadcastApi.getSnapshot(token, { scene, matchId }),
+    queryFn: async () => {
+      const data = await broadcastApi.getSnapshot(token, { scene, matchId });
+      // 진행 중인 밴픽은 스냅샷으로 복원(소켓으로 막 받은 게 있으면 그쪽이 더 새롭다)
+      const fromSnapshot = (data?.liveDraft ?? null) as LiveDraftView | null;
+      if (fromSnapshot) {
+        setLiveDraft((prev) =>
+          shouldHydrateFromSnapshot(
+            prev?.held ?? null,
+            fromSnapshot.phase,
+            Date.now(),
+          )
+            ? {
+                view: fromSnapshot,
+                held: receiveDraft(null, fromSnapshot.phase, Date.now())!,
+              }
+            : prev,
+        );
+      }
+      return data;
+    },
     enabled: Boolean(token),
     // 룸 status 전환(대기→경매 등)은 룸 네임스페이스 미구독이라 폴백 폴링으로 커버
     refetchInterval: 5000,
@@ -247,6 +281,12 @@ export default function BroadcastPage() {
   });
   const transition =
     SCENE_TRANSITIONS[broadcastSceneKey] ?? SCENE_TRANSITIONS.waiting;
+  const draftTransition = {
+    label: "CHAMPION SELECT",
+    subLabel: "밴픽",
+    eyebrow: "LIVE DRAFT",
+    tone: "match" as const,
+  };
   const rpsTransition = {
     label: "SIDE SELECT",
     subLabel: "진영 결정",
@@ -263,6 +303,15 @@ export default function BroadcastPage() {
     const timer = setTimeout(() => setRpsLive(null), RPS_DONE_HOLD_MS);
     return () => clearTimeout(timer);
   }, [rpsFinished]);
+
+  // 앱이 끊기거나(15초) 최종 밴픽 유지 시간(10초)이 지나면 원래 장면으로
+  useEffect(() => {
+    if (!liveDraft) return;
+    const timer = window.setInterval(() => {
+      if (!draftStillLive(liveDraft.held, Date.now())) setLiveDraft(null);
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [liveDraft]);
 
   // 즉석 연출(조작 패널 → "broadcast-cue"): 결과 다시 보기 · 선수 카드
   const [replayNonce, setReplayNonce] = useState(0);
@@ -304,6 +353,12 @@ export default function BroadcastPage() {
       } else if (cue?.type === "clear-player") {
         setSpotlight(null);
       }
+    });
+    socket.on("broadcast-draft", (view: LiveDraftView) => {
+      setLiveDraft((prev) => {
+        const held = receiveDraft(prev?.held ?? null, view.phase, Date.now());
+        return held ? { view, held } : null;
+      });
     });
     socket.on("broadcast-rps", (event: any) => {
       setRpsLive((prev) => {
@@ -386,8 +441,23 @@ export default function BroadcastPage() {
   }
 
   const rpsActive = !!rpsLive?.state;
+  // 롤 밴픽 — 자동 전환(설정)이면 지금 장면 위로, 조작 패널에서 「밴픽」을 골랐으면 늘
+  const draftActive =
+    !rpsActive &&
+    !snapshot.idle &&
+    shouldShowDraftScene(
+      controlScene,
+      snapshot.settings?.draft?.autoShow !== false,
+      !!liveDraft,
+    );
   const sceneNode = rpsActive ? (
     <RpsBroadcastScene snapshot={snapshot} rps={rpsLive!} />
+  ) : draftActive ? (
+    <DraftScene
+      snapshot={snapshot}
+      draft={liveDraft?.view ?? null}
+      receivedAt={liveDraft?.held.receivedAt ?? 0}
+    />
   ) : snapshot.idle || displayScene === "idle" ? (
     <IdleScene snapshot={snapshot} />
   ) : displayScene === "break" ? (
@@ -426,6 +496,7 @@ export default function BroadcastPage() {
 
   const sceneOverlay =
     rpsActive ||
+    draftActive ||
     snapshot?.broadcast?.lowerThirdVisible === false ||
     displayScene === "match" ||
     displayScene === "match-intro" ||
@@ -484,8 +555,12 @@ export default function BroadcastPage() {
         settings={shellSettings}
         scene={sceneNode}
         persistent={persistent}
-        transitionKey={rpsActive ? "rps" : broadcastSceneKey}
-        transition={rpsActive ? rpsTransition : transition}
+        transitionKey={
+          rpsActive ? "rps" : draftActive ? "champ-select" : broadcastSceneKey
+        }
+        transition={
+          rpsActive ? rpsTransition : draftActive ? draftTransition : transition
+        }
       />
     </>
   );

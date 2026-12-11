@@ -13,6 +13,7 @@ import { useSearchParams } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   BadgeInfo,
+  Ban,
   Coffee,
   Eye,
   EyeOff,
@@ -138,6 +139,12 @@ const SCENES: Record<string, SceneDef> = {
     description: "브레이크 화면",
     icon: Coffee,
   },
+  "champ-select": {
+    scene: "champ-select",
+    label: "밴픽",
+    description: "롤 챔피언 선택 (넥서스 앱)",
+    icon: Ban,
+  },
 };
 
 const ALL_SCENES: BroadcastControlScene[] = [
@@ -152,6 +159,7 @@ const ALL_SCENES: BroadcastControlScene[] = [
   "result",
   "summary",
   "break",
+  "champ-select",
 ];
 
 const ROOM_STATUS_KO: Record<string, string> = {
@@ -200,7 +208,15 @@ function phaseScenes(
     case "ROLE_SELECTION":
       return ["auto", "role-selection", "bracket", "break"];
     case "IN_PROGRESS":
-      return ["auto", "bracket", "match-intro", "match", "result", "break"];
+      return [
+        "auto",
+        "bracket",
+        "match-intro",
+        "champ-select",
+        "match",
+        "result",
+        "break",
+      ];
     case "COMPLETED":
       return ["auto", "summary", "result", "bracket"];
     default:
@@ -566,7 +582,35 @@ function BroadcastControlContent({ embedded = false }: { embedded?: boolean }) {
   };
 
   const breakEndsAt = view?.breakEndsAt ? Date.parse(view.breakEndsAt) : NaN;
-  const now = useNow(Number.isFinite(breakEndsAt));
+  const draftSeenAt = view?.draftSeenAt ?? null;
+  // 휴식 카운트다운·「밴픽 수신 N초 전」 표시가 있을 때만 1초마다 다시 그린다
+  const now = useNow(Number.isFinite(breakEndsAt) || draftSeenAt != null);
+  const draftAutoShow = screenSettings?.draft.autoShow ?? true;
+  const draftSeenLabel =
+    draftSeenAt == null
+      ? "앱 밴픽 수신 없음"
+      : now - draftSeenAt < 20_000
+        ? "앱 밴픽 수신 중"
+        : `앱 밴픽 마지막 수신 ${formatAgo(now - draftSeenAt)}`;
+  const toggleDraftAuto = async () => {
+    if (previewMode) {
+      setMockSettings((current) => ({
+        ...current,
+        draft: { autoShow: !draftAutoShow },
+      }));
+      return;
+    }
+    if (!screenSettings) return;
+    try {
+      const saved = await broadcastApi.updateSettings({
+        ...screenSettings,
+        draft: { autoShow: !draftAutoShow },
+      });
+      queryClient.setQueryData(["broadcastSettings"], saved);
+    } catch {
+      addToast("밴픽 자동 전환 설정을 저장하지 못했습니다.", "error");
+    }
+  };
   const breakLeft = Number.isFinite(breakEndsAt)
     ? Math.max(0, Math.ceil((breakEndsAt - now) / 1000))
     : null;
@@ -826,6 +870,13 @@ function BroadcastControlContent({ embedded = false }: { embedded?: boolean }) {
                   })
                 }
               />
+              <ToggleButton
+                label="밴픽 자동 전환"
+                hint={draftSeenLabel}
+                on={draftAutoShow}
+                disabled={saving || (!previewMode && !screenSettings)}
+                onClick={toggleDraftAuto}
+              />
               <ActionButton
                 icon={X}
                 label="선수 카드 내리기"
@@ -1019,6 +1070,15 @@ function useNow(active: boolean) {
     return () => clearInterval(timer);
   }, [active]);
   return now;
+}
+
+/** 지난 시간 → 「3분 전」 */
+function formatAgo(ms: number) {
+  const minutes = Math.floor(ms / 60_000);
+  if (minutes < 1) return "방금 전";
+  if (minutes < 60) return `${minutes}분 전`;
+  const hours = Math.floor(minutes / 60);
+  return hours < 24 ? `${hours}시간 전` : `${Math.floor(hours / 24)}일 전`;
 }
 
 function formatClock(seconds: number) {
