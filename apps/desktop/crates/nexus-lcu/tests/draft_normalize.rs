@@ -254,6 +254,7 @@ fn spectating_without_lobby_uses_gameflow_session() {
     // 랭크 관전(게임 번호 있음·사설방 아님)이면 끈다
     s.apply(
         WampEvent::GameflowSession(Some(serde_json::json!({
+            "phase": "InProgress",
             "gameData": {"gameId": 7123456790_i64, "isCustomGame": false}
         }))),
         1,
@@ -279,4 +280,31 @@ fn lobby_phase_gameflow_session_does_not_override_lobby() {
     // 지워짐도 무시
     s.apply(WampEvent::GameflowSession(None), 2);
     assert!(s.is_custom);
+}
+
+/// 사설방을 한 뒤 랭크 로비로 가면 지난 판 게임 정보(번호·사설방 표시)가 늦게 올 수 있다 —
+/// 게임 중(GameStart·InProgress·Reconnect)이 아닌 게임 정보로는 사설방을 켜지 않는다(랭크 밴픽 이름 노출 방지).
+#[test]
+fn stale_custom_session_outside_game_does_not_turn_custom_on() {
+    let mut s = LcuState::default();
+    s.apply(
+        WampEvent::Lobby(Some(serde_json::json!({"gameConfig": {"isCustom": false}}))),
+        0,
+    );
+    for phase in [
+        "Lobby",
+        "Matchmaking",
+        "ReadyCheck",
+        "ChampSelect",
+        "EndOfGame",
+    ] {
+        s.apply(
+            WampEvent::GameflowSession(Some(serde_json::json!({
+                "phase": phase,
+                "gameData": {"gameId": 7123456789_i64, "isCustomGame": true}
+            }))),
+            1,
+        );
+        assert!(!s.is_custom, "{phase} 단계 게임 정보로 켜지면 안 된다");
+    }
 }

@@ -77,9 +77,15 @@ impl LcuState {
             // 사설방 챔피언 선택이 시작되면 롤이 로비를 지운다(12-12 실기) — 지워짐은 무시하고
             // 그 판이 끝날 때까지 유지한다. 새 로비가 생기면 그 로비로 다시 정한다.
             WampEvent::Lobby(None) => {}
-            // 게임 정보 — 실제 게임(번호 있음)일 때만 그 게임의 사설방 표시를 믿는다.
-            // 친구 목록 관전처럼 로비가 없어도 사설방인지 알 수 있다. 로비 단계(번호 0)는 로비 판단을 따른다.
+            // 게임 정보 — 게임 중(GameStart·InProgress·Reconnect)이고 번호가 있을 때만 그 게임의 사설방 표시를 믿는다.
+            // 친구 목록 관전처럼 로비가 없어도 사설방인지 알 수 있다. 그 밖의 단계는 로비 판단을 따른다 —
+            // 사설방 뒤 랭크 로비에서 지난 판 게임 정보가 늦게 와 사설방이 다시 켜지면 랭크 밴픽 이름이 나간다.
             WampEvent::GameflowSession(Some(session)) => {
+                let phase = session
+                    .get("phase")
+                    .and_then(Value::as_str)
+                    .or(self.phase.as_deref());
+                let in_game = matches!(phase, Some("GameStart" | "InProgress" | "Reconnect"));
                 let game = session.get("gameData");
                 let game_id = game
                     .and_then(|g| g.get("gameId"))
@@ -88,7 +94,7 @@ impl LcuState {
                 let custom = game
                     .and_then(|g| g.get("isCustomGame"))
                     .and_then(Value::as_bool);
-                if let (true, Some(custom)) = (game_id > 0, custom) {
+                if let (true, true, Some(custom)) = (in_game, game_id > 0, custom) {
                     self.is_custom = custom;
                 }
             }
