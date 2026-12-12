@@ -131,6 +131,29 @@ describe("BroadcastService 임시 결과", () => {
     expect(nextChangeAt).toBe(now - 5_000 + 22_000);
   });
 
+  // 12-11 실기: 결과창은 승패 입력 몇 초 뒤에 자주 온다. 그때부터 MVP·스코어보드 순서가 재생되는데
+  // 결과 장면은 승패 입력부터 22초라 스코어보드(13.8초째)가 잘렸다 — 도착 시각부터 22초를 다시 준다.
+  it("결과 장면 중에 임시 결과가 오면(승패 입력 몇 초 뒤) 도착 시각부터 22초를 다시 준다", async () => {
+    const now = Date.now();
+    const service = sceneService(
+      {
+        id: "m1",
+        completedAt: new Date(now - 25_000),
+        provisionalReceivedAt: new Date(now - 16_000),
+        seriesId: null,
+        gameNumber: null,
+      },
+      null,
+    );
+    const { scene, nextChangeAt } = await service.resolveControlledScene(
+      "auto",
+      "room-1",
+      { status: "IN_PROGRESS" },
+    );
+    expect(scene).toBe("result");
+    expect(nextChangeAt).toBe(now - 16_000 + 22_000);
+  });
+
   it("다음 경기가 이미 시작됐으면 늦은 임시 결과로 결과 장면에 돌아가지 않는다", async () => {
     const now = Date.now();
     const service = sceneService(

@@ -1230,9 +1230,11 @@ export class BroadcastService {
         latestCompleted.provisionalReceivedAt?.getTime() ?? 0;
       const nextMatchStarted =
         !!liveMatch?.startedAt && liveMatch.startedAt.getTime() > completedMs;
+      // 결과창이 승패 입력 뒤에 왔으면 도착 시각부터 22초 — 결과 장면 도중에 와도(보통 몇 초 뒤)
+      // MVP·스코어보드 순서가 그때부터 재생되므로 끝까지 보이게 다시 준다(12-11 실기: 스코어보드가 잘렸다).
       // 완료 3분이 넘어 온 결과(오프라인이던 앱)로는 지난 결과에 돌아가지 않는다
       const lateButFresh =
-        provisionalMs > completedMs + RESULT_SCENE_MS &&
+        provisionalMs > completedMs &&
         provisionalMs - completedMs <= LATE_PROVISIONAL_MAX_MS;
       const resultFrom =
         lateButFresh && !nextMatchStarted ? provisionalMs : completedMs;
