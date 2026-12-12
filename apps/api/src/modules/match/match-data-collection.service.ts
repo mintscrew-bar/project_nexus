@@ -288,7 +288,20 @@ export class MatchDataCollectionService {
     const customGameOk = isRiotCustomGame(matchData);
     const endMs = this.getRiotMatchEndMs(matchData);
     const timeDeltaMs = endMs ? Math.abs(endMs - completedAt.getTime()) : null;
-    const timeOk = timeDeltaMs === null || timeDeltaMs <= 2 * 60 * 60 * 1000;
+    // 결과 입력과 2시간 안이면 받는다. 입력이 늦었어도(12-11 실기: 126분 뒤 입력, 9/10 일치인데 버려짐)
+    // 경기 시작(5분 여유) 뒤 ~ 입력(20분 여유) 전에 끝난 게임이면 그 경기다 — 목록 탐색 시간창과 같다.
+    const startedMs = match.startedAt
+      ? new Date(match.startedAt).getTime()
+      : null;
+    const withinMatchWindow =
+      !!endMs &&
+      startedMs !== null &&
+      endMs >= startedMs - 5 * 60 * 1000 &&
+      endMs <= completedAt.getTime() + 20 * 60 * 1000;
+    const timeOk =
+      timeDeltaMs === null ||
+      timeDeltaMs <= 2 * 60 * 60 * 1000 ||
+      withinMatchWindow;
     const teamOk =
       matchedPuuidCount > 0 && teamAlignedCount === matchedPuuidCount;
 
@@ -538,8 +551,13 @@ export class MatchDataCollectionService {
         teamId === teamAId
           ? (match.teamA?.name ?? match.teamAName ?? "Team A")
           : (match.teamB?.name ?? match.teamBName ?? "Team B");
+      // 저장 순간 아직 있는 팀 id — 트랜잭션 안에서 채운다(아래 참고)
+      let liveTeamIds = new Set<string>();
       const getLiveTeamId = (teamId: string) =>
-        teamId === match.teamAId || teamId === match.teamBId ? teamId : null;
+        (teamId === match.teamAId || teamId === match.teamBId) &&
+        liveTeamIds.has(teamId)
+          ? teamId
+          : null;
 
       // Riot 응답에 우리가 기대한 참가자가 과반수 들어있는지 먼저 확인한다.
       // 과반수면 부분 저장을 허용한다 — 빠진 사람(부계정·대타)은 개인 기록만 없고
@@ -640,6 +658,22 @@ export class MatchDataCollectionService {
       // 멱등성 보장:
       // 기존 전적을 트랜잭션 내에서 교체(replace)해 중복/부분 저장을 방지한다.
       await this.prisma.$transaction(async (tx) => {
+        // 경기를 읽은 뒤 Riot 을 조회하는 사이 방장이 「로비로」를 누르면 팀이 지워진다.
+        // 읽어 둔 팀 id 로 쓰면 외래 키 오류로 저장 전체가 실패한다(12-11 실기, 첫 수집이 매번 실패) —
+        // 지금 남아 있는 팀만 잇고, 지워진 팀은 스냅샷(teamIdSnapshot·팀 이름)으로만 남긴다.
+        const teamIds = [match.teamAId, match.teamBId].filter(
+          (id): id is string => !!id,
+        );
+        liveTeamIds = new Set(
+          teamIds.length > 0
+            ? (
+                await tx.team.findMany({
+                  where: { id: { in: teamIds } },
+                  select: { id: true },
+                })
+              ).map((t) => t.id)
+            : [],
+        );
         await tx.matchParticipant.deleteMany({ where: { matchId } });
         await tx.matchTeamStats.deleteMany({ where: { matchId } });
 

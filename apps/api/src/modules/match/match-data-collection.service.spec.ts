@@ -1071,6 +1071,48 @@ describe("MatchDataCollectionService", () => {
       ).toBe(false);
     });
 
+    // 12-11 실기: 결과를 게임 끝나고 2시간 넘어 입력한 판이 9/10 일치인데도 시간 차(126분)로 버려졌다.
+    // 경기 시작 뒤 ~ 결과 입력 전에 끝난 게임이면 입력이 늦었어도 그 경기다.
+    it("결과 입력이 늦어도 경기 시작 뒤 ~ 입력 전에 끝난 게임이면 받는다", () => {
+      const service = createService({});
+      const now = Date.now();
+      const scoreAt = (startedAt: Date | null, endMs: number) =>
+        (
+          service as never as {
+            scoreCrossrefCandidate: (...args: unknown[]) => { valid: boolean };
+          }
+        ).scoreCrossrefCandidate(
+          "KR_TEST",
+          1,
+          1,
+          { teamAId: "a", teamBId: "b", startedAt },
+          [
+            { puuid: "a1", userId: "ua1", teamId: "a" },
+            { puuid: "b1", userId: "ub1", teamId: "b" },
+          ],
+          {
+            info: {
+              queueId: 0,
+              gameType: "CUSTOM_GAME",
+              gameEndTimestamp: endMs,
+              participants: [
+                { puuid: "a1", teamId: 100 },
+                { puuid: "b1", teamId: 200 },
+              ],
+            },
+          },
+          new Date(now),
+        ).valid;
+      const min = 60_000;
+
+      // 3시간 전 시작, 126분 전에 끝난 게임 — 받는다
+      expect(scoreAt(new Date(now - 180 * min), now - 126 * min)).toBe(true);
+      // 시작 시각을 모르면 지금처럼 2시간 안만
+      expect(scoreAt(null, now - 126 * min)).toBe(false);
+      // 경기 시작보다 한참 전에 끝난 게임(앞 판)은 안 받는다
+      expect(scoreAt(new Date(now - 130 * min), now - 300 * min)).toBe(false);
+    });
+
     it("참가자는 같아도 Nexus 팀 배치가 다른 후보를 거부한다", () => {
       const expected = [
         { puuid: "a1", userId: "ua1", teamId: "a" },
@@ -1099,6 +1141,7 @@ describe("MatchDataCollectionService", () => {
       misalignTeams = false,
       clientOpts?: { source: "client" },
       extraPuuids: string[] = [],
+      teamsGone = false,
     ) => {
       const riotAccounts = (puuid: string) =>
         linkRiotAccounts ? [{ puuid }] : [];
@@ -1164,6 +1207,12 @@ describe("MatchDataCollectionService", () => {
           create: jest.fn().mockResolvedValue(undefined),
         },
         match: { update: matchUpdate },
+        // 저장 순간 아직 있는 팀 — 기본은 두 팀 다
+        team: {
+          findMany: jest
+            .fn()
+            .mockResolvedValue(teamsGone ? [] : [{ id: "a" }, { id: "b" }]),
+        },
       };
 
       const riotAccountFind = jest
@@ -1308,6 +1357,32 @@ describe("MatchDataCollectionService", () => {
             teamId: null,
             teamIdSnapshot: "a",
             teamName: "A팀",
+          }),
+        }),
+      );
+    });
+
+    // 12-11 실기: 결과 입력 직후 수집이 Riot 을 조회하는 사이 방장이 「로비로」를 눌러 팀이 지워졌고,
+    // 읽어 둔 팀 id 로 저장하다 외래 키 오류로 매번 첫 수집이 실패했다(2분 뒤 재시도에서야 저장).
+    it("읽은 뒤 팀이 지워졌으면(로비로 돌아가기) 팀 연결 없이 스냅샷으로 저장한다", async () => {
+      const { call, tx } = await runSave(
+        ["puuid-a", "puuid-b"],
+        true,
+        false,
+        "KR_100",
+        false,
+        undefined,
+        [],
+        true,
+      );
+
+      await expect(call).resolves.toBeUndefined();
+      expect(tx.matchParticipant.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            userId: "user-a",
+            teamId: null,
+            teamIdSnapshot: "a",
           }),
         }),
       );
