@@ -5,6 +5,7 @@ import { useGamePrefix } from "@/hooks/useCurrentGame";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useMatchStore } from "@/stores/match-store";
+import { useLobbyStore } from "@/stores/lobby-store";
 import { useAuthStore } from "@/stores/auth-store";
 import { roomApi } from "@/lib/api-client";
 import { connectMatchSocket } from "@/lib/socket-client";
@@ -95,6 +96,9 @@ export default function BracketPage() {
       "warning",
     );
     clearSessionAbort();
+    // 대진표로 넘어올 때 남겨 둔 로비 연결(방 상태 「진행 중」)을 버린다 —
+    // 그대로 쓰면 로비가 다시 대진표로 보낸다. 로비 화면이 새로 연결해 「대기」 상태를 받는다.
+    useLobbyStore.getState().disconnect({ skipLeave: true });
     const timer = setTimeout(
       () => router.push(`${gamePrefix}/tournaments/${roomId}/lobby`),
       1500,
@@ -142,6 +146,8 @@ export default function BracketPage() {
     try {
       await roomApi.abortToLobby(roomId);
       addToast("내전을 종료하고 대기실로 복귀합니다.", "success");
+      // 남겨 둔 로비 연결은 「진행 중」 상태라 버리고 새로 연결한다(위 sessionAborted 와 같은 이유)
+      useLobbyStore.getState().disconnect({ skipLeave: true });
       router.push(`${gamePrefix}/tournaments/${roomId}/lobby`);
     } catch (err: any) {
       addToast(

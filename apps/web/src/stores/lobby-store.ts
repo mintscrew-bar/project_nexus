@@ -160,6 +160,12 @@ interface LobbyStoreState {
 
   connect: (roomId: string, password?: string) => void;
   disconnect: (options?: { skipLeave?: boolean }) => void;
+  /**
+   * 게임 단계(대진표·경매 등)로 넘어간 뒤 로비 소켓을 잠시 두었다가 끊는다.
+   * 그 사이 같은 방 로비로 돌아와 다시 연결하면(내전 종료 등) 예약을 취소한다 —
+   * 안 그러면 예약된 끊기가 새로 연 로비 연결까지 끊어 「로비에 연결하는 중」에 멈췄다.
+   */
+  scheduleHandoffCleanup: (delayMs: number) => void;
   setReady: (isReady?: boolean, onError?: (msg: string) => void) => void;
   startGame: (onError?: (err: StartGameError) => void) => void;
   /** 받은 시작 확인 모달. 사이트 공통 화면(RoomStartAlertModal)이 띄운다. */
@@ -187,6 +193,14 @@ interface LobbyStoreState {
   ) => Promise<{ success: boolean; error?: string }>;
 }
 
+/** 단계 이동 뒤 로비 소켓 정리 예약(scheduleHandoffCleanup) — 하나만 둔다 */
+let handoffCleanupTimer: ReturnType<typeof setTimeout> | null = null;
+const cancelHandoffCleanup = () => {
+  if (!handoffCleanupTimer) return;
+  clearTimeout(handoffCleanupTimer);
+  handoffCleanupTimer = null;
+};
+
 /** 서버가 응답하지 않을 때 버튼이 영영 멈추지 않도록 끊는 시간 */
 const ACK_TIMEOUT_MS = 10_000;
 
@@ -201,6 +215,8 @@ export const useLobbyStore = create<LobbyStoreState>((set, get) => ({
   messages: [],
 
   connect: (roomId, password?) => {
+    // 로비로 돌아와 다시 연결한다 — 앞서 예약한 정리가 이 연결을 끊지 않게
+    cancelHandoffCleanup();
     const existingSocket = get().socket;
     const existingRoomId = get().room?.id;
     // 같은 방의 reconnect 시도 중이거나 이미 연결된 경우 중복 연결 방지
@@ -436,7 +452,16 @@ export const useLobbyStore = create<LobbyStoreState>((set, get) => ({
     set({ socket });
   },
 
+  scheduleHandoffCleanup: (delayMs) => {
+    cancelHandoffCleanup();
+    handoffCleanupTimer = setTimeout(() => {
+      handoffCleanupTimer = null;
+      get().disconnect({ skipLeave: true });
+    }, delayMs);
+  },
+
   disconnect: (options) => {
+    cancelHandoffCleanup();
     const { socket, room } = get();
     if (socket) {
       // roomId를 먼저 캡처 (room이 null이 되기 전에)

@@ -350,9 +350,9 @@ export default function TournamentLobbyPage() {
           hasRedirected.current = true;
           clearTransitionRetry();
           router.push(target);
-          setTimeout(() => {
-            useLobbyStore.getState().disconnect({ skipLeave: true });
-          }, STAGE_HANDOFF_LOBBY_CLEANUP_DELAY_MS);
+          useLobbyStore
+            .getState()
+            .scheduleHandoffCleanup(STAGE_HANDOFF_LOBBY_CLEANUP_DELAY_MS);
           return;
         }
 
