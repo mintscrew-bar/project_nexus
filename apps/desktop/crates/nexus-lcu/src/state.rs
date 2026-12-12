@@ -44,6 +44,10 @@ impl LcuState {
                         _ => {}
                     }
                 }
+                // 클라이언트 첫 화면(로비·게임 없음)으로 나가면 사설방 표시를 끈다
+                if phase == "None" {
+                    self.is_custom = false;
+                }
                 self.phase = Some(phase);
             }
             WampEvent::ChampSelectSession(Some(session)) => {
@@ -70,10 +74,12 @@ impl LcuState {
                 }
             }
             WampEvent::EndOfGame(None) => {}
-            WampEvent::Lobby(lobby) => {
+            // 사설방 챔피언 선택이 시작되면 롤이 로비를 지운다(12-12 실기) — 지워짐은 무시하고
+            // 그 판이 끝날 때까지 유지한다. 새 로비가 생기면 그 로비로 다시 정한다.
+            WampEvent::Lobby(None) => {}
+            WampEvent::Lobby(Some(lobby)) => {
                 self.is_custom = lobby
-                    .as_ref()
-                    .and_then(|l| l.get("gameConfig"))
+                    .get("gameConfig")
                     .and_then(|c| c.get("isCustom"))
                     .and_then(Value::as_bool)
                     .unwrap_or(false);

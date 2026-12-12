@@ -118,7 +118,35 @@ fn lobby_marks_custom() {
     let lobby = serde_json::json!({"gameConfig": {"isCustom": true}});
     assert!(s.apply(WampEvent::Lobby(Some(lobby)), 0));
     assert!(s.is_custom);
+    // 다른 로비(랭크 등)를 만들면 사설방 아님
+    s.apply(
+        WampEvent::Lobby(Some(serde_json::json!({"gameConfig": {"isCustom": false}}))),
+        0,
+    );
+    assert!(!s.is_custom);
+}
+
+/// 12-12 실기: 사설방 챔피언 선택이 시작되면 롤이 로비를 지운다(Delete). 그때 사설방 표시를 끄면
+/// 밴픽·경기 중 데이터를 하나도 안 보냈다. 로비가 지워져도 그 판이 끝날 때까지 유지한다.
+#[test]
+fn custom_survives_lobby_delete_until_client_home() {
+    let mut s = LcuState::default();
+    s.apply(
+        WampEvent::Lobby(Some(serde_json::json!({"gameConfig": {"isCustom": true}}))),
+        0,
+    );
+    s.apply(WampEvent::GameflowPhase("ChampSelect".into()), 0);
     s.apply(WampEvent::Lobby(None), 0);
+    assert!(s.is_custom, "챔피언 선택 중 로비 삭제로 꺼지면 안 된다");
+    s.apply(
+        WampEvent::ChampSelectSession(Some(fixture("champ_select_mid_pick.json"))),
+        1,
+    );
+    assert!(s.draft.as_ref().unwrap().red.players[2].game_name.is_some());
+    s.apply(WampEvent::GameflowPhase("InProgress".into()), 2);
+    assert!(s.is_custom, "게임 중에도 유지(경기 중 데이터)");
+    // 클라이언트 첫 화면(로비 없음)으로 나가면 끈다
+    s.apply(WampEvent::GameflowPhase("None".into()), 3);
     assert!(!s.is_custom);
 }
 
