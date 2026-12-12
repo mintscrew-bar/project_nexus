@@ -89,7 +89,10 @@ fn delete_event_clears_session() {
 #[test]
 fn subscribes_all_events() {
     let msgs = subscribe_messages();
-    assert_eq!(msgs.len(), 4);
+    assert_eq!(msgs.len(), 5);
+    assert!(msgs
+        .iter()
+        .any(|m| m.contains("OnJsonApiEvent_lol-gameflow_v1_session")));
     assert!(msgs.iter().all(|m| m.starts_with("[5,\"OnJsonApiEvent_")));
 }
 
@@ -231,4 +234,49 @@ fn identities_only_in_custom_lobbies() {
             .as_deref(),
         Some("달무리")
     );
+}
+
+/// 친구 목록 「관전하기」는 로비가 없다 — 게임 정보(gameflow session)의 사설방 표시로 판단한다.
+#[test]
+fn spectating_without_lobby_uses_gameflow_session() {
+    let msg = serde_json::json!([8, "OnJsonApiEvent_lol-gameflow_v1_session", {
+        "eventType": "Update",
+        "uri": "/lol-gameflow/v1/session",
+        "data": {"phase": "InProgress", "gameData": {"gameId": 7123456789_i64, "isCustomGame": true}}
+    }])
+    .to_string();
+    let event = parse_wamp_message(&msg).expect("게임 정보 이벤트");
+    let mut s = LcuState::default();
+    s.apply(WampEvent::GameflowPhase("InProgress".into()), 0);
+    s.apply(event, 0);
+    assert!(s.is_custom);
+
+    // 랭크 관전(게임 번호 있음·사설방 아님)이면 끈다
+    s.apply(
+        WampEvent::GameflowSession(Some(serde_json::json!({
+            "gameData": {"gameId": 7123456790_i64, "isCustomGame": false}
+        }))),
+        1,
+    );
+    assert!(!s.is_custom);
+}
+
+/// 로비 단계의 게임 정보는 게임 번호가 0 이고 사설방 표시가 비어 있을 수 있다 — 로비 판단을 덮지 않는다.
+#[test]
+fn lobby_phase_gameflow_session_does_not_override_lobby() {
+    let mut s = LcuState::default();
+    s.apply(
+        WampEvent::Lobby(Some(serde_json::json!({"gameConfig": {"isCustom": true}}))),
+        0,
+    );
+    s.apply(
+        WampEvent::GameflowSession(Some(serde_json::json!({
+            "gameData": {"gameId": 0, "isCustomGame": false}
+        }))),
+        1,
+    );
+    assert!(s.is_custom);
+    // 지워짐도 무시
+    s.apply(WampEvent::GameflowSession(None), 2);
+    assert!(s.is_custom);
 }

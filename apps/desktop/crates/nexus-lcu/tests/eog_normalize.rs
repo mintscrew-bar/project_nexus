@@ -91,9 +91,9 @@ fn normalizes_only_custom_eog() {
 }
 
 #[test]
-fn subscribes_four_events() {
+fn subscribes_end_of_game() {
     let msgs = subscribe_messages();
-    assert_eq!(msgs.len(), 4);
+    assert_eq!(msgs.len(), 5);
     assert!(msgs
         .iter()
         .any(|m| m.contains("lol-end-of-game_v1_eog-stats-block")));

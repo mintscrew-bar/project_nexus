@@ -113,6 +113,9 @@ async fn session(
     };
     let lobby = get("/lol-lobby/v2/lobby").await;
     tx.send_if_modified(|s| s.apply(WampEvent::Lobby(lobby), now_ms()));
+    // 게임 정보 — 로비 없이 관전 중일 때 사설방인지(앱을 게임 도중 켠 경우 포함)
+    let session = get("/lol-gameflow/v1/session").await;
+    tx.send_if_modified(|s| s.apply(WampEvent::GameflowSession(session), now_ms()));
     if let Some(phase) = get("/lol-gameflow/v1/gameflow-phase").await {
         if let Some(phase) = phase.as_str() {
             tx.send_if_modified(|s| s.apply(WampEvent::GameflowPhase(phase.to_string()), now_ms()));
@@ -130,6 +133,7 @@ async fn session(
         // 밴픽·게임 결과창 원본 — 기록 모드에서만 저장(결과창 stats 실제 키 확인용)
         if text.contains("lol-champ-select_v1_session")
             || text.contains("lol-end-of-game_v1_eog-stats-block")
+            || text.contains("lol-gameflow_v1_session")
         {
             recorder.record(text);
         }
