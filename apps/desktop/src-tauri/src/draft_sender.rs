@@ -2,10 +2,13 @@
 //! (docs/features/2026-12-07-live-draft-overlay-design.md, 인증은 PC 열쇠).
 //!
 //! 언제 보낼지는 `nexus_lcu::draft_send_decision`(바뀌면 초당 4번까지, 밴픽 동안 5초마다,
-//! 송출 중인 방이 없다고 하면 15초마다). 사설방이 아니면 보내지 않는다 — 랭크 밴픽이 방송에 뜨지 않게.
+//! 송출 중인 방이 없다고 하면 15초마다). 사설방이 아니면 보내지 않는다 — 랭크 밴픽이 방송에 뜨지 않게
+//! (보내던 밴픽의 「끝남」만 예외 — `draft_for_send`).
 
 use crate::{device_key, window};
-use nexus_lcu::{draft_send_decision, fresh_for_send, LcuState, LiveDraftState, SendDecision};
+use nexus_lcu::{
+    draft_for_send, draft_send_decision, fresh_for_send, LcuState, LiveDraftState, SendDecision,
+};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tokio::sync::watch;
 
@@ -38,11 +41,10 @@ pub fn spawn(mut lcu: watch::Receiver<LcuState>) {
                     }
                 }
             }
-            let draft = {
-                let s = lcu.borrow();
-                s.draft.clone().filter(|_| s.is_custom)
-            };
+            let draft = draft_for_send(&lcu.borrow(), last_sent.as_ref());
             let Some(draft) = draft else {
+                // 보내던 게 없다 — 다음 사설방 밴픽은 처음부터, 랭크 밴픽의 끝남은 보내지 않게
+                last_sent = None;
                 wait = None;
                 continue;
             };

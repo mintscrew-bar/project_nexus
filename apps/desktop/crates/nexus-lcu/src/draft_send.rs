@@ -7,6 +7,7 @@
 //! - 서버가 「송출 중인 방 없음」이라고 하면 15초에 한 번만 — 내전 참가자 앱이 모두 보내므로.
 
 use crate::draft::{DraftPhase, LiveDraftState};
+use crate::state::LcuState;
 
 /// 바뀐 상태 사이 최소 간격(초당 4번)
 const MIN_GAP_MS: u64 = 250;
@@ -73,4 +74,25 @@ pub fn fresh_for_send(draft: &LiveDraftState, now_ms: i64) -> LiveDraftState {
         sent_at: now_ms,
         ..draft.clone()
     }
+}
+
+/// 지금 보낼 밴픽 — 사설방이면 그대로, 아니면 없음.
+/// 단 보내던 밴픽이 사설방 표시가 꺼지는 순간 끝났으면(클라이언트 첫 화면으로 나감·클라이언트 종료)
+/// 「끝남」을 한 번 보낸다(이름은 뺀다) — 안 그러면 오버레이가 멈춘 밴픽을 15초 동안 띄운다.
+/// `last_sent`: 마지막으로 보낸 밴픽(보내던 게 없으면 None — 랭크 밴픽은 끝남도 보내지 않는다).
+pub fn draft_for_send(
+    state: &LcuState,
+    last_sent: Option<&LiveDraftState>,
+) -> Option<LiveDraftState> {
+    let draft = state.draft.as_ref()?;
+    if state.is_custom {
+        return Some(draft.clone());
+    }
+    let was_sending = last_sent.is_some_and(|last| last.phase != DraftPhase::Ended);
+    if draft.phase == DraftPhase::Ended && was_sending {
+        let mut ended = draft.clone();
+        ended.strip_identities();
+        return Some(ended);
+    }
+    None
 }

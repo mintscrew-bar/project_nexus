@@ -111,3 +111,34 @@ fn fresh_for_send_moves_timer_to_now() {
     // 0 아래로는 내려가지 않는다
     assert_eq!(fresh_for_send(&d, 99_000).time_left_ms, 0);
 }
+
+/// 밴픽 도중 롤 클라이언트 첫 화면으로 나가거나 클라이언트를 끄면 사설방 표시가 같은 순간 꺼진다.
+/// 그래도 보내던 밴픽의 「끝남」은 한 번 보내야 오버레이가 멈춘 밴픽을 15초 동안 띄우지 않는다(이름은 뺀다).
+#[test]
+fn ended_is_sent_even_when_custom_turns_off_at_the_same_time() {
+    let mut s = LcuState {
+        is_custom: true,
+        draft: Some(draft(DraftPhase::BanPick, None, 0, 30_000)),
+        ..Default::default()
+    };
+    let last = draft_for_send(&s, None).expect("사설방 밴픽은 보낸다");
+    s.apply(WampEvent::GameflowPhase("None".into()), 1);
+    assert!(!s.is_custom);
+    let ended = draft_for_send(&s, Some(&last)).expect("끝남은 보낸다");
+    assert_eq!(ended.phase, DraftPhase::Ended);
+    assert_eq!(ended.blue.players[0].game_name, None);
+    // 끝남을 보낸 뒤엔 더 보내지 않는다
+    assert_eq!(draft_for_send(&s, Some(&ended)), None);
+}
+
+/// 랭크 밴픽은 진행 중이든 끝났든 보내지 않는다(보내던 게 없으면)
+#[test]
+fn non_custom_draft_is_never_sent() {
+    let mut s = LcuState {
+        draft: Some(draft(DraftPhase::BanPick, None, 0, 30_000)),
+        ..Default::default()
+    };
+    assert_eq!(draft_for_send(&s, None), None);
+    s.apply(WampEvent::GameflowPhase("Lobby".into()), 1);
+    assert_eq!(draft_for_send(&s, None), None);
+}
