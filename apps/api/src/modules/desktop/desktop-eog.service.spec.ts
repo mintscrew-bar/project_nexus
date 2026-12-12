@@ -728,4 +728,39 @@ describe("DesktopEogService", () => {
     });
     expect(prisma.match.updateMany).not.toHaveBeenCalled();
   });
+
+  // 혼자 봇과 하는 시험 판 — 봇은 결과창에 puuid·이름#태그가 비어 온다. 사람만 센다.
+  it("봇은 선수 수에서 빼고 사람만으로 경기를 찾는다", async () => {
+    const solo = candidate({
+      // 넥서스 경기 로스터: 롤 계정이 있는 사람은 u0 한 명
+      rosterSnapshots: [
+        { ...roster[0] },
+        ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map((i) => ({
+          ...roster[i],
+          userId: null,
+          puuid: null,
+        })),
+      ],
+    });
+    accounts = accounts.filter((a) => a.userId === "u0");
+    const { prisma, service } = make([solo]);
+    const bot = (i: number) => ({
+      ...player(i, 0),
+      puuid: null,
+      gameName: null,
+      tagLine: null,
+    });
+    const botGame = {
+      ...eog(),
+      teams: [
+        { isWinning: true, players: [player(0, 5), ...[1, 2, 3, 4].map(bot)] },
+        { isWinning: false, players: [5, 6, 7, 8, 9].map(bot) },
+      ],
+    };
+    await expect(service.record("u0", botGame, NOW)).resolves.toEqual({
+      matched: true,
+      matchId: "m1",
+    });
+    expect(prisma.match.updateMany).toHaveBeenCalled();
+  });
 });

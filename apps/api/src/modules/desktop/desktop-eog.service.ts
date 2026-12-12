@@ -379,7 +379,9 @@ export class DesktopEogService {
       const { overlap, rosterSize, collided } = this.overlapOf(m, players);
       // 결과창 두 선수가 같은 사람으로 잡히면(다른 puuid 에 남의 이름#태그) 그 경기로 보지 않는다
       if (collided) return false;
-      return overlap * 2 > rosterSize && overlap * 2 > players.length;
+      // 사람만 센다 — 봇은 puuid·이름#태그가 비어 온다(혼자 봇과 하는 시험 판도 붙게)
+      const humans = players.filter((p) => playerKeys(p).length > 0).length;
+      return overlap * 2 > rosterSize && overlap * 2 > humans;
     });
   }
 
