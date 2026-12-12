@@ -86,6 +86,31 @@ fn delete_event_clears_session() {
     assert!(parse_wamp_message("not json").is_none());
 }
 
+/// 롤 클라이언트는 같은 구독 이름으로 하위 주소 소식(멤버·봇 목록·남은 시간 등)도 보낸다.
+/// 그걸 로비·밴픽 전체로 읽으면 사설방 표시가 꺼졌다 켜졌다 해 밴픽이 몇 번밖에 안 나갔다(12-12 실측).
+#[test]
+fn sub_path_events_are_ignored() {
+    let sub_lobby = r#"[8,"OnJsonApiEvent_lol-lobby_v2_lobby",{"data":[{"summonerId":1}],"eventType":"Update","uri":"/lol-lobby/v2/lobby/members"}]"#;
+    assert_eq!(parse_wamp_message(sub_lobby), None);
+    let sub_session = r#"[8,"OnJsonApiEvent_lol-champ-select_v1_session",{"data":{"x":1},"eventType":"Update","uri":"/lol-champ-select/v1/session/timer"}]"#;
+    assert_eq!(parse_wamp_message(sub_session), None);
+    // 제 주소면 그대로
+    let lobby = r#"[8,"OnJsonApiEvent_lol-lobby_v2_lobby",{"data":{"gameConfig":{"isCustom":true}},"eventType":"Update","uri":"/lol-lobby/v2/lobby"}]"#;
+    assert!(matches!(
+        parse_wamp_message(lobby),
+        Some(WampEvent::Lobby(Some(_)))
+    ));
+
+    // 하위 소식이 섞여 와도 사설방 표시가 유지된다
+    let mut s = LcuState::default();
+    for text in [lobby, sub_lobby, lobby, sub_lobby] {
+        if let Some(e) = parse_wamp_message(text) {
+            s.apply(e, 0);
+        }
+    }
+    assert!(s.is_custom);
+}
+
 #[test]
 fn subscribes_all_events() {
     let msgs = subscribe_messages();
