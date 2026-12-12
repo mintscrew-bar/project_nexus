@@ -23,6 +23,8 @@ interface EogCandidate {
   dataCollected: boolean;
   provisionalResult: unknown;
   provisionalReceivedAt: Date | null;
+  /** 경기 중 관전 API 로 잡아 둔 게임(`KR_123…`) — 전적 수집이 이 판을 바로 가져간다 */
+  spectatorGameId: string | null;
   blueSideTeamId: string | null;
   teamAId: string | null;
   winnerId: string | null;
@@ -211,6 +213,11 @@ export class DesktopEogService {
             // 원본 결과창(DTO 클래스)이 들어 있어 JSON 값으로 한 번 풀어 넘긴다
           ) as unknown as Prisma.InputJsonValue,
           provisionalReceivedAt: receivedAt,
+          // 첫 판을 버리고 다시 한 판을 했다 — 잡아 둔 관전 게임 번호가 버린 판이면 비워
+          // 전적 수집이 결과 입력 시각에 가까운 판을 찾게 한다(그대로 두면 버린 판 기록이 붙는다)
+          ...(this.spectatorGameIsOther(match.spectatorGameId, eog.gameId)
+            ? { spectatorGameId: null }
+            : {}),
         },
       });
       if (written.count === 0) continue;
@@ -264,6 +271,7 @@ export class DesktopEogService {
       dataCollected: true,
       provisionalResult: true,
       provisionalReceivedAt: true,
+      spectatorGameId: true,
       blueSideTeamId: true,
       teamAId: true,
       winnerId: true,
@@ -416,6 +424,15 @@ export class DesktopEogService {
         ` 로스터 ${best?.rosterSize ?? 0} puuid 있음 ${players.filter((p) => p.puuid).length}` +
         ` 이름#태그 있음 ${players.filter((p) => riotIdKey(p.gameName, p.tagLine)).length} puuid 길이 ${lengths || "-"}`,
     );
+  }
+
+  /** 잡아 둔 관전 게임(`KR_123`)이 결과창 판과 다른 판인지 */
+  private spectatorGameIsOther(
+    spectatorGameId: string | null,
+    gameId: number,
+  ): boolean {
+    if (!spectatorGameId || !(gameId > 0)) return false;
+    return spectatorGameId.split("_").pop() !== String(gameId);
   }
 
   /**

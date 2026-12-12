@@ -225,6 +225,26 @@ describe("DesktopEogService", () => {
     }
   });
 
+  // 첫 판을 버리고 다시 한 판을 하면, 경기 중 관전 API 로 잡아 둔 게임 번호가 버린 판에 남는다.
+  // 결과창은 실제로 끝난 판이므로 번호가 다르면 비워 전적 수집이 결과 입력 시각에 가까운 판을 찾게 한다.
+  it("결과창 판이 잡아 둔 관전 게임 번호와 다르면 번호를 비운다(다시 한 판)", async () => {
+    const { prisma, service } = make(
+      [],
+      [live({ spectatorGameId: "KR_7000000001" })],
+    );
+    await service.record("u3", eog(), NOW);
+    expect(written(prisma).data.spectatorGameId).toBeNull();
+  });
+
+  it("같은 판이면 잡아 둔 관전 게임 번호를 그대로 둔다", async () => {
+    const { prisma, service } = make(
+      [],
+      [live({ spectatorGameId: "KR_7123456789" })],
+    );
+    await service.record("u3", eog(), NOW);
+    expect(written(prisma).data).not.toHaveProperty("spectatorGameId");
+  });
+
   it("블루 진영 팀이 blue 로 — 로스터 팀과 경기 블루 진영으로 맞춘다", async () => {
     const { prisma, service } = make([candidate()]);
     await service.record("u0", eog(), NOW);
