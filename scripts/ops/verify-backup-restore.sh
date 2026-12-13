@@ -3,7 +3,8 @@
 # 백업 복구 리허설 — "백업이 있다"가 아니라 "백업으로 실제로 되살릴 수 있다"를 확인한다.
 #
 # 하는 일:
-#   1) 백업 파일을 고른다 (기본: 로컬 최신 core 덤프 / --from-r2: R2 의 최신 core 덤프를 내려받음)
+#   1) 백업 파일을 고른다 (기본: 로컬 최신 core 덤프 / --from-r2: R2 의 최신 essential 덤프를 내려받음)
+#      2026-12-13 부터 R2 에는 core 대신 essential(내전 판 행만 담은 작은 덤프)과 주간 full 만 올라간다.
 #   2) gzip 무결성 검사
 #   3) 운영과 완전히 분리된 임시 postgres 컨테이너를 띄워 복원
 #   4) 복원본과 운영 DB 의 테이블별 행 수를 비교
@@ -25,7 +26,7 @@
 #
 # 사용:
 #   scripts/ops/verify-backup-restore.sh                 # 로컬 최신 core 덤프
-#   scripts/ops/verify-backup-restore.sh --from-r2       # R2 최신 core 덤프 (nexus-ops.env 필요)
+#   scripts/ops/verify-backup-restore.sh --from-r2       # R2 최신 essential 덤프 (nexus-ops.env 필요)
 #   scripts/ops/verify-backup-restore.sh <파일.sql.gz>   # 지정한 덤프
 set -uo pipefail
 
@@ -40,6 +41,9 @@ PG_IMAGE="${NEXUS_RESTORE_PG_IMAGE:-postgres:16-alpine}"  # 운영과 같은 메
 RCLONE_BIN="${NEXUS_RCLONE_BIN:-$HOME/.local/bin/rclone}"
 # core 덤프가 데이터를 일부러 빼는 테이블 — 복원본에서 비어 있는 게 정상이다
 EXPECTED_EMPTY="riot_match_cache riot_match_archives known_puuids"
+# essential 덤프는 이 테이블들에 내전 판 행만 담는다 — 운영보다 훨씬 적거나 비어 있는 게 정상이다
+# (nexus-backup.sh 의 MATCH_TABLE_FILTERS 와 같은 목록)
+INTERNAL_ONLY="matches match_participants match_team_stats match_votes match_roster_snapshots match_draft_snapshots user_commendations commendation_sessions user_ratings user_reports"
 
 TEST_NAME="nexus-restore-test-$$"
 WORK=$(mktemp -d)
@@ -55,10 +59,10 @@ trap cleanup EXIT
 SRC="${1:-}"
 if [ "$SRC" = "--from-r2" ]; then
   [ -n "${NEXUS_BACKUP_R2_REMOTE:-}" ] || { log "NEXUS_BACKUP_R2_REMOTE 미설정"; exit 1; }
-  LATEST=$("$RCLONE_BIN" --config /dev/null lsf "$NEXUS_BACKUP_R2_REMOTE/daily/" --include 'db-core-*.sql.gz' 2>/dev/null | sort | tail -1)
-  [ -n "$LATEST" ] || { log "R2 에 core 덤프가 없다"; exit 1; }
-  log "R2 에서 내려받는 중: daily/$LATEST"
-  "$RCLONE_BIN" --config /dev/null copyto "$NEXUS_BACKUP_R2_REMOTE/daily/$LATEST" "$WORK/$LATEST" || { log "다운로드 실패"; exit 1; }
+  LATEST=$("$RCLONE_BIN" --config /dev/null lsf "$NEXUS_BACKUP_R2_REMOTE/essential/" --include 'db-essential-*.sql.gz' 2>/dev/null | sort | tail -1)
+  [ -n "$LATEST" ] || { log "R2 에 essential 덤프가 없다"; exit 1; }
+  log "R2 에서 내려받는 중: essential/$LATEST"
+  "$RCLONE_BIN" --config /dev/null copyto "$NEXUS_BACKUP_R2_REMOTE/essential/$LATEST" "$WORK/$LATEST" || { log "다운로드 실패"; exit 1; }
   DUMP="$WORK/$LATEST"
 elif [ -n "$SRC" ]; then
   DUMP="$SRC"
@@ -68,6 +72,8 @@ else
 fi
 [ -n "${DUMP:-}" ] && [ -f "$DUMP" ] || { log "덤프 파일을 찾지 못했다"; exit 1; }
 log "대상: $DUMP ($(du -h "$DUMP" | cut -f1))"
+ESSENTIAL=0
+[[ "$(basename "$DUMP")" == db-essential-* ]] && ESSENTIAL=1
 
 # 2) gzip 무결성
 if ! gzip -t "$DUMP" 2>/dev/null; then
@@ -116,6 +122,8 @@ while read -r t prod; do
   mark=""
   if [ -z "$restored" ]; then
     mark="❌ 복원본에 테이블 없음"; FAIL=$((FAIL + 1)); restored="-"
+  elif [ "$ESSENTIAL" = "1" ] && [[ " $INTERNAL_ONLY " == *" $t "* ]]; then
+    [ "$restored" -lt "$prod" ] && mark="(essential — 내전 판 행만, 정상)"
   elif [ "$prod" -gt 0 ] && [ "$restored" -eq 0 ]; then
     if [[ " $EXPECTED_EMPTY " == *" $t "* ]]; then
       mark="(core 덤프 제외 대상 — 정상)"

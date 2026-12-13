@@ -101,10 +101,14 @@ cron 설치/확인은 `scripts/ops/install-cron.sh --show`.
 
 ## 2-1. DB·업로드 복원
 
-백업 위치: `~/nexus-backups/` (daily = core 덤프·업로드, weekly = full 덤프)
+백업 위치: `~/nexus-backups/` (daily = core 덤프·업로드, essential = R2 용 작은 덤프, weekly = full 덤프)
 
 - `db-core-*.sql.gz` — **매일**. 외부 랭크 캐시·보관본(`riot_match_cache`·`riot_match_archives`·`known_puuids`) 데이터만 빠진 전체 DB. 평상시엔 이걸로 복원한다. 랭크 보관본까지 필요하면 최신 `db-full` 을 쓴다.
 - `db-full-*.sql.gz` — **주 1회(일요일)**. 외부 매치 캐시까지 포함.
+- `db-essential-*.sql.gz` — **매일, R2 오프사이트용**(2026-12-13~). core 에서 경기 테이블(`matches`·`match_participants` 등)을
+  **내전 판 행만** 남긴 것(수 MB). 외부 랭크 전적은 빠진다. 로컬이 통째로 사라졌을 때의 최후 수단 —
+  복원한 뒤 최신 `db-full` 이 더 쓸모 있으면 그걸로 복원하고, 그 뒤 며칠치 내전은 essential 에서 옮긴다.
+  pg_dump 를 여러 번 불러 만든 것이라 한 스냅숏이 아니다(외래 키 하나가 실패할 수 있다).
 - `uploads-*.tar.gz` — 업로드 볼륨(클랜 로고·배너 등)
 
 ```bash
@@ -163,8 +167,10 @@ set -a; . ~/.config/nexus-ops.env; set +a
 ```
 
 ```bash
-rclone --config /dev/null lsf nexusr2:nexus-db-backups/daily/          # 목록
-rclone --config /dev/null copyto nexusr2:nexus-db-backups/daily/db-core-<STAMP>.sql.gz ./restore.sql.gz
+# R2 에는 essential/(매일, 30일)·weekly/(일요일 full, 4주)만 있다. daily/(core)는 2026-12-13 부터 안 올린다
+rclone --config /dev/null lsf nexusr2:nexus-db-backups/essential/      # 목록
+rclone --config /dev/null copyto nexusr2:nexus-db-backups/essential/db-essential-<STAMP>.sql.gz ./restore.sql.gz
+rclone --config /dev/null copyto nexusr2:nexus-db-backups/weekly/db-full-<STAMP>.sql.gz ./restore-full.sql.gz
 ```
 
 받은 파일로 위 1)~4) 를 그대로 진행한다.
