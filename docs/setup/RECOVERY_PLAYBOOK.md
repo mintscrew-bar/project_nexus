@@ -156,7 +156,7 @@ gzip 무결성 → 복원 → 테이블별 행 수를 운영과 대조해 합격
 ### 호스트가 통째로 죽었을 때 — R2 에서 받기
 
 `nexus-backup.sh` 는 `NEXUS_BACKUP_R2_REMOTE` 가 설정돼 있으면 매일 R2 백업 전용 버킷에도 올린다
-(`copy --immutable` — 로컬이 비어도 R2 사본은 안 지워진다. 만료는 버킷 수명주기 규칙).
+(`copy --immutable` — 로컬이 비어도 R2 사본은 안 지워진다. 만료는 백업 스크립트가 R2 파일 날짜로 정한다 — essential 30일·weekly 28일, 최신 7개·4개는 날짜와 상관없이 남긴다).
 자격증명은 GitHub Secret(`NEXUS_OPS_WEBHOOK`, `NEXUS_BACKUP_R2_ACCESS_KEY_ID`, `NEXUS_BACKUP_R2_SECRET_ACCESS_KEY`,
 엔드포인트는 기존 `R2_ENDPOINT`/`R2_ACCOUNT_ID`)에 있고, CD 가 배포마다 `~/.config/nexus-ops.env` 를 새로 쓴다.
 새 호스트에서는 셀프호스티드 러너를 등록하고 최근 CD 실행을 `gh run rerun` 하면 파일이 생긴다

@@ -199,7 +199,10 @@ fi
 #      비면 다음 실행 때 R2 사본까지 같이 지운다. 오프사이트 사본은 로컬이 망가졌을
 #      때 쓰려고 두는 것이라, 로컬 상태에 끌려가면 안 된다.
 #      → 올리기만 하고, 이미 올라간 파일은 절대 덮어쓰지 않는다(--immutable).
-#      → 삭제는 R2 버킷의 수명주기 규칙(essential/ 30일, weekly/ 28일)이 맡는다.
+#      → 오래된 사본 삭제는 로컬 상태가 아니라 R2 쪽 파일 날짜로만 정한다(아래 prune_r2).
+#        버킷 수명주기 규칙은 백업 토큰으로 못 바꾼다(객체 권한만). 대시보드 규칙(weekly/ 90일)은
+#        이보다 늦어서 그대로 둬도 해가 없다. 스크립트 쪽이 더 안전한 이유: 백업이 한동안 안 돌아도
+#        최신 몇 개는 날짜와 상관없이 남긴다. 수명주기 규칙은 기한이 지나면 마지막 사본까지 지운다.
 #
 #    무엇을 올리나 (2026-12-13 변경 — R2 무료 한도 10GB 초과로 과금):
 #      essential/(매일, 수 MB)와 weekly/(일요일 full, 1.5GB)만 올린다. daily/ 의 core 는 로컬에만 둔다.
@@ -221,6 +224,30 @@ fi
 RCLONE_BIN="${NEXUS_RCLONE_BIN:-$HOME/.local/bin/rclone}"
 # 설정 파일은 쓰지 않는다(전부 환경변수) — 없다는 NOTICE 가 매일 로그에 찍히지 않게 막아 둔다
 RCLONE_ARGS=(--config /dev/null)
+# R2 보관 기준 — 기한이 지났어도 최신 KEEP 개는 남긴다
+R2_KEEP_ESSENTIAL="${NEXUS_BACKUP_R2_KEEP_ESSENTIAL:-7}"
+R2_ESSENTIAL_DAYS="${NEXUS_BACKUP_R2_ESSENTIAL_DAYS:-30}"
+R2_KEEP_WEEKLY="${NEXUS_BACKUP_R2_KEEP_WEEKLY:-4}"
+R2_WEEKLY_DAYS="${NEXUS_BACKUP_R2_WEEKLY_DAYS:-28}"
+
+# R2 의 <prefix>/ 에서 pattern 에 맞는 파일 중, 최신 keep 개를 뺀 나머지 가운데
+# 파일 이름의 날짜(YYYYMMDD)가 days 일 이상 지난 것을 지운다(weekly 28일 → 최신 4주치만 남는다).
+# 날짜는 업로드 시각이 아니라 이름에서 읽는다 — 다시 올린 파일도 원래 날짜로 판단한다.
+prune_r2() {
+  local prefix="$1" pattern="$2" keep="$3" days="$4" cutoff f d
+  cutoff=$(date -d "-$days days" +%Y%m%d)
+  while read -r f; do
+    d=$(grep -oE '[0-9]{8}' <<< "$f" | head -1)
+    [ -n "$d" ] && [ "$d" -le "$cutoff" ] || continue
+    if "$RCLONE_BIN" "${RCLONE_ARGS[@]}" deletefile "$NEXUS_BACKUP_R2_REMOTE/$prefix/$f" 2>/dev/null; then
+      log "R2 삭제: $prefix/$f"
+    else
+      fail "R2 삭제 실패($prefix/$f)"
+    fi
+  done < <("$RCLONE_BIN" "${RCLONE_ARGS[@]}" lsf "$NEXUS_BACKUP_R2_REMOTE/$prefix/" --files-only \
+             --include "$pattern" 2>/dev/null | sort -r | tail -n "+$((keep + 1))")
+}
+
 if [ -n "${NEXUS_BACKUP_R2_REMOTE:-}" ]; then
   if [ ! -x "$RCLONE_BIN" ]; then
     fail "R2 업로드 실패(rclone 없음: $RCLONE_BIN)"
@@ -239,6 +266,10 @@ if [ -n "${NEXUS_BACKUP_R2_REMOTE:-}" ]; then
     if "$RCLONE_BIN" "${RCLONE_ARGS[@]}" check "$BACKUP_DIR/" "$NEXUS_BACKUP_R2_REMOTE/" \
          --one-way --files-from "$CHECK_LIST" >/dev/null 2>&1; then
       log "R2 업로드·체크섬 검증 완료 → $NEXUS_BACKUP_R2_REMOTE ($(wc -l < "$CHECK_LIST")개)"
+      # 이번 회차 업로드가 확인됐을 때만 오래된 사본을 지운다
+      prune_r2 essential "db-essential-*.sql.gz" "$R2_KEEP_ESSENTIAL" "$R2_ESSENTIAL_DAYS"
+      prune_r2 weekly    "db-full-*.sql.gz"      "$R2_KEEP_WEEKLY"    "$R2_WEEKLY_DAYS"
+      prune_r2 weekly    "uploads-*.tar.gz"      "$R2_KEEP_WEEKLY"    "$R2_WEEKLY_DAYS"
     else
       fail "R2 체크섬 불일치"
     fi
