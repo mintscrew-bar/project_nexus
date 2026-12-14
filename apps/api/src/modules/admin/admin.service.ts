@@ -37,6 +37,12 @@ import {
   sensitiveLookup,
 } from "../../common/security/data-protection";
 import { summarizeUserAgent } from "./user-agent-summary";
+import { RedisService } from "../redis/redis.service";
+import {
+  activeSanctionEnd,
+  restoreUserAccess,
+  revokeUserAccess,
+} from "../../common/security/access-revocation";
 
 const MAX_LIMIT = 100;
 const TEST_BOT_ROLES = [
@@ -136,7 +142,33 @@ export class AdminService {
     private readonly dmService: DmService,
     private readonly dmGateway: DmGateway,
     private readonly notificationService: NotificationService,
+    private readonly redis: RedisService,
   ) {}
+
+  /**
+   * 밴·제한을 바꾼 뒤 접속 차단 표시를 DB 의 지금 상태에 맞춘다(2026-12 보안 점검).
+   * 걸린 제재가 있으면 늦게 끝나는 시각까지 표시하고 그 사람의 소켓을 끊는다 — 예전엔 밴해도
+   * 새로고침 전까지 채팅이 됐다. 없으면 지운다. 밴과 제한이 같이 걸린 채 하나만 풀어도
+   * 남은 쪽이 끝날 때까지 막힌다.
+   */
+  private async syncAccessRevocation(userId: string) {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: {
+        isBanned: true,
+        banUntil: true,
+        isRestricted: true,
+        restrictedUntil: true,
+      },
+    });
+    if (!user) return;
+    const until = activeSanctionEnd(user);
+    if (until === undefined) {
+      await restoreUserAccess(this.redis, userId);
+    } else {
+      await revokeUserAccess(this.redis, userId, until);
+    }
+  }
 
   // ── Audit Log ───────────────────────────────────────────────────────────────
 
@@ -656,6 +688,8 @@ export class AdminService {
       },
     );
 
+    await this.syncAccessRevocation(targetUserId);
+
     return result;
   }
 
@@ -682,6 +716,8 @@ export class AdminService {
       "user",
       targetUserId,
     );
+
+    await this.syncAccessRevocation(targetUserId);
 
     return result;
   }
@@ -734,6 +770,8 @@ export class AdminService {
       },
     );
 
+    await this.syncAccessRevocation(targetUserId);
+
     return result;
   }
 
@@ -755,6 +793,8 @@ export class AdminService {
       "user",
       targetUserId,
     );
+
+    await this.syncAccessRevocation(targetUserId);
 
     return result;
   }

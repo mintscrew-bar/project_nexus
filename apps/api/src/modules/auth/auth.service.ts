@@ -25,6 +25,7 @@ import {
   sensitiveLookup,
 } from "../../common/security/data-protection";
 import type { SignupAttribution } from "../common/signup-attribution.util";
+import { isUserAccessRevoked } from "../../common/security/access-revocation";
 
 const REFRESH_COOKIE_PREFIX = "v2";
 const REFRESH_TOKEN_HASH_PREFIX = "sha256:";
@@ -859,14 +860,21 @@ export class AuthService {
     }
   }
 
+  /**
+   * 소켓 접속 때 게이트웨이들이 부른다. 밴·제한을 건 사람은 토큰이 만료 전이어도 null —
+   * 끊긴 뒤 다시 붙으려 해도 막힌다(common/security/access-revocation).
+   */
   async validateToken(token: string): Promise<TokenPayload | null> {
+    let payload: TokenPayload;
     try {
-      return await this.jwtService.verifyAsync<TokenPayload>(token, {
+      payload = await this.jwtService.verifyAsync<TokenPayload>(token, {
         secret: this.configService.get("JWT_ACCESS_SECRET"),
       });
     } catch {
       return null;
     }
+    if (await isUserAccessRevoked(this.redis, payload.sub)) return null;
+    return payload;
   }
 
   // ========================================

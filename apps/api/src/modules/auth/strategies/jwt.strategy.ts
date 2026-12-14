@@ -5,6 +5,7 @@ import { ConfigService } from "@nestjs/config";
 import { PrismaService } from "../../prisma/prisma.service";
 import { RedisService } from "../../redis/redis.service";
 import { TokenPayload } from "../auth.service";
+import { isUserAccessRevoked } from "../../../common/security/access-revocation";
 
 @Injectable()
 export class JwtStrategy extends PassportStrategy(Strategy, "jwt") {
@@ -31,6 +32,11 @@ export class JwtStrategy extends PassportStrategy(Strategy, "jwt") {
           "토큰이 만료되었습니다. 다시 로그인해주세요.",
         );
       }
+    }
+
+    // 밴·제한을 건 사람 — 접근 토큰이 아직 만료 전(최대 15분)이어도 막는다
+    if (await isUserAccessRevoked(this.redis, payload.sub)) {
+      throw new UnauthorizedException("이용이 제한된 계정입니다.");
     }
 
     return payload;

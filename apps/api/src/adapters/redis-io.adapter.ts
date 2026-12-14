@@ -2,6 +2,7 @@ import { IoAdapter } from "@nestjs/platform-socket.io";
 import { ServerOptions } from "socket.io";
 import { createAdapter } from "@socket.io/redis-adapter";
 import Redis from "ioredis";
+import { setSocketRoot } from "../common/ws/socket-root";
 
 /**
  * Redis pub/sub 기반 Socket.IO 어댑터
@@ -64,6 +65,9 @@ export class RedisIoAdapter extends IoAdapter {
     if (this.adapterConstructor) {
       server.adapter(this.adapterConstructor);
     }
+
+    // 밴·제한 때 네임스페이스를 가로질러 그 사람의 소켓을 끊을 수 있게(common/ws/socket-root)
+    setSocketRoot(server);
 
     return server;
   }

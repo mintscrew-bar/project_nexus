@@ -10,6 +10,8 @@ import { ConfigService } from "@nestjs/config";
 import { Logger } from "@nestjs/common";
 import { OnEvent } from "@nestjs/event-emitter";
 import { MEDAL_BALANCE_EVENT } from "../medal/medal.service";
+import { RedisService } from "../redis/redis.service";
+import { isUserAccessRevoked } from "../../common/security/access-revocation";
 
 @WebSocketGateway({
   namespace: "notification",
@@ -33,6 +35,7 @@ export class NotificationGateway
   constructor(
     private readonly jwtService: JwtService,
     private readonly configService: ConfigService,
+    private readonly redis: RedisService,
   ) {}
 
   async handleConnection(client: Socket) {
@@ -54,6 +57,12 @@ export class NotificationGateway
       });
 
       const userId = payload.sub;
+
+      // 밴·제한을 건 사람은 토큰이 만료 전이어도 받지 않는다(common/security/access-revocation)
+      if (await isUserAccessRevoked(this.redis, userId)) {
+        client.disconnect();
+        return;
+      }
 
       // Join user-specific room
       await client.join(`user:${userId}`);

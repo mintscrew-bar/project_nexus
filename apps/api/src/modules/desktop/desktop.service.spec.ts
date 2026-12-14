@@ -145,4 +145,60 @@ describe("DesktopService", () => {
       data: { revokedAt: expect.any(Date) },
     });
   });
+
+  describe("authenticate — 밴·제한된 사람의 열쇠 (2026-12 보안 점검)", () => {
+    const device = (user: Record<string, unknown>) => ({
+      id: "dev-1",
+      userId: "user-1",
+      revokedAt: null,
+      lastSeenAt: null,
+      user,
+    });
+    const future = () => new Date(Date.now() + 3600_000);
+    const past = () => new Date(Date.now() - 3600_000);
+
+    it("영구 밴이면 null — 앱이 결과창·접속 상태를 계속 보내지 못한다", async () => {
+      const prisma = makePrisma();
+      prisma.desktopDevice.findUnique.mockResolvedValue(
+        device({ isBanned: true, banUntil: null }),
+      );
+      const service = new DesktopService(prisma as never);
+      await expect(service.authenticate("nxd_abc")).resolves.toBeNull();
+    });
+
+    it("기간 밴 중이면 null", async () => {
+      const prisma = makePrisma();
+      prisma.desktopDevice.findUnique.mockResolvedValue(
+        device({ isBanned: true, banUntil: future() }),
+      );
+      const service = new DesktopService(prisma as never);
+      await expect(service.authenticate("nxd_abc")).resolves.toBeNull();
+    });
+
+    it("제한 중이면 null", async () => {
+      const prisma = makePrisma();
+      prisma.desktopDevice.findUnique.mockResolvedValue(
+        device({ isRestricted: true, restrictedUntil: future() }),
+      );
+      const service = new DesktopService(prisma as never);
+      await expect(service.authenticate("nxd_abc")).resolves.toBeNull();
+    });
+
+    it("기간이 지난 밴·제한이면 통과한다", async () => {
+      const prisma = makePrisma();
+      prisma.desktopDevice.findUnique.mockResolvedValue(
+        device({
+          isBanned: true,
+          banUntil: past(),
+          isRestricted: true,
+          restrictedUntil: past(),
+        }),
+      );
+      const service = new DesktopService(prisma as never);
+      await expect(service.authenticate("nxd_abc")).resolves.toEqual({
+        id: "dev-1",
+        userId: "user-1",
+      });
+    });
+  });
 });
