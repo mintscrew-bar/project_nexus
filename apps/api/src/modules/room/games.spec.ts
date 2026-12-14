@@ -90,8 +90,8 @@ describe("gameFromSlug", () => {
 describe("enabledGames", () => {
   it("노출하기로 한 게임만 나온다", () => {
     const titles = enabledGames().map((game) => game.title);
-    // 배그는 계정 등록·방 개설 틀이 들어간 뒤로 스위처에 노출한다.
-    expect(titles).toEqual(["LOL", "PUBG"]);
+    // 배그는 2026-12-14 넥서스에서 빠져(별도 서비스) 꺼졌다 — 롤만 노출한다.
+    expect(titles).toEqual(["LOL"]);
   });
 
   it("enabled=false 인 게임은 목록에서 빠진다", () => {
