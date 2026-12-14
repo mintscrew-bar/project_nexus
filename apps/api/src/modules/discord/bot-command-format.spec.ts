@@ -7,6 +7,8 @@ import {
   formatWinRate,
   joinButtonLabel,
   rankMark,
+  RETIRED_GAME_NOTICE,
+  retiredGameNotice,
   type AttendanceResult,
 } from "./bot-command-format";
 
@@ -123,5 +125,17 @@ describe("bot-command-format", () => {
     const long = joinButtonLabel("가".repeat(50));
     expect(long.length).toBeLessThanOrEqual(80);
     expect(long.endsWith("…")).toBe(true);
+  });
+});
+
+describe("retiredGameNotice — 넥서스에서 빠진 배그", () => {
+  it("배그를 고르면 안내문을 돌려준다", () => {
+    expect(retiredGameNotice("PUBG")).toBe(RETIRED_GAME_NOTICE);
+  });
+
+  it("롤이나 선택 없음은 통과시킨다", () => {
+    expect(retiredGameNotice("LOL")).toBeNull();
+    expect(retiredGameNotice(null)).toBeNull();
+    expect(retiredGameNotice(undefined)).toBeNull();
   });
 });

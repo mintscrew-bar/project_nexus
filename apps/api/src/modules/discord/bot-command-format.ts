@@ -125,3 +125,20 @@ export function joinButtonLabel(roomName: string, max = 30): string {
   const short = name.length > max ? `${name.slice(0, max - 1)}…` : name;
   return `참가 · ${short}`;
 }
+
+/** 배그를 고른 봇 명령에 돌려주는 안내 (배그 분리 1단계, 2026-12-14) */
+export const RETIRED_GAME_NOTICE =
+  "배틀그라운드는 넥서스에서 빠졌어요. 지금은 롤 내전만 열 수 있어요.";
+
+/**
+ * 명령 옵션 `game` 이 넥서스에서 빠진 게임이면 안내문, 아니면 null.
+ *
+ * 디스코드는 등록된 명령 모양을 클라이언트에 캐시해 둬서, 옵션을 지운 뒤에도
+ * 한동안 옛 선택지(`game:배틀그라운드`)로 호출이 들어올 수 있다. 1단계에서는 옵션을
+ * 그대로 두고 이 함수로 막는다. 2단계에서 옵션과 함께 지운다.
+ */
+export function retiredGameNotice(
+  game: string | null | undefined,
+): string | null {
+  return game === "PUBG" ? RETIRED_GAME_NOTICE : null;
+}

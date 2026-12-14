@@ -81,6 +81,7 @@ import {
   formatLolLeaderboardLine,
   formatNextBonus,
   formatPubgLeaderboardLine,
+  retiredGameNotice,
   formatScore,
   formatWinRate,
   joinButtonLabel,
@@ -2708,6 +2709,13 @@ export class DiscordBotService implements OnModuleInit, OnModuleDestroy {
    * 승률을 보여 줬다. 지금은 랭킹 점수·순위·승패·KDA·MVP·칭찬을 쓴다.
    */
   private async handleStatsCommand(interaction: ChatInputCommandInteraction) {
+    // 배그는 넥서스에서 빠졌다 — 옛 옵션으로 와도 계정·순위를 읽지 않고 안내만 한다
+    const retired = retiredGameNotice(interaction.options.getString("game"));
+    if (retired) {
+      await interaction.reply({ content: retired, ephemeral: true });
+      return;
+    }
+
     const target = interaction.options.getUser("user") ?? interaction.user;
     const isSelf = target.id === interaction.user.id;
     const user = await this.findUserByDiscordId(target.id);
@@ -2847,6 +2855,12 @@ export class DiscordBotService implements OnModuleInit, OnModuleDestroy {
   private async handleLeaderboardCommand(
     interaction: ChatInputCommandInteraction,
   ) {
+    const retired = retiredGameNotice(interaction.options.getString("game"));
+    if (retired) {
+      await interaction.reply({ content: retired, ephemeral: true });
+      return;
+    }
+
     const game = this.gameOption(interaction);
     const appUrl =
       this.configService.get("APP_URL") || "https://labs-nexus.com";
@@ -3342,6 +3356,13 @@ export class DiscordBotService implements OnModuleInit, OnModuleDestroy {
     interaction: ChatInputCommandInteraction,
   ) {
     await interaction.deferReply({ ephemeral: true });
+
+    // 배그는 넥서스에서 빠졌다 — 옛 옵션으로 와도 방을 만들지 않는다
+    const retired = retiredGameNotice(interaction.options.getString("game"));
+    if (retired) {
+      await interaction.editReply(retired);
+      return;
+    }
 
     const appUrl =
       this.configService.get("APP_URL") || "https://labs-nexus.com";
