@@ -1234,6 +1234,10 @@ export class RoomGateway
 
     const { roomId, isTyping } = data;
 
+    // 이 방에 들어온 소켓만(join-room 이 roomId 룸에 넣는다). 예전엔 방에 없는 사람도
+    // roomId 만 알면 남의 방 채팅창에 「입력 중」을 띄울 수 있었다(room-typing.gateway.spec).
+    if (!client.rooms?.has(roomId)) return;
+
     if (!this.typingUsers.has(roomId)) {
       this.typingUsers.set(roomId, new Map());
     }
