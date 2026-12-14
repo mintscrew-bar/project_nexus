@@ -98,8 +98,14 @@ describe("공유 섹션 게임 범위", () => {
     ).not.toHaveLength(0);
     expect(
       await validate(
-        Object.assign(new UpdateStreamerGamesDto(), { games: ["LOL", "PUBG"] }),
+        Object.assign(new UpdateStreamerGamesDto(), { games: ["LOL"] }),
       ),
     ).toHaveLength(0);
+    // 배그는 넥서스에서 빠졌다(2026-12-14) — 섞여 있으면 거부한다
+    expect(
+      await validate(
+        Object.assign(new UpdateStreamerGamesDto(), { games: ["LOL", "PUBG"] }),
+      ),
+    ).not.toHaveLength(0);
   });
 });

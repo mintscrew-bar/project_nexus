@@ -100,13 +100,21 @@ describe("CreatePostDto gameTitle", () => {
     boardId: "board-1",
   };
 
-  it("LOL·PUBG 와 생략을 허용한다", async () => {
-    for (const gameTitle of ["LOL", "PUBG", undefined]) {
+  it("LOL 과 생략을 허용한다", async () => {
+    for (const gameTitle of ["LOL", undefined]) {
       const errors = await validate(
         plainToInstance(CreatePostDto, { ...valid, gameTitle }),
       );
       expect(errors).toHaveLength(0);
     }
+  });
+
+  it("넥서스에서 빠진 배그는 거부한다", async () => {
+    // 배그는 2026-12-14 별도 서비스로 분리됐다. DB enum 에는 PUBG 가 남아 있다.
+    const errors = await validate(
+      plainToInstance(CreatePostDto, { ...valid, gameTitle: "PUBG" }),
+    );
+    expect(errors.map((e) => e.property)).toContain("gameTitle");
   });
 
   it("알 수 없는 게임 값은 거부한다", async () => {
