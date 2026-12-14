@@ -27,6 +27,8 @@ import { LiveStreamersSection } from "@/components/home/LiveStreamersSection";
 import { AutoBalanceDemo } from "./AutoBalanceDemo";
 import { LandingFeatureDemo } from "./LandingFeatureDemo";
 import { DEFAULT_GAME_PREFIX } from "@/lib/game-links";
+import { DEFAULT_GAME, GAMES } from "@nexus/types";
+import { GameEntryLink } from "@/components/games/GameEntryLink";
 import { GUIDE_BASE } from "@/lib/guide-links";
 
 const operations: Array<{
@@ -762,13 +764,16 @@ export function LandingContentSections() {
             </p>
 
             <div className="mt-9 flex flex-col gap-3 sm:flex-row">
-              <Link
-                href="/auth/login"
+              {/* 로그인 전이면 로그인을 거쳐, 로그인했으면 바로 롤 홈으로 간다.
+                  전에는 목적지 없는 `/auth/login` 이라 로그인하면 랜딩으로 돌아왔고,
+                  로그인한 사람은 로그인 화면을 한 번 더 만났다. */}
+              <GameEntryLink
+                slug={GAMES[DEFAULT_GAME].slug}
                 className="group inline-flex items-center justify-center gap-2 rounded-xl bg-white px-6 py-3.5 text-sm font-bold text-[#111217] transition-transform duration-200 hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-300 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0f0f0f]"
               >
                 내전 시작하기
                 <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
-              </Link>
+              </GameEntryLink>
               <Link
                 href={`${DEFAULT_GAME_PREFIX}/tournaments`}
                 className="inline-flex items-center justify-center gap-2 rounded-xl border border-white/12 bg-white/[0.04] px-6 py-3.5 text-sm font-semibold text-white/80 transition-colors hover:bg-white/[0.08] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-300"
@@ -1029,13 +1034,13 @@ export function LandingContentSections() {
               </p>
             </div>
             <div className="flex flex-col items-start gap-3 lg:items-end">
-              <Link
-                href="/auth/login"
+              <GameEntryLink
+                slug={GAMES[DEFAULT_GAME].slug}
                 className="group inline-flex min-w-48 items-center justify-center gap-3 rounded-xl bg-white px-6 py-4 text-sm font-bold text-[#111217] transition-transform hover:-translate-y-0.5"
               >
                 내전 방 만들기
                 <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
-              </Link>
+              </GameEntryLink>
               <p className="text-[10px] text-white/60">로그인하고 바로 시작</p>
             </div>
           </div>
