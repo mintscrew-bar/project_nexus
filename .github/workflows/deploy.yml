@@ -13,7 +13,13 @@ permissions:
 jobs:
   deploy:
     name: Deploy to self-hosted
-    if: ${{ github.event.workflow_run.conclusion == 'success' }}
+    # 위 `branches: [main]` 은 브랜치 "이름"만 본다. 공개 저장소라 남이 포크에 main 이라는
+    # 브랜치를 만들어 PR 을 열면 그 CI 도 head_branch=main 으로 잡혀, 이 잡이 남의 커밋을
+    # 운영 PC 러너에서 체크아웃·실행하게 된다. main 에 push 된 우리 저장소 커밋만 배포한다.
+    if: >-
+      ${{ github.event.workflow_run.conclusion == 'success'
+      && github.event.workflow_run.event == 'push'
+      && github.event.workflow_run.head_repository.full_name == github.repository }}
     runs-on: self-hosted
     # 이미지 pull 이 대부분을 차지한다. GHCR 이 느린 날엔 api+web 를 받는 데만 15분이 걸렸다(2026-10-23,
     # 그때 제한이 15분이라 롤아웃 전에 취소됐다). pull 단계에 따로 25분 제한을 두고 전체는 40분으로 잡는다.
