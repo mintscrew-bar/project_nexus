@@ -61,7 +61,7 @@ import { useGamePrefix, useNavigationGame } from "@/hooks/useCurrentGame";
 import {
   DEFAULT_GAME,
   GAMES,
-  GAME_TITLES,
+  enabledGames,
   gameFromSlug,
   type GameTitle,
 } from "@nexus/types";
@@ -306,10 +306,12 @@ export default function UserProfilePage() {
    * 탭이 하나면 아예 안 그리므로 화면에는 롤 구획만 보인다.
    */
   const availableGames = useMemo<GameTitle[]>(() => {
-    if (isOwnProfile) return [...GAME_TITLES];
+    // 켜진 게임만 (배그는 2026-12-14 넥서스에서 빠졌다)
+    const titles = enabledGames().map((game) => game.title);
+    if (isOwnProfile) return titles;
     const linked = profile?.linkedGames;
     if (!linked) return [DEFAULT_GAME];
-    const games = GAME_TITLES.filter((title) => linked[title]);
+    const games = titles.filter((title) => linked[title]);
     return games.length > 0 ? games : [DEFAULT_GAME];
   }, [isOwnProfile, profile?.linkedGames]);
   // 사용자가 누른 탭(없으면 null). 실제로 보일 탭은 아래에서 계산한다

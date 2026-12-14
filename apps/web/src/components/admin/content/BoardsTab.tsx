@@ -291,7 +291,6 @@ export function BoardsTab({ addToast }: { addToast: AddToast }) {
               options={[
                 { value: "COMMON", label: "공통" },
                 { value: "LOL", label: "리그 오브 레전드" },
-                { value: "PUBG", label: "배틀그라운드" },
               ]}
               onChange={(value) =>
                 setForm({

@@ -16,7 +16,7 @@ export function clanGameFromLocation(): ClanGameTitle {
     ?.toLowerCase();
   const selectedGame = queryGame || pathGame;
 
-  if (selectedGame === "pubg") return "PUBG";
+  // 배그는 2026-12-14 넥서스에서 빠졌다 — `?game=pubg` 여도 롤 클랜을 본다
   if (selectedGame === "lol") return "LOL";
   return lastGameOrDefault();
 }
@@ -44,7 +44,6 @@ export function useClanGame(): ClanGameTitle {
   const remembered: ClanGameTitle =
     isClient && lastGameOrDefault() === "PUBG" ? "PUBG" : "LOL";
 
-  if (param === "pubg") return "PUBG";
   if (param === "lol") return "LOL";
   return remembered;
 }
