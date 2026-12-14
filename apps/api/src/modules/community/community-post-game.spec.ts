@@ -52,6 +52,17 @@ const dto = (over: Record<string, unknown> = {}) =>
   }) as never;
 
 describe("CommunityService.createPost 게임 검증", () => {
+  // 배그 분리 1단계(2026-12-14): 배그 게시판은 지우지 않고 남아 있어 id 로 직접 쓸 수
+  // 있었다. 글이 하나라도 생기면 3단계 정리 가드가 그 게시판을 지우지 못한다.
+  it("꺼진 게임(배그) 게시판은 게임을 안 보내도 거부하고 작성 횟수를 쓰지 않는다", async () => {
+    const { service, redis } = build("PUBG");
+
+    await expect(service.createPost("user-1", dto())).rejects.toBeInstanceOf(
+      BadRequestException,
+    );
+    expect(redis.incr).not.toHaveBeenCalled();
+  });
+
   it("다른 게임의 게시판이면 거부하고 작성 횟수 제한을 소모하지 않는다", async () => {
     const { service, redis } = build("LOL");
 
@@ -63,10 +74,10 @@ describe("CommunityService.createPost 게임 검증", () => {
   });
 
   it("같은 게임의 게시판이면 통과한다", async () => {
-    const { service, redis } = build("PUBG");
+    const { service, redis } = build("LOL");
 
     await expect(
-      service.createPost("user-1", dto({ gameTitle: "PUBG" })),
+      service.createPost("user-1", dto({ gameTitle: "LOL" })),
     ).rejects.toThrow("STOP-AFTER-GAME-CHECK");
 
     expect(redis.incr).toHaveBeenCalled();
@@ -83,7 +94,7 @@ describe("CommunityService.createPost 게임 검증", () => {
   });
 
   it("게임을 보내지 않는 기존 클라이언트는 그대로 통과한다", async () => {
-    const { service, redis } = build("PUBG");
+    const { service, redis } = build("LOL");
 
     await expect(service.createPost("user-1", dto())).rejects.toThrow(
       "STOP-AFTER-GAME-CHECK",

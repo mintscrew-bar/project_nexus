@@ -19,6 +19,7 @@ import {
   UserRole,
 } from "@nexus/database";
 import { DiscordAdminAlertService } from "../discord/discord-admin-alert.service";
+import { isActiveGameTitle } from "../../common/dto/active-game-title";
 
 /**
  * 기본 게시판 슬러그 → 레거시 PostCategory enum 매핑.
@@ -173,6 +174,14 @@ export class CommunityService {
       boardId,
       user?.role ?? UserRole.USER,
     );
+    // 꺼진 게임(배그, 2026-12-14 분리)의 게시판은 남아 있어도 쓰지 못한다. 게임을
+    // 안 보내면 아래 대조를 건너뛰므로 게시판의 게임으로 따로 막는다. 글이 생기면
+    // 3단계 정리가 그 게시판을 지우지 못한다.
+    if (board.gameTitle && !isActiveGameTitle(board.gameTitle)) {
+      throw new BadRequestException(
+        "배틀그라운드는 넥서스에서 빠졌어요. 이 게시판에는 글을 쓸 수 없어요.",
+      );
+    }
     // 작성 화면이 알려 준 게임과 게시판의 게임이 다르면 거부한다.
     // 공통 게시판(gameTitle null, 예: 공지)은 어느 게임에서나 쓸 수 있다.
     // 속도 제한을 올리기 전에 검사해, 거부된 요청이 작성 횟수를 쓰지 않게 한다.
