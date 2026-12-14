@@ -24,7 +24,7 @@ import {
   ListChecks,
 } from "lucide-react";
 import { StatCard, makeDelta, type AddToast } from "./shared";
-import { GAMES, type GameTitle } from "@nexus/types";
+import { GAMES, enabledGames, type GameTitle } from "@nexus/types";
 import { useQuery } from "@tanstack/react-query";
 
 /** 대시보드에서 눌러서 갈 수 있는 화면 */
@@ -66,7 +66,8 @@ interface AdminStats {
   } | null;
 }
 
-const GAME_KEYS: GameTitle[] = ["LOL", "PUBG"];
+// 켜진 게임만 — 배그는 2026-12-14 넥서스에서 빠져, 배그로 묻는 통계는 API 가 400 으로 거절한다.
+const GAME_KEYS: GameTitle[] = enabledGames().map((game) => game.title);
 
 /** 최근 n일 합계와 그 앞 n일 합계 — 기록이 없으면 null */
 function splitSum(
@@ -122,10 +123,12 @@ export function DashboardTab({
     queryFn: () =>
       adminApi.getStats({ gameTitle: "LOL" }) as Promise<AdminStats>,
   });
+  // 꺼진 게임은 묻지 않는다(배그 분리 1단계). 코드는 2단계에서 지운다.
   const pubgQuery = useQuery({
     queryKey: ["admin-dashboard-stats", "PUBG"],
     queryFn: () =>
       adminApi.getStats({ gameTitle: "PUBG" }) as Promise<AdminStats>,
+    enabled: GAMES.PUBG.enabled,
   });
   const statusQuery = useQuery({
     queryKey: ["admin-system-status"],
@@ -147,6 +150,7 @@ export function DashboardTab({
     queryKey: ["admin-stats-series", "PUBG", 14],
     queryFn: () =>
       adminApi.getStatsSeries("PUBG", 14) as Promise<AdminDailyStat[]>,
+    enabled: GAMES.PUBG.enabled,
   });
   const appealsQuery = useQuery({
     queryKey: ["admin-dashboard-pending-appeals"],
@@ -175,7 +179,8 @@ export function DashboardTab({
   const fetchDashboardStats = () => {
     void statsQuery.refetch();
     void lolQuery.refetch();
-    void pubgQuery.refetch();
+    // refetch 는 enabled:false 여도 요청을 보낸다
+    if (GAMES.PUBG.enabled) void pubgQuery.refetch();
     void statusQuery.refetch();
     void appealsQuery.refetch();
   };
