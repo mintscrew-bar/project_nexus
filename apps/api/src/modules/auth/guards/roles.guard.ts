@@ -29,8 +29,13 @@ export class RolesGuard implements CanActivate {
       [context.getHandler(), context.getClass()],
     );
 
-    if (!requiredRoles) {
-      return true;
+    // RolesGuard 를 걸었는데 @Roles 가 없으면 막는다. 예전엔 통과시켜서, 새 관리 경로에
+    // @Roles 를 빠뜨리면 로그인한 누구에게나 열렸다. 잊었을 때 닫히는 쪽이 안전하다.
+    // (2026-12 기준 빠진 경로는 없다 — roles.guard.spec 이 전 컨트롤러 메타데이터로 확인)
+    if (!requiredRoles || requiredRoles.length === 0) {
+      throw new ForbiddenException(
+        "이 경로에 필요한 권한이 지정되지 않았습니다.",
+      );
     }
 
     const request = context.switchToHttp().getRequest();
