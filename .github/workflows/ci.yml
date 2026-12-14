@@ -13,6 +13,11 @@ permissions:
 jobs:
   ci:
     name: Lint / Build / Test
+    # 공개 저장소라 누구나 포크해서 PR 을 열 수 있다. 외부 포크 PR 에서는 CI 를 돌리지 않는다.
+    # 우리 저장소 브랜치의 PR(본인·dependabot)과 main push 만 돈다.
+    if: >-
+      github.event_name != 'pull_request' ||
+      github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
 
     steps:
