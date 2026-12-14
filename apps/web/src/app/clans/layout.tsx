@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { absoluteUrl, DEFAULT_OG_IMAGES, SITE_NAME } from "@/lib/seo";
+import { jsonLdHtml } from "@/lib/json-ld";
 
 export const metadata: Metadata = {
   title: "클랜",
@@ -27,17 +28,26 @@ const jsonLd = {
     "@type": "BreadcrumbList",
     itemListElement: [
       { "@type": "ListItem", position: 1, name: "홈", item: absoluteUrl("/") },
-      { "@type": "ListItem", position: 2, name: "클랜", item: absoluteUrl("/clans") },
+      {
+        "@type": "ListItem",
+        position: 2,
+        name: "클랜",
+        item: absoluteUrl("/clans"),
+      },
     ],
   },
 };
 
-export default function ClansLayout({ children }: { children: React.ReactNode }) {
+export default function ClansLayout({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
   return (
     <>
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+        dangerouslySetInnerHTML={{ __html: jsonLdHtml(jsonLd) }}
       />
       {children}
     </>

@@ -13,6 +13,7 @@ import {
   absoluteUrl,
   getSiteUrl,
 } from "@/lib/seo";
+import { jsonLdHtml } from "@/lib/json-ld";
 
 const websiteJsonLd = {
   "@context": "https://schema.org",
@@ -132,7 +133,7 @@ export default function RootLayout({
         */}
         <script
           type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(websiteJsonLd) }}
+          dangerouslySetInnerHTML={{ __html: jsonLdHtml(websiteJsonLd) }}
         />
         <SignupAttributionCapture />
         <Providers>

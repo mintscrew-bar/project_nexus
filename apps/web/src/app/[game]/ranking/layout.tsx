@@ -13,6 +13,7 @@ import {
   gameCanonical,
   SITE_NAME,
 } from "@/lib/seo";
+import { jsonLdHtml } from "@/lib/json-ld";
 
 /**
  * 랭킹은 게임마다 줄 세우는 기준 자체가 다르다.
@@ -109,7 +110,7 @@ export default async function RankingLayout({
     <>
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(buildJsonLd(title)) }}
+        dangerouslySetInnerHTML={{ __html: jsonLdHtml(buildJsonLd(title)) }}
       />
       {children}
     </>

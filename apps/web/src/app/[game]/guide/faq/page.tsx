@@ -3,6 +3,7 @@ import { HelpCircle } from "lucide-react";
 import { guideGame, guideUrl } from "@/lib/guide-links";
 import { GuidePageLayout, GuideSection } from "../_components/GuidePageLayout";
 import { PubgFaqGuide } from "../_content/pubg";
+import { jsonLdHtml } from "@/lib/json-ld";
 
 /**
  * 가이드는 게임마다 문안이 다르다. canonical 을 게임 경로로 내지 않으면
@@ -91,7 +92,7 @@ function LolFaqGuidePage() {
     >
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+        dangerouslySetInnerHTML={{ __html: jsonLdHtml(jsonLd) }}
       />
       <GuideSection title="기능과 진행 방식">
         <div className="grid gap-3 md:grid-cols-2">

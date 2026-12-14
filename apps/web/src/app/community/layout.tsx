@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { absoluteUrl, DEFAULT_OG_IMAGES, SITE_NAME } from "@/lib/seo";
+import { jsonLdHtml } from "@/lib/json-ld";
 
 export const metadata: Metadata = {
   title: "커뮤니티",
@@ -46,7 +47,7 @@ export default function CommunityLayout({
     <>
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+        dangerouslySetInnerHTML={{ __html: jsonLdHtml(jsonLd) }}
       />
       {children}
     </>

@@ -40,6 +40,21 @@ const config = [
       "react-hooks/use-memo": "warn",
     },
   },
+  {
+    // `__html: JSON.stringify(...)` 는 값에 `</script>` 가 들어 있으면 스크립트를 닫고 뒤를 실행한다
+    // (2026-12 보안 점검: 클랜 설명으로 실제 실행 확인). 구조화 데이터는 jsonLdHtml() 로 넣는다.
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector:
+            "Property[key.name='__html'] > CallExpression[callee.object.name='JSON'][callee.property.name='stringify']",
+          message:
+            "__html 에 JSON.stringify 를 바로 넣지 마세요 — `</script>` 로 탈출합니다. @/lib/json-ld 의 jsonLdHtml() 을 쓰세요.",
+        },
+      ],
+    },
+  },
 ];
 
 export default config;

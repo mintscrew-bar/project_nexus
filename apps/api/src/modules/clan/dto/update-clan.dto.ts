@@ -10,6 +10,8 @@ import {
   Min,
   Max,
 } from "class-validator";
+import { Transform } from "class-transformer";
+import { stripAllHtml } from "@/common/utils/sanitize";
 import { CLAN_RECRUIT_ROLES, CLAN_ACCENT_COLOR_REGEX } from "./create-clan.dto";
 import { KeepRaw } from "../../../common/keep-raw.decorator";
 
@@ -17,12 +19,16 @@ import { KeepRaw } from "../../../common/keep-raw.decorator";
  * 클랜 정보 수정 DTO
  */
 export class UpdateClanDto {
+  // 이름·설명은 만들 때(CreateClanDto)와 같이 플레인 텍스트만 — 수정에서만 빠져 있어
+  // `</script><script>…` 가 그대로 저장됐다(2026-12 보안 점검, update-clan.dto.spec).
   @IsOptional()
+  @Transform(({ value }) => stripAllHtml(value))
   @IsString()
   @MaxLength(50, { message: "클랜 이름은 50자를 초과할 수 없습니다." })
   name?: string;
 
   @IsOptional()
+  @Transform(({ value }) => stripAllHtml(value))
   @IsString()
   @MaxLength(500, { message: "클랜 설명은 500자를 초과할 수 없습니다." })
   description?: string;

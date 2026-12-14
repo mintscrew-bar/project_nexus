@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { absoluteUrl, DEFAULT_OG_IMAGES, SITE_NAME } from "@/lib/seo";
 import PostDetailClient from "./_PostDetailClient";
+import { jsonLdHtml } from "@/lib/json-ld";
 
 interface Props {
   // Next.js 15: 동적 라우트 params 는 Promise 로 전달됨 → await 필요
@@ -92,7 +93,7 @@ export default async function PostDetailPage({ params }: Props) {
       {jsonLd && (
         <script
           type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+          dangerouslySetInnerHTML={{ __html: jsonLdHtml(jsonLd) }}
         />
       )}
       <PostDetailClient />
