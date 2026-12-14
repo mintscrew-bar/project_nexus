@@ -123,10 +123,18 @@ export function getGame(title: GameTitle): GameDefinition {
   return GAMES[title];
 }
 
-/** URL 프리픽스(`lol`, `pubg`)로 게임을 찾는다. 모르는 값이면 null. */
+/**
+ * URL 프리픽스(`lol`)로 게임을 찾는다. 모르는 값이면 null.
+ *
+ * 꺼진 게임(`enabled: false`)도 null 이다 — 배그는 2026-12-14 넥서스에서 빠졌고,
+ * 옛 링크(`/pubg/...`, `?game=pubg`)가 배그 화면·배그 테마·배그 게시판 요청을
+ * 고르지 않고 모르는 게임과 똑같이 404·기본 게임으로 떨어져야 한다.
+ */
 export function gameFromSlug(slug: string | undefined | null): GameTitle | null {
   if (!slug) return null;
-  const found = GAME_TITLES.find((title) => GAMES[title].slug === slug);
+  const found = GAME_TITLES.find(
+    (title) => GAMES[title].slug === slug && GAMES[title].enabled,
+  );
   return found ?? null;
 }
 

@@ -77,7 +77,10 @@ describe("isValidRoomSize", () => {
 describe("gameFromSlug", () => {
   it("URL 프리픽스로 게임을 찾는다", () => {
     expect(gameFromSlug("lol")).toBe("LOL");
-    expect(gameFromSlug("pubg")).toBe("PUBG");
+  });
+
+  it("꺼진 게임(배그, 2026-12-14 분리)의 슬러그는 모르는 값처럼 null", () => {
+    expect(gameFromSlug("pubg")).toBeNull();
   });
 
   it("모르는 값이면 null — 라우팅에서 404로 떨어뜨릴 수 있어야 한다", () => {

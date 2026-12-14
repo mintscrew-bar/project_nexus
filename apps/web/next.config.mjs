@@ -287,13 +287,14 @@ const nextConfig = {
         destination: "/users/:id?game=lol",
         permanent: false,
       },
+      // 배그(2026-12-14 분리)는 넘기지 않는다 — `/pubg/...` 는 리다이렉트 없이 404.
       {
-        source: "/:game(lol|pubg)/profile/:id",
+        source: "/:game(lol)/profile/:id",
         destination: "/users/:id?game=:game",
         permanent: false,
       },
       {
-        source: "/:game(lol|pubg)/profile",
+        source: "/:game(lol)/profile",
         destination: "/me?game=:game",
         permanent: false,
       },
