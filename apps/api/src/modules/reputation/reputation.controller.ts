@@ -2,7 +2,6 @@ import {
   Controller,
   Get,
   Post,
-  Put,
   Body,
   Param,
   Query,
@@ -11,19 +10,14 @@ import {
   HttpStatus,
 } from "@nestjs/common";
 import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard";
-import { RolesGuard } from "../auth/guards/roles.guard";
 import { CurrentUser } from "../auth/decorators/current-user.decorator";
-import { Roles } from "../auth/decorators/roles.decorator";
 import { ReputationService } from "./reputation.service";
 import { CommendationService } from "./commendation.service";
 import {
-  BanUserDto,
   SubmitCommendationsDto,
   SubmitRatingDto,
   SubmitReportDto,
-  UpdateReportStatusDto,
 } from "./dto";
-import { UserRole } from "@nexus/database";
 
 @Controller("reputation")
 export class ReputationController {
@@ -98,68 +92,6 @@ export class ReputationController {
     return this.reputationService.submitReport(userId, dto);
   }
 
-  @Get("reports/:id")
-  @UseGuards(JwtAuthGuard)
-  async getReport(@Param("id") reportId: string) {
-    return this.reputationService.getReportById(reportId);
-  }
-
-  @Get("users/:userId/reports")
-  @UseGuards(JwtAuthGuard)
-  async getUserReports(@Param("userId") userId: string) {
-    return this.reputationService.getReportsByUser(userId);
-  }
-
-  @Get("reports")
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.ADMIN, UserRole.MODERATOR)
-  async listPendingReports(@Query("limit") limit?: string) {
-    return this.reputationService.listPendingReports(
-      limit ? parseInt(limit, 10) || 50 : 50,
-    );
-  }
-
-  @Put("reports/:id/status")
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.ADMIN, UserRole.MODERATOR)
-  async updateReportStatus(
-    @Param("id") reportId: string,
-    @Body() body: UpdateReportStatusDto,
-  ) {
-    return this.reputationService.updateReportStatus(
-      reportId,
-      body.status,
-      body.reviewerNote,
-    );
-  }
-
-  // ========================================
-  // Ban Management (Admin/Moderator Only)
-  // ========================================
-
-  @Post("users/:userId/ban")
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.ADMIN, UserRole.MODERATOR)
-  @HttpCode(HttpStatus.OK)
-  async banUser(@Param("userId") userId: string, @Body() body: BanUserDto) {
-    return this.reputationService.banUser(userId, body.reason, body.duration);
-  }
-
-  @Post("users/:userId/unban")
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.ADMIN, UserRole.MODERATOR)
-  @HttpCode(HttpStatus.OK)
-  async unbanUser(@Param("userId") userId: string) {
-    return this.reputationService.unbanUser(userId);
-  }
-
-  // ========================================
-  // Statistics
-  // ========================================
-
-  @Get("stats")
-  @UseGuards(JwtAuthGuard)
-  async getReportStatistics() {
-    return this.reputationService.getReportStatistics();
-  }
+  // 신고 처리·정지·신고 통계는 /admin 경로(역할 확인 + 감사 로그)로만 한다.
+  // 이 컨트롤러에 있던 옛 관리 경로는 2026-12 보안 점검에서 지웠다(reputation.routes.spec.ts).
 }

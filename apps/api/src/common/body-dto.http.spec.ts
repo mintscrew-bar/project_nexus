@@ -21,7 +21,6 @@ import { RiotController } from "../modules/riot/riot.controller";
 import { RiotService } from "../modules/riot/riot.service";
 import { RiotTournamentService } from "../modules/riot/riot-tournament.service";
 import { ReputationController } from "../modules/reputation/reputation.controller";
-import { ReputationService } from "../modules/reputation/reputation.service";
 import { MatchController } from "../modules/match/match.controller";
 import { MatchService } from "../modules/match/match.service";
 import { RoleSelectionController } from "../modules/role-selection/role-selection.controller";
@@ -362,27 +361,6 @@ const cases = (): Case[] => [
     fn: "createTournamentManually",
     args: ["12345"],
     bad: { providerId: "12a" },
-  },
-  // ── reputation (웹 미사용 경로) ──
-  {
-    name: "평판 신고 상태",
-    method: "PUT",
-    path: "/reputation/reports/r1/status",
-    body: { status: "APPROVED" },
-    service: ReputationService,
-    fn: "updateReportStatus",
-    args: ["r1", "APPROVED", undefined],
-    bad: { status: "DONE" },
-  },
-  {
-    name: "평판 정지",
-    method: "POST",
-    path: "/reputation/users/u2/ban",
-    body: { reason: "핵", duration: 7 },
-    service: ReputationService,
-    fn: "banUser",
-    args: ["u2", "핵", 7],
-    bad: { reason: "x", duration: "7" },
   },
   // ── match ──
   {

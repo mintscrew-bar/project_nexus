@@ -326,16 +326,10 @@
 ### 신고
 
 - `POST /reputation/reports` — 신고 제출 (auth)
-- `GET /reputation/reports/:id` — 신고 상세 (auth)
-- `GET /reputation/users/:userId/reports` — 사용자 신고 내역 (auth)
-- `GET /reputation/reports` — 미처리 신고 목록 (admin)
-- `PUT /reputation/reports/:id/status` — 신고 상태 업데이트 (admin)
-- `GET /reputation/stats` — 신고 통계 (auth)
 
-### 밴
-
-- `POST /reputation/users/:userId/ban` — 사용자 밴 (admin)
-- `POST /reputation/users/:userId/unban` — 밴 해제 (admin)
+신고 처리(목록·상태 변경)와 정지·정지 해제는 관리자 API(`/admin/reports`, `/admin/users/:id/ban` 등)로만 한다.
+평판 쪽에 있던 같은 기능의 옛 경로는 2026-12 보안 점검에서 지웠다 — 신고자 이름이 아무 회원에게 보였고,
+중재자가 감사 로그 없이 관리자를 정지할 수 있었다.
 
 > 평가 항목: skillRating(1-5), attitudeRating(1-5), communicationRating(1-5)
 > 신고 사유: TOXICITY / AFK / GRIEFING / CHEATING / OTHER

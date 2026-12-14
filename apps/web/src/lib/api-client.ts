@@ -2356,53 +2356,6 @@ export const reputationApi = {
     const response = await apiClient.post("/reputation/reports", data);
     return response.data;
   },
-
-  getMyReports: async (limit = 10, offset = 0) => {
-    const response = await apiClient.get("/reputation/my-reports", {
-      params: { limit, offset },
-    });
-    return response.data;
-  },
-
-  getReportsAgainstMe: async (limit = 10, offset = 0) => {
-    const response = await apiClient.get("/reputation/reports-against-me", {
-      params: { limit, offset },
-    });
-    return response.data;
-  },
-
-  getPendingReports: async (limit = 20, offset = 0) => {
-    const response = await apiClient.get("/reputation/admin/reports", {
-      params: { limit, offset },
-    });
-    return response.data;
-  },
-
-  reviewReport: async (
-    reportId: string,
-    data: { status: "APPROVED" | "REJECTED"; reviewNotes?: string },
-  ) => {
-    const response = await apiClient.post(
-      `/reputation/admin/reports/${reportId}/review`,
-      data,
-    );
-    return response.data;
-  },
-
-  banUser: async (data: {
-    userId: string;
-    reason: string;
-    duration?: number;
-    isPermanent?: boolean;
-  }) => {
-    const response = await apiClient.post("/reputation/admin/ban", data);
-    return response.data;
-  },
-
-  unbanUser: async (userId: string) => {
-    const response = await apiClient.post(`/reputation/admin/unban/${userId}`);
-    return response.data;
-  },
 };
 
 // 친구 관련 API
