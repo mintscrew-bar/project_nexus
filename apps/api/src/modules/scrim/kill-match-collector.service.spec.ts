@@ -76,7 +76,7 @@ describe("시간제 킬내기 자동 집계", () => {
     "종료 후 조회해도 기간 안에 시작한 %s 경기는 포함",
     async (time) => {
       const { service, db } = fixture(time);
-      await service.tick();
+      await service.runCycle();
       expect(db.scrimRound.create).toHaveBeenCalledWith(
         expect.objectContaining({
           data: expect.objectContaining({
@@ -95,7 +95,7 @@ describe("시간제 킬내기 자동 집계", () => {
     "기간 밖 시작 %s 제외",
     async (time) => {
       const { service, db } = fixture(time);
-      await service.tick();
+      await service.runCycle();
       expect(db.scrimRound.create).not.toHaveBeenCalled();
     },
   );
@@ -106,19 +106,19 @@ describe("시간제 킬내기 자동 집계", () => {
       "c",
       "outsider",
     ]);
-    await service.tick();
+    await service.runCycle();
     expect(db.scrimRound.create).not.toHaveBeenCalled();
   });
   it("다른 참가자 목록에서 같은 경기 발견 시 중복 생성하지 않는다", async () => {
     const { service, db } = fixture(startsAt.toISOString());
     db.scrimRound.findUnique.mockResolvedValue({ id: "existing" });
-    await service.tick();
+    await service.runCycle();
     expect(db.scrimRound.create).not.toHaveBeenCalled();
   });
   it("API 반영 지연은 재시도 대상으로 남긴다", async () => {
     const { service, db, api, scrim } = fixture(startsAt.toISOString());
     api.getMatch.mockResolvedValue(null);
-    await service.tick();
+    await service.runCycle();
     expect(db.scrimRound.create).not.toHaveBeenCalled();
     expect(scrim.collectorState.seen).toEqual([]);
     expect(scrim.collectorState.pending).toHaveLength(1);
@@ -126,7 +126,7 @@ describe("시간제 킬내기 자동 집계", () => {
   it("락을 잃으면 결과를 기록하지 않는다", async () => {
     const { service, db, redis } = fixture(startsAt.toISOString());
     redis.extendLock.mockResolvedValue(false);
-    await service.tick();
+    await service.runCycle();
     expect(db.scrimRound.create).not.toHaveBeenCalled();
   });
 
@@ -141,7 +141,7 @@ describe("시간제 킬내기 자동 집계", () => {
     jest.useFakeTimers().setSystemTime(now);
     try {
       const { service, db } = fixture(startsAt.toISOString());
-      await service.tick();
+      await service.runCycle();
 
       const where = db.scrim.findFirst.mock.calls[0][0].where;
       expect(where.cutoffAt.gt).toEqual(
@@ -165,7 +165,7 @@ describe("시간제 킬내기 자동 집계", () => {
     jest.useFakeTimers().setSystemTime(now);
     try {
       const { service, db } = fixture(startsAt.toISOString());
-      await service.tick();
+      await service.runCycle();
 
       const or = db.scrim.findFirst.mock.calls[0][0].where.OR;
       // 첫 갈래가 "아직 종료 전" — 주기 제한 없이 뽑힌다.
@@ -180,7 +180,7 @@ describe("시간제 킬내기 자동 집계", () => {
     jest.useFakeTimers().setSystemTime(now);
     try {
       const { service, db } = fixture(startsAt.toISOString());
-      await service.tick();
+      await service.runCycle();
 
       const or = db.scrim.findFirst.mock.calls[0][0].where.OR;
       // 종료 뒤에는 `lastCollectedAt` 이 느린 주기보다 오래됐을 때만 뽑힌다.
@@ -280,7 +280,7 @@ describe("사이클당 여러 콜", () => {
 
   it("목록 한 번 + 상세 두 건을 한 사이클에 처리한다", async () => {
     const { service, db, api } = burstFixture();
-    await service.tick();
+    await service.runCycle();
 
     // 상한이 3콜이므로 목록 1 + 상세 2 다.
     expect(api.getPlayerMatchIds).toHaveBeenCalledTimes(1);
@@ -291,7 +291,7 @@ describe("사이클당 여러 콜", () => {
   it("상한을 넘겨 호출하지 않는다", async () => {
     const { service, api } = burstFixture();
     api.getPlayerMatchIds.mockResolvedValue(["m1", "m2", "m3", "m4", "m5"]);
-    await service.tick();
+    await service.runCycle();
 
     const calls =
       api.getPlayerMatchIds.mock.calls.length + api.getMatch.mock.calls.length;

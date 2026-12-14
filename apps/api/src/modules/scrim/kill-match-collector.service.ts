@@ -87,8 +87,20 @@ export class KillMatchCollectorService {
     private readonly config: ConfigService,
   ) {}
 
+  /**
+   * 배그 분리 1단계(2026-12-14) — 자동 수집을 멈춘다.
+   *
+   * 배그 방은 더 만들 수 없지만, 주기가 돌면 PUBG API 예산을 쓰고 남은 방을 계속
+   * 훑는다. 수집 한 사이클은 `runCycle()` 에 그대로 두고 주기에서만 떼어 낸다 —
+   * 기존 테스트가 수집 로직을 계속 검사할 수 있게. 2단계에서 모듈째 지운다.
+   */
   @Interval(TICK_MS)
-  async tick() {
+  tick(): Promise<void> {
+    return Promise.resolve();
+  }
+
+  /** 수집 한 사이클 (1단계 동안은 주기가 부르지 않는다) */
+  async runCycle() {
     if (
       !this.api.isEnabled ||
       this.config.get("PUBG_SCRIM_AUTO_COLLECT") === "false"

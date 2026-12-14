@@ -1,8 +1,6 @@
 import { Module } from "@nestjs/common";
 import { DiscordModule } from "../discord/discord.module";
 import { DiscordBotService } from "../discord/discord-bot.service";
-import { PubgController } from "./pubg.controller";
-import { PubgAdminController } from "./pubg-admin.controller";
 import { PubgService } from "./pubg.service";
 import { PubgApiService } from "./pubg-api.service";
 import { PubgRateLimiterService } from "./pubg-rate-limiter.service";
@@ -12,7 +10,9 @@ import { PubgSearchService } from "./pubg-search.service";
 
 @Module({
   imports: [DiscordModule],
-  controllers: [PubgController, PubgAdminController],
+  // 배그 분리 1단계(2026-12-14): HTTP 경로를 닫는다. 디스코드 모듈이 아직 서비스를
+  // 쓰므로 providers 는 남긴다. 2단계에서 모듈째 지운다.
+  controllers: [],
   providers: [
     PubgService,
     PubgApiService,
