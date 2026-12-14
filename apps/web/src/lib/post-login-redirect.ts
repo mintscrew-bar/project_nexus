@@ -1,11 +1,13 @@
+import { getDesktopBridge } from "@/lib/desktop";
+import { DEFAULT_GAME_PREFIX } from "@/lib/game-links";
+
 /**
  * 로그인 후 돌아갈 경로.
  *
  * Discord OAuth 는 우리 화면을 떠났다 돌아오므로 목적지를 넘겨줄 데가 없다.
  * 그래서 로그인 화면에서 sessionStorage 에 적어두고 콜백에서 꺼내 쓴다.
  *
- * 목적지가 없으면 콜백은 롤 홈(`/lol`)으로 보낸다 — 배그가 2026-12-14 빠져
- * 게임이 하나라 종합 홈(랜딩)에 머물 이유가 없다.
+ * 목적지가 없으면 `defaultPostLoginPath()` 로 간다 — 웹은 롤 홈, 앱은 앱 홈.
  *
  * **없으면 반드시 지운다.** 전에는 `redirect` 쿼리가 있을 때만 쓰고 없을 때는
  * 손대지 않아서, 목적지를 단 로그인 화면(예: 방 로비 초대 링크)에 왔다가 뒤로
@@ -17,6 +19,26 @@
  * 고치면 열린 채로 남는다.
  */
 const KEY = "nexus_post_login_redirect";
+
+/**
+ * 목적지 없이 로그인했을 때 갈 곳.
+ *
+ * - 웹: 롤 홈(`/lol`). 배그가 2026-12-14 빠져 게임이 하나라 종합 홈(랜딩)에 다시
+ *   세울 이유가 없다(사용자 결정 2026-12-14).
+ * - 데스크톱 앱 본창: 앱 홈(`/desktop`). 앱에서는 원래 랜딩이 보이지 않고(AppShell 이
+ *   `/` 를 `/desktop` 으로 넘긴다) 로그인 뒤 앱 홈으로 가던 동작을 지킨다(같은 날 결정).
+ *
+ * 앱 판정은 `useDesktopMode` 와 같다 — 다리(`window.nexusDesktop`)가 있고 본창 표시
+ * (`<html class="nexus-desktop">`)가 붙은 최상위 창. 콜백은 마운트 직후 한 번만 정하므로
+ * 하이드레이션 뒤에야 참이 되는 훅 대신 그 자리에서 읽는다.
+ */
+export function defaultPostLoginPath(): string {
+  const desktopMain =
+    getDesktopBridge() !== null &&
+    window.self === window.top &&
+    document.documentElement.classList.contains("nexus-desktop");
+  return desktopMain ? "/desktop" : DEFAULT_GAME_PREFIX;
+}
 
 /**
  * 우리 사이트 안의 경로인지 확인한다.
@@ -38,7 +60,7 @@ export function rememberPostLoginRedirect(value: string | null) {
     else sessionStorage.removeItem(KEY);
   } catch {
     // 시크릿 모드·저장소 차단에서는 던진다. 목적지를 못 기억하면
-    // 롤 홈으로 가면 되므로 로그인 자체를 막을 이유는 없다.
+    // 기본 목적지로 가면 되므로 로그인 자체를 막을 이유는 없다.
   }
   return safe;
 }

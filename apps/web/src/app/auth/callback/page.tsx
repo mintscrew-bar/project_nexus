@@ -3,8 +3,10 @@
 import { Suspense, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { useAuthStore } from "@/stores/auth-store";
-import { takePostLoginRedirect } from "@/lib/post-login-redirect";
-import { DEFAULT_GAME_PREFIX } from "@/lib/game-links";
+import {
+  defaultPostLoginPath,
+  takePostLoginRedirect,
+} from "@/lib/post-login-redirect";
 
 function AuthCallbackContent() {
   const router = useRouter();
@@ -21,11 +23,9 @@ function AuthCallbackContent() {
     completeOAuthLogin()
       .then(() => {
         const redirect = takePostLoginRedirect();
-        // 목적지가 없으면 롤 홈으로 간다. 배그가 2026-12-14 빠져 게임이 롤
-        // 하나라, 로그인한 사람을 종합 홈(랜딩)에 다시 세울 이유가 없어졌다.
-        // 신규 사용자도 설정 페이지로 강제 이동시키지 않는다 — 온보딩 모달은
-        // 헤더의 UserMenu 가 띄우므로 롤 홈에서도 그대로 이어진다.
-        router.push(redirect ?? DEFAULT_GAME_PREFIX);
+        // 목적지가 없으면 웹은 롤 홈, 데스크톱 앱은 앱 홈(defaultPostLoginPath).
+        // 신규 사용자도 설정 페이지로 강제 이동시키지 않는다.
+        router.push(redirect ?? defaultPostLoginPath());
       })
       .catch(() => {
         router.push("/auth/login?error=session_failed");

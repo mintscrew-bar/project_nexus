@@ -4,7 +4,7 @@ import { Suspense, useEffect, useState } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
 import { authApi, setAccessToken } from "@/lib/api-client";
 import { useAuthStore } from "@/stores/auth-store";
-import { DEFAULT_GAME_PREFIX } from "@/lib/game-links";
+import { defaultPostLoginPath } from "@/lib/post-login-redirect";
 import { Logo } from "@/components/Logo";
 import Link from "next/link";
 import { CheckSquare, Square, AlertCircle, Loader2 } from "lucide-react";
@@ -71,9 +71,9 @@ function AgreePageContent() {
       setAccessToken(accessToken);
       // 유저 정보 갱신
       await fetchUser();
-      // 첫 로그인 온보딩은 설정 페이지가 아니라 헤더 UserMenu 의 가이드에서
-      // 진행한다. 로그인 콜백과 같이 롤 홈으로 보낸다(게임이 롤 하나).
-      router.replace(DEFAULT_GAME_PREFIX);
+      // 설정 페이지로 보내지 않는다. 로그인 콜백과 같은 기본 목적지(웹은 롤 홈,
+      // 데스크톱 앱은 앱 홈)로 간다.
+      router.replace(defaultPostLoginPath());
     } catch (err: any) {
       const status = err?.response?.status;
       const msg = err?.response?.data?.message || "약관 동의 처리 중 오류가 발생했습니다.";
