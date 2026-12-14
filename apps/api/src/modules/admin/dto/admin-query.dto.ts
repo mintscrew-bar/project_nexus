@@ -15,6 +15,7 @@ import {
   MinLength,
   ValidateIf,
 } from "class-validator";
+import { IsActiveGameTitle } from "../../../common/dto/active-game-title";
 
 // 공통 관리자 목록 페이지네이션
 /**
@@ -25,7 +26,7 @@ import {
  */
 export class AdminGameQueryDto {
   @IsOptional()
-  @IsEnum(GameTitle, { message: "gameTitle은 LOL 또는 PUBG여야 합니다." })
+  @IsActiveGameTitle()
   gameTitle?: GameTitle;
 }
 
@@ -256,8 +257,8 @@ export class AdminRoomFunnelQueryDto extends AdminGameQueryDto {
 /** 일별 지표 시계열 — 범위와 기간(일) */
 export class AdminStatsSeriesQueryDto {
   @IsOptional()
-  @IsIn(["ALL", "LOL", "PUBG"], {
-    message: "scope는 ALL, LOL, PUBG 중 하나여야 합니다.",
+  @IsIn(["ALL", "LOL"], {
+    message: "scope는 ALL, LOL 중 하나여야 합니다.",
   })
   scope: "ALL" | "LOL" | "PUBG" = "ALL";
 
