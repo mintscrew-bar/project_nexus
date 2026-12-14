@@ -1,6 +1,6 @@
 {
   "name": "@nexus/api",
-  "version": "1.122.3",
+  "version": "1.122.4",
   "private": true,
   "scripts": {
     "build": "nest build",
