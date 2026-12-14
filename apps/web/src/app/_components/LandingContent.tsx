@@ -28,7 +28,6 @@ import { AutoBalanceDemo } from "./AutoBalanceDemo";
 import { LandingFeatureDemo } from "./LandingFeatureDemo";
 import { DEFAULT_GAME_PREFIX } from "@/lib/game-links";
 import { GUIDE_BASE } from "@/lib/guide-links";
-import { GamePickerCards } from "@/components/games/GamePickerCards";
 
 const operations: Array<{
   index: string;
@@ -87,9 +86,9 @@ const footerLinks = [
  * 섞어 두고 구분을 주지 않아, 누르기 전에는 스크롤인지 이동인지 알 수 없었다.
  * "내전 방" 은 `/lol/tournaments` 라서 종합 홈에서 누르면 말없이 롤로 갔다.
  *
- * 게임을 고르지 않는 경로만 남긴다 — 게임으로 들어가는 입구는 이 페이지
- * 맨 위의 카드다. 가이드는 게임마다 문안이 갈려서(`guide-links.ts`) 여기
- * 둘 수 없고, 게임에 들어간 뒤 그 게임 헤더에서 본다.
+ * 게임을 고르지 않는 경로만 남긴다 — 게임으로 들어가는 입구는 첫 화면의
+ * 「내전 시작하기 / 열린 내전 보기」 버튼이다(배그가 2026-12-14 빠지기 전에는
+ * 맨 위 게임 고르기 카드였다). 가이드는 게임 헤더에서 본다.
  */
 const landingNavLinks = [
   { href: "/about", label: "서비스 소개" },
@@ -100,7 +99,6 @@ const landingNavLinks = [
 const positions = ["TOP", "JGL", "MID", "BOT", "SUP"];
 
 const heroSignals = [
-  "롤 · 배그 지원",
   "모집부터 결과까지",
   "팀 편성 도구",
   "실시간 진행 상태",
@@ -123,24 +121,6 @@ const workflowOutcomes = [
     label: "모두가 같은 진행 상태",
     description: "준비 상태와 팀 구성, 경기 진행을 모두에게 동기화",
   },
-];
-
-const pubgHighlights = [
-  [
-    "01",
-    "4인 스쿼드 구성",
-    "스팀·카카오 참가자를 구분하고 4인 단위로 팀을 준비합니다.",
-  ],
-  [
-    "02",
-    "킬내기와 배틀로얄",
-    "시간제 킬내기부터 판수제 배틀로얄까지 방에 맞는 모드를 고릅니다.",
-  ],
-  [
-    "03",
-    "라운드 누적 리더보드",
-    "킬·순위·치킨 포인트를 라운드별로 기록해 스크림 결과를 한눈에 봅니다.",
-  ],
 ];
 
 const auctionBenefits: Array<{
@@ -762,7 +742,6 @@ function OperationBoard() {
 export function LandingContentSections() {
   return (
     <>
-      <GamePickerCards />
       <section className="relative isolate overflow-hidden px-5 pb-20 pt-12 sm:px-6 md:pb-24 md:pt-16 lg:flex lg:min-h-[720px] lg:items-center lg:py-16 xl:min-h-[760px]">
         <div
           aria-hidden="true"
@@ -778,8 +757,8 @@ export function LandingContentSections() {
             </h1>
 
             <p className="mt-7 max-w-xl text-base leading-7 text-white/55 sm:text-lg sm:leading-8">
-              롤과 배그 중 하나를 고르면, 모집부터 팀 편성·경기·결과 기록까지
-              게임에 맞는 흐름으로 바로 이어집니다
+              모집부터 팀 편성·경기·결과 기록까지, 롤 내전에 맞는 흐름으로 한
+              번에 이어집니다
             </p>
 
             <div className="mt-9 flex flex-col gap-3 sm:flex-row">
@@ -859,7 +838,7 @@ export function LandingContentSections() {
         />
         <div className="mx-auto max-w-[1480px]">
           <h2 className="max-w-[1240px] text-[clamp(2.5rem,6vw,6.6rem)] font-black leading-[1.02] tracking-[-0.065em]">
-            게임이 달라도 운영은 한 흐름으로
+            내전 운영은 한 흐름으로
             <span className="text-[#6d3fa0]">
               {" "}
               참가 준비부터 경기 결과까지 이어집니다
@@ -895,40 +874,6 @@ export function LandingContentSections() {
                 </h3>
                 <p className="mt-2 text-sm leading-6 text-black/65">
                   {outcome.description}
-                </p>
-              </article>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      <section className="border-y border-white/[0.07] bg-[#101113] px-5 py-20 sm:px-6 md:py-28">
-        <div className="mx-auto max-w-[1480px]">
-          <div className="grid gap-8 lg:grid-cols-[0.8fr_1.2fr] lg:items-end">
-            <div>
-              <h2 className="max-w-2xl text-[clamp(2.25rem,3.1vw,3rem)] font-black leading-[1.04] tracking-[-0.05em] text-white">
-                배그는 스쿼드와
-                <br />
-                라운드에 맞춰 운영합니다
-              </h2>
-            </div>
-            <p className="max-w-2xl text-base leading-7 text-white/60 lg:ml-auto lg:text-lg">
-              포지션 대신 4인 스쿼드와 경기 모드를 먼저 정하고, 라운드 결과까지
-              한 방에서 이어집니다.
-            </p>
-          </div>
-          <div className="mt-10 grid gap-3 md:grid-cols-3">
-            {pubgHighlights.map(([index, title, description]) => (
-              <article
-                key={index}
-                className="rounded-2xl border border-white/[0.08] bg-white/[0.03] p-6"
-              >
-                <span className="text-[10px] font-bold tracking-[0.18em] text-indigo-300/75">
-                  {index}
-                </span>
-                <h3 className="mt-5 text-lg font-bold text-white">{title}</h3>
-                <p className="mt-2 text-sm leading-6 text-white/55">
-                  {description}
                 </p>
               </article>
             ))}
@@ -1091,9 +1036,7 @@ export function LandingContentSections() {
                 내전 방 만들기
                 <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
               </Link>
-              <p className="text-[10px] text-white/60">
-                게임을 고르고 바로 시작
-              </p>
+              <p className="text-[10px] text-white/60">로그인하고 바로 시작</p>
             </div>
           </div>
         </div>
@@ -1116,7 +1059,7 @@ export function LandingFooter() {
           <div>
             <Logo size="sm" />
             <p className="mt-3 max-w-md text-xs leading-5 text-white/60">
-              롤과 배그의 로비, 팀 구성, 경기 결과를 연결하는 운영 플랫폼입니다
+              롤 내전의 로비, 팀 구성, 경기 결과를 연결하는 운영 플랫폼입니다
             </p>
           </div>
           <nav className="flex flex-wrap gap-x-5 gap-y-2">
