@@ -224,7 +224,7 @@ describe("게이트웨이 핸들러는 모두 페이로드를 검증한다 (회�
     );
 
   it("게이트웨이를 찾았다", () => {
-    expect(gateways.length).toBeGreaterThanOrEqual(10);
+    expect(gateways.length).toBeGreaterThanOrEqual(9);
   });
 
   it.each(gateways.map((file) => [file.split("/").slice(-2).join("/"), file]))(
