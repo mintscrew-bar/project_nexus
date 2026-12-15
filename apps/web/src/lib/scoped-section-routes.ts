@@ -1,4 +1,4 @@
-import { GAMES, type GameTitle } from "@nexus/types";
+import { getGame, type GameTitle } from "@nexus/types";
 
 export type GameScopedSection = "clans" | "streamers" | "community";
 
@@ -7,5 +7,6 @@ export function scopedSectionPath(
   section: GameScopedSection,
   game: GameTitle,
 ): string {
-  return `/${section}?game=${GAMES[game].slug}`;
+  // getGame 을 거친다 — 타입 밖의 값(DB 에 남은 옛 게임)이 흘러와도 기본 게임으로 떨어진다
+  return `/${section}?game=${getGame(game).slug}`;
 }

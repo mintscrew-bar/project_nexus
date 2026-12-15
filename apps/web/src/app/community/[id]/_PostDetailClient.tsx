@@ -23,7 +23,7 @@ import { AdSlotCard } from "@/components/ads/AdSlot";
 import { PostDetailBoardList } from "@/components/community/PostDetailBoardList";
 import { useNavigationGame } from "@/hooks/useCurrentGame";
 import { scopedSectionPath } from "@/lib/scoped-section-routes";
-import { GAMES, type GameTitle } from "@nexus/types";
+import { GAMES, knownGameTitle } from "@nexus/types";
 import type { PostContentFormat, RichTextDocument } from "@/lib/rich-text";
 import {
   ArrowLeft,
@@ -100,7 +100,8 @@ interface Post {
   contentJson?: RichTextDocument | null;
   category: PostCategory | null;
   board?: {
-    gameTitle?: GameTitle | null;
+    /** DB 에서 온 값 — 지금 받지 않는 게임의 게시판(남은 옛 글)일 수도 있다 */
+    gameTitle?: string | null;
     id: string;
     slug: string;
     name: string;
@@ -227,7 +228,9 @@ export default function PostDetailClient() {
   });
   const hasBookmarked = bookmarkedQuery.data ?? false;
   const setHasBookmarked = useQueryDataSetter<boolean>(bookmarkedKey, false);
-  const game = post?.board?.gameTitle ?? navigationGame;
+  // 게시판의 게임이 지금 받는 게임이 아니면(남은 옛 게시판) 보고 있던 게임으로 본다.
+  // 그대로 쓰면 없는 게임으로 목록 주소를 만들다 화면이 터진다.
+  const game = knownGameTitle(post?.board?.gameTitle) ?? navigationGame;
   /*
    * 목록에서 들어왔으면 주소에 그 게시판·쪽수(?board=&page=)가 실려 온다.
    * 「목록으로」는 그 자리로 돌려보낸다. 없으면(전체 게시판·바깥 링크) 전체 게시판.

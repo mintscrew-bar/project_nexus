@@ -9,6 +9,8 @@ import {
   teamCountForRoomSize,
   teamCountForParticipants,
   teamSizeForGame,
+  teamSizeForRoom,
+  teamCountForRoom,
   minDraftParticipants,
 } from "@nexus/types";
 
@@ -37,6 +39,17 @@ describe("게임 정의", () => {
 
   it("롤은 포지션이 있어 편성 뒤에 역할 선택 단계를 거친다", () => {
     expect(GAMES.LOL.hasPositions).toBe(true);
+  });
+
+  it("롤은 대진표로 승부를 가린다", () => {
+    expect(GAMES.LOL.resultShape).toBe("BRACKET");
+  });
+
+  // 게임 축이 생기기 전에 만든 방에는 게임 값이 없다.
+  it("방에 게임 값이 비어 있어도 팀 인원·팀 수가 나온다(롤 기준)", () => {
+    expect(teamSizeForRoom({ maxParticipants: 10 })).toBe(5);
+    expect(teamCountForRoom({ maxParticipants: 10 })).toBe(2);
+    expect(teamCountForRoom({ gameTitle: null, maxParticipants: 20 })).toBe(4);
   });
 
   it("지금 받는 게임은 롤 하나다", () => {
