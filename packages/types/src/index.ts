@@ -316,3 +316,4 @@ export * from "./broadcast-settings";
 export * from "./cosmetics";
 export * from "./live-draft";
 export * from "./live-game";
+export * from "./auth-session";
