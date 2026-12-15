@@ -88,19 +88,19 @@
 
 - Produces: `https://github.com/mintscrew-bar/project_pubg`. `main` = 복사 시점의 넥서스 origin/main, Actions 꺼짐.
 
-- [ ] **Step 1: 사용자 확인 (멈춤)**
+- [x] **Step 1: 사용자 확인 (멈춤)**
   - 1단계가 아직 main 에 없는지 본다: `git fetch origin && git log origin/main --oneline -i --grep "배그로 들어가는 길"` → 비어 있어야 한다.
   - 사용자에게 알린다: "`mintscrew-bar/project_pubg`(공개)를 만들고 origin/main `<sha>` 를 올립니다". 답을 받은 뒤 진행한다.
-- [ ] **Step 2: 빈 공개 저장소 만들기**
+- [x] **Step 2: 빈 공개 저장소 만들기**
   - Run: `gh repo create mintscrew-bar/project_pubg --public --description "배틀그라운드 내전 플랫폼 (넥서스에서 분리)"`
   - Expected: 저장소 URL 출력. README·라이선스는 만들지 않는다.
-- [ ] **Step 3: push 전에 Actions 끄기**
+- [x] **Step 3: push 전에 Actions 끄기**
   - Run: `gh api -X PUT repos/mintscrew-bar/project_pubg/actions/permissions -F enabled=false && gh api repos/mintscrew-bar/project_pubg/actions/permissions -q .enabled`
   - Expected: `false`
-- [ ] **Step 4: main 만 올리기**
+- [x] **Step 4: main 만 올리기**
   - Run: `SHA=$(git rev-parse origin/main) && git push https://github.com/mintscrew-bar/project_pubg.git "$SHA:refs/heads/main"`
   - Expected: `* [new branch] ... -> main`. 인증이 실패하면 `gh auth setup-git` 뒤 다시 한다. 원격(remote)은 등록하지 않는다.
-- [ ] **Step 5: 확인**
+- [x] **Step 5: 확인**
   - Run: `gh api repos/mintscrew-bar/project_pubg/branches/main -q .commit.sha; gh api repos/mintscrew-bar/project_pubg/tags -q length; gh api repos/mintscrew-bar/project_pubg/actions/permissions -q .enabled`
   - Expected: 각각 `$SHA`, `0`, `false`
   - 결과를 ledger 에 적는다. 커밋은 없다.
@@ -138,7 +138,7 @@
   - `export function isActiveGameTitle(value: unknown): value is ActiveGameTitle`
   - 파일 주석에 "DB enum 에는 PUBG 가 과거 기록 때문에 남아 있다" 를 적는다.
 
-- [ ] **Step 1: 실패하는 테스트 작성**
+- [x] **Step 1: 실패하는 테스트 작성**
 
   위 Modify 목록의 DTO·필드를 빠짐없이 표로 만든다.
 
@@ -173,14 +173,14 @@
   });
   ```
 
-- [ ] **Step 2: 실패 확인**
+- [x] **Step 2: 실패 확인**
   - Run: `API_TEST src/common/dto/active-game-title`
   - Expected: FAIL. `active-game-title` 모듈이 없어서다.
-- [ ] **Step 3: `active-game-title.ts` 를 만들고 DTO 를 바꾼다.** 쓰지 않게 된 `GameTitle` import 는 지운다.
-- [ ] **Step 4: 통과 확인**
+- [x] **Step 3: `active-game-title.ts` 를 만들고 DTO 를 바꾼다.** 쓰지 않게 된 `GameTitle` import 는 지운다.
+- [x] **Step 4: 통과 확인**
   - Run: `API_TEST src/common/dto/active-game-title` → PASS
   - Run: `API_TEST src/common/body-dto.http` → PASS
-- [ ] **Step 5: 커밋**
+- [x] **Step 5: 커밋**
   - `git add` 대상: 새 파일 2개와 수정한 DTO
   - 메시지: `refactor(api): 배그 게임 입력을 받지 않는다 — 게임 검증을 롤 하나로`
 
@@ -196,7 +196,7 @@
   - `tick()` 이 수집하는 것을 검사하던 케이스를 지운다. 배그 전용 테스트이고, 2단계에서 파일째 지워진다.
 - Test: `apps/api/src/modules/pubg/pubg-retired.spec.ts`
 
-- [ ] **Step 1: 실패하는 테스트 작성**
+- [x] **Step 1: 실패하는 테스트 작성**
 
   ```ts
   it("배그·스크림 HTTP 경로를 등록하지 않는다", () => {
@@ -213,13 +213,13 @@
   });
   ```
 
-- [ ] **Step 2: 실패 확인**
+- [x] **Step 2: 실패 확인**
   - Run: `API_TEST src/modules/pubg/pubg-retired` → FAIL (controllers 가 비어 있지 않음)
-- [ ] **Step 3: 모듈 두 개와 `tick()` 을 바꾸고, 기존 spec 의 `tick` 케이스를 지운다.**
-- [ ] **Step 4: 통과 확인**
+- [x] **Step 3: 모듈 두 개와 `tick()` 을 바꾸고, 기존 spec 의 `tick` 케이스를 지운다.**
+- [x] **Step 4: 통과 확인**
   - Run: `API_TEST src/modules/pubg src/modules/scrim src/modules/discord` → PASS
   - Run: `API_TSC` → 출력 없음
-- [ ] **Step 5: 커밋**
+- [x] **Step 5: 커밋**
   - 메시지: `refactor(api): 배그·스크림 HTTP 경로를 닫고 킬내기 자동 수집을 멈춘다`
 
 ### Task 4: 디스코드 봇 — 배그를 고른 명령에 안내로 답한다
@@ -239,7 +239,7 @@
   - `export const RETIRED_GAME_NOTICE = "배틀그라운드는 넥서스에서 빠졌어요. 지금은 롤 내전만 열 수 있어요.";`
   - `export function retiredGameNotice(game: string | null | undefined): string | null` — `"PUBG"` 이면 안내문, 아니면 `null`
 
-- [ ] **Step 1: 실패하는 테스트 작성**
+- [x] **Step 1: 실패하는 테스트 작성**
   - `bot-command-format.spec.ts`:
     ```ts
     expect(retiredGameNotice("PUBG")).toBe(RETIRED_GAME_NOTICE);
@@ -251,14 +251,14 @@
     - 세 핸들러마다 확인한다:
       - 응답(`editReply` 또는 `reply`) 인자에 `RETIRED_GAME_NOTICE` 가 들어 있다.
       - 개설 핸들러는 방 생성(`roomService.create` 등, 핸들러가 실제로 부르는 함수)을 부르지 않는다.
-- [ ] **Step 2: 실패 확인**
+- [x] **Step 2: 실패 확인**
   - Run: `API_TEST src/modules/discord/bot-command-format src/modules/discord/discord-bot.service` → FAIL
-- [ ] **Step 3: 구현**
+- [x] **Step 3: 구현**
   - 함수를 추가한다.
   - 세 핸들러에서 `game` 옵션을 읽은 바로 뒤에 `retiredGameNotice` 결과가 있으면 그것으로 답하고 `return` 한다. 응답 방식(`reply`/`editReply`)은 그 핸들러가 이미 defer 했는지에 맞춘다.
-- [ ] **Step 4: 통과 확인**
+- [x] **Step 4: 통과 확인**
   - Run: `API_TEST src/modules/discord` → PASS
-- [ ] **Step 5: 커밋**
+- [x] **Step 5: 커밋**
   - 메시지: `fix(discord): 배그를 고른 봇 명령에 넥서스에서 빠졌다고 답한다`
 
 ### Task 5: 웹 — 배그로 들어가는 길을 닫는다
@@ -281,7 +281,7 @@
 - Modify: `apps/web/src/components/profile/UserProfilePage.tsx:309-312` — `GAME_TITLES` 대신 켜진 게임만 쓴다.
 - Create(커밋 안 함): `$WS/smoke.cjs`
 
-- [ ] **Step 1: 실패하는 smoke 작성 (`$WS/smoke.cjs`)**
+- [x] **Step 1: 실패하는 smoke 작성 (`$WS/smoke.cjs`)**
 
   기준 주소는 `http://localhost:3010`.
 
@@ -301,14 +301,14 @@
     - 1280×800 과 360×780 전체 화면을 `$WS/shots/<단계>-<경로>-<폭>.png` 로 저장한다.
   - 전부 통과하면 `SMOKE OK` 를 찍는다. 실패하면 실패 목록을 찍고 `process.exit(1)` 한다.
 
-- [ ] **Step 2: 실패 확인**
+- [x] **Step 2: 실패 확인**
   - Run: `WEB_DEV` 후 `SMOKE`
   - Expected: FAIL (`/pubg` 가 200, `/clans?game=pubg` 화면에 "배틀그라운드")
-- [ ] **Step 3: 위 Files 대로 바꾼다.** 바꾼 뒤 `TYPES` 를 돌린다. 웹은 `@nexus/types` 의 dist 를 읽는다.
-- [ ] **Step 4: 통과 확인**
+- [x] **Step 3: 위 Files 대로 바꾼다.** 바꾼 뒤 `TYPES` 를 돌린다. 웹은 `@nexus/types` 의 dist 를 읽는다.
+- [x] **Step 4: 통과 확인**
   - Run: `SMOKE` → `SMOKE OK`
   - Run: `WEB_TSC` → 출력 없음
-- [ ] **Step 5: 커밋**
+- [x] **Step 5: 커밋**
   - `git add` 대상: 수정 파일만. `.env.local` 과 smoke 는 넣지 않는다.
   - 메시지: `refactor(web): 배그로 들어가는 길을 닫는다 — /pubg 는 404, 게임 선택에서 배그 제거`
 
@@ -334,24 +334,24 @@
 
 파일 위 주석은 "게임 입구는 첫 화면의 「내전 시작하기 / 열린 내전 보기」 버튼이다" 로 고친다.
 
-- [ ] **Step 1: smoke 를 늘린다**
+- [x] **Step 1: smoke 를 늘린다**
   - `NO_PUBG_TEXT` 에 `/` 를 넣는다.
   - `/` 의 `document.title` 이 `Nexus - 롤 내전 운영 플랫폼` 인지 확인하는 검사를 넣는다.
-- [ ] **Step 2: 실패 확인**
+- [x] **Step 2: 실패 확인**
   - Run: `SMOKE` → FAIL (`/` 에 "배그", 제목 다름)
-- [ ] **Step 3: 표대로 바꾼다.**
+- [x] **Step 3: 표대로 바꾼다.**
   - OG 이미지(`seo.ts` 의 `DEFAULT_OG_IMAGES` 가 가리키는 파일)를 열어 배그 글자나 그림이 있는지 본다.
   - 있으면 ledger 에 적고 사용자에게 알린다. 이 계획에서는 이미지를 바꾸지 않는다.
-- [ ] **Step 4: 통과 확인과 사용자 확인 (멈춤)**
+- [x] **Step 4: 통과 확인과 사용자 확인 (멈춤)**
   - Run: `SMOKE` → `SMOKE OK`
   - Run: `WEB_TSC`
   - `$WS/shots/` 의 랜딩 1280·360 캡처를 사용자에게 보낸다(SendUserFile). 답을 받은 뒤 커밋한다.
-- [ ] **Step 5: 커밋**
+- [x] **Step 5: 커밋**
   - 메시지: `fix(web): 랜딩에서 배그 소개를 빼고 롤 기준 문구로`
 
 ### Task 7: 1단계 마무리 — 전체 확인과 배포
 
-- [ ] **Step 1: 전체 확인**
+- [x] **Step 1: 전체 확인**
   - Run: `API_SUITE`, `API_TSC`, `WEB_TSC`, `LINT`, `SMOKE`
   - Expected: 모두 통과
   - 다 쓰면 `bash scripts/dev-server.sh stop` 으로 dev 서버를 끈다.
@@ -395,16 +395,16 @@
   - `apps/api/src/modules/discord/discord.module.ts:13`
   - `apps/api/src/modules/discord/discord-bot.service.ts:74,206` — `PubgRankingService` 의존과 그걸 쓰는 배그 리더보드 분기
 
-- [ ] **Step 1: 관문 확인 (RED)**
+- [x] **Step 1: 관문 확인 (RED)**
   - Run: `git grep -nE "modules/(pubg|scrim)|\.\./(pubg|scrim)/" -- apps/api/src`
   - Expected: 결과가 있음 (지금은 실패 상태)
-- [ ] **Step 2: 지우고 import 를 정리한다.**
-- [ ] **Step 3: 통과 확인**
+- [x] **Step 2: 지우고 import 를 정리한다.**
+- [x] **Step 3: 통과 확인**
   - Step 1 명령 → 결과 없음
   - `API_TSC` → 출력 없음
   - `API_TEST src/modules/discord src/app` → PASS
   - ledger: `Ruling: pubg-retired.spec.ts 삭제 — 검사 대상 모듈이 사라짐`
-- [ ] **Step 4: 커밋**
+- [x] **Step 4: 커밋**
   - 메시지: `refactor(api): 배그·스크림 모듈을 지운다`
 
 ### Task 9: API — 방·경매·역할 선택·대진의 배그 분기 삭제
@@ -417,16 +417,16 @@
 - `match/match-bracket.service.ts`
 - common: `common/utils/room-title.util.ts`, `modules/common/room-outcome.util.ts`
 
-- [ ] **Step 1: 관문 확인 (RED)**
+- [x] **Step 1: 관문 확인 (RED)**
   - Run: `PUBG_GREP apps/api/src/modules/room apps/api/src/modules/auction apps/api/src/modules/role-selection apps/api/src/modules/match apps/api/src/common/utils apps/api/src/modules/common`
   - Expected: 결과가 있음
-- [ ] **Step 2: 분기를 지운다.** `pubgPlatform`·`pubgGameMode` 를 읽거나 쓰는 Prisma `select`/`data` 도 지운다. 컬럼은 3단계까지 남아 있지만 아무도 쓰지 않게 된다.
-- [ ] **Step 3: 통과 확인**
+- [x] **Step 2: 분기를 지운다.** `pubgPlatform`·`pubgGameMode` 를 읽거나 쓰는 Prisma `select`/`data` 도 지운다. 컬럼은 3단계까지 남아 있지만 아무도 쓰지 않게 된다.
+- [x] **Step 3: 통과 확인**
   - Step 1 명령 → 결과 없음
   - `API_TSC`
   - `API_TEST src/modules/room src/modules/auction src/modules/role-selection src/modules/match src/modules/common` → PASS
   - spec 삭제 확인 명령 → 배그 케이스만 지워졌음
-- [ ] **Step 4: 커밋**
+- [x] **Step 4: 커밋**
   - 메시지: `refactor(api): 방·경매·역할 선택·대진의 배그 분기를 지운다`
 
 ### Task 10: API — 관리자·디스코드·사용자·스트리머의 배그 분기 삭제
@@ -446,7 +446,7 @@
   - `apps/api/src/modules/discord/slash-commands.spec.ts`
   - 통계 스냅샷 spec: 기존 `admin-stats-snapshot.service` spec 이 있으면 거기에, 없으면 새로 만든다.
 
-- [ ] **Step 1: 실패하는 테스트 작성**
+- [x] **Step 1: 실패하는 테스트 작성**
   - `slash-commands.spec.ts`:
     ```ts
     it("등록 명령에 배그 흔적이 없다", () => {
@@ -456,16 +456,16 @@
     });
     ```
   - 통계: `RoomOutcome` 을 `gameTitle` 별로 집계하는 함수(스냅샷 계산)에 `gameTitle: "PUBG"` 행이 섞인 입력을 준다. 결과에 PUBG 항목이 없고, LOL 합계는 LOL 행 수와 같아야 한다. 예외도 없어야 한다.
-- [ ] **Step 2: 실패 확인**
+- [x] **Step 2: 실패 확인**
   - Run: `API_TEST src/modules/discord/slash-commands src/modules/admin` → FAIL
-- [ ] **Step 3: 분기를 지운다.**
+- [x] **Step 3: 분기를 지운다.**
   - DB 에서 읽은 `gameTitle` 을 다루는 곳은 쿼리 `where: { gameTitle: "LOL" }` 이나 `isActiveGameTitle` 로 거른다.
   - 관리자 쿼리의 게임 필터 파라미터는 남겨도 되지만 LOL 만 받는다(Task 2 의 데코레이터).
-- [ ] **Step 4: 통과 확인**
+- [x] **Step 4: 통과 확인**
   - `API_TEST src/modules/admin src/modules/discord src/modules/user src/modules/streamer` → PASS
   - `PUBG_GREP apps/api/src` → `active-game-title.ts` 의 이유 주석과, DB 행을 롤로 거르는 곳의 이유 주석만 남는다. 남은 줄은 ledger 에 적는다.
   - `API_TSC`
-- [ ] **Step 5: 커밋**
+- [x] **Step 5: 커밋**
   - 메시지: `refactor(api): 관리자·디스코드 봇·사용자·스트리머의 배그 분기를 지운다`
 
 ### Task 11: 웹 — 배그 전용 화면과 배그 테마 삭제
@@ -490,15 +490,15 @@
   - `app/globals.css` (`.game-pubg` 규칙), `apps/web/tailwind.config.ts` (배그 토큰)
   - `lib/api-client.ts` (배그·스크림 함수와 타입), `lib/socket-client.ts` (`connectScrimSocket` 등), `lib/guide-links.ts`, `lib/seo.ts` (배그 항목)
 
-- [ ] **Step 1: 관문 확인 (RED)**
+- [x] **Step 1: 관문 확인 (RED)**
   - Run: `git grep -nE "components/pubg|_Pubg|ScrimsTab|PubgSurfaceGrain|PubgAccountsManager|ScrimSocket|game-pubg|guide/_content/pubg" -- apps/web`
   - Expected: 결과가 있음
-- [ ] **Step 2: 지우고 쓰던 곳을 정리한다.**
-- [ ] **Step 3: 통과 확인**
+- [x] **Step 2: 지우고 쓰던 곳을 정리한다.**
+- [x] **Step 3: 통과 확인**
   - Step 1 명령 → 결과 없음
   - `WEB_TSC`
   - `WEB_DEV` → `SMOKE` → `SMOKE OK`
-- [ ] **Step 4: 커밋**
+- [x] **Step 4: 커밋**
   - 메시지: `refactor(web): 배그 전용 화면과 배그 테마를 지운다`
 
 ### Task 12: 웹 — 공용 화면의 배그 분기 삭제
@@ -518,16 +518,16 @@
   - `clan-game.ts` 의 `ClanGameTitle` 은 `"LOL"` 로 좁힌다.
 - 게임 스위처: `components/layout/GameSwitcher.tsx` 를 지우고, `Header.tsx`·`MobileMenu.tsx` 에서도 뺀다. 게임이 하나라서다.
 
-- [ ] **Step 1: 관문 확인 (RED)**
+- [x] **Step 1: 관문 확인 (RED)**
   - Run: `PUBG_GREP apps/web/src`
   - Expected: 결과가 있음
-- [ ] **Step 2: 분기를 지운다.** 롤 화면 모양은 바꾸지 않는다. 배그용으로 갈리던 자리는 롤 쪽 결과만 남긴다.
-- [ ] **Step 3: 통과 확인**
+- [x] **Step 2: 분기를 지운다.** 롤 화면 모양은 바꾸지 않는다. 배그용으로 갈리던 자리는 롤 쪽 결과만 남긴다.
+- [x] **Step 3: 통과 확인**
   - Step 1 명령 → 결과 없음
   - `WEB_TSC`
   - `SMOKE` → `SMOKE OK`
   - 1280·360 캡처를 Task 7 때 캡처와 눈으로 비교해서, 롤 화면이 달라진 곳이 없는지 본다.
-- [ ] **Step 4: 커밋**
+- [x] **Step 4: 커밋**
   - 메시지: `refactor(web): 방·로비·관리자·클랜·프로필 화면의 배그 분기를 지운다`
 
 ### Task 13: 게임 타입을 롤 하나로 좁히고 나머지 정리
@@ -545,23 +545,23 @@
   - `.github/workflows/deploy.yml:99-100` (`PUBG_API_KEY`·`PUBG_SCRIM_AUTO_COLLECT` 줄). GitHub 시크릿 값은 지우지 않는다.
   - `scripts/socket-inventory.mjs` (`/scrim` 제외), `scripts/test-profile-scope-migrations.mjs` (배그 항목이 있으면 제외)
 
-- [ ] **Step 1: 관문 확인 (RED)**
+- [x] **Step 1: 관문 확인 (RED)**
   - Run: `PUBG_GREP . ':!packages/database' ':!docs/features/2026-12-14-pubg-split-design.md' ':!docs/superpowers/plans/2026-12-14-pubg-split.md' ':!**/CHANGELOG*'`
   - Expected: 결과가 있음
-- [ ] **Step 2: 지우고 좁힌다.**
+- [x] **Step 2: 지우고 좁힌다.**
   - `TYPES` 를 돌린다.
   - 컴파일 오류가 나는 곳이 Prisma 의 `GameTitle`(LOL|PUBG)이 앱 타입으로 흘러드는 곳이다. 거기는 `isActiveGameTitle` 이나 `where: { gameTitle: "LOL" }` 로 거른다.
-- [ ] **Step 3: 통과 확인**
+- [x] **Step 3: 통과 확인**
   - Step 1 명령 → `apps/api/src` 의 이유 주석(Task 10 에서 ledger 에 적은 줄)과 지난 기록을 적은 docs 만 남는다.
     - docs 중 지금 동작을 설명하는 문서는 고친다.
     - 남긴 줄은 모두 ledger 에 적는다.
   - `API_TSC`, `WEB_TSC`, `API_SUITE`, `LINT` → 모두 통과
-- [ ] **Step 4: 커밋**
+- [x] **Step 4: 커밋**
   - 메시지: `refactor: 게임 타입을 롤 하나로 좁히고 배그 설정·스크립트·문서를 지운다`
 
 ### Task 14: 2단계 마무리 — 화면 확인과 배포
 
-- [ ] **Step 1: smoke 를 늘린다**
+- [x] **Step 1: smoke 를 늘린다**
   - 추가할 페이지: `/about`, `/lol/guide`, `/lol/ranking`, `/lol/matches`
   - `WEB_DEV` → `SMOKE` → `SMOKE OK`
   - dev 서버를 끈다.
