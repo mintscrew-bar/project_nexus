@@ -760,6 +760,16 @@ describe("DiscordBotService 배그 예약 개설", () => {
     expect(dto.pubgPlatform).toBeUndefined();
     expect(dto.maxParticipants).toBe(10);
   });
+
+  // 40명은 롤(8팀)과 배그 양쪽 선택지에 다 있다 — 배그 옵션으로 오해해 막으면 안 된다
+  it("게임 없이 40명을 고르면 롤 40명 방을 만든다", async () => {
+    await schedule(
+      makeInteraction({ time: "21:00", mode: "AUCTION", size: 40 }),
+    );
+    const dto = createRoom.mock.calls[0][1];
+    expect(dto.gameTitle).toBe("LOL");
+    expect(dto.maxParticipants).toBe(40);
+  });
 });
 
 describe("DiscordBotService 진행 패널", () => {
@@ -943,7 +953,7 @@ describe("DiscordBotService 배그 명령 거절", () => {
     time: "21:00",
   };
 
-  function build() {
+  function build(given: Record<string, string | number> = options) {
     const prisma = {
       authProvider: { findFirst: jest.fn() },
       user: { findFirst: jest.fn(), findUnique: jest.fn() },
@@ -960,9 +970,13 @@ describe("DiscordBotService 배그 명령 거절", () => {
       guildId: "guild-1",
       user: { id: "discord-user-1" },
       options: {
-        getString: jest.fn((name: string) => options[name] ?? null),
+        getString: jest.fn((name: string) =>
+          typeof given[name] === "string" ? given[name] : null,
+        ),
         getUser: jest.fn().mockReturnValue(null),
-        getInteger: jest.fn().mockReturnValue(null),
+        getInteger: jest.fn((name: string) =>
+          typeof given[name] === "number" ? given[name] : null,
+        ),
         getBoolean: jest.fn().mockReturnValue(null),
       },
       deferReply: jest.fn().mockResolvedValue(undefined),
@@ -1002,4 +1016,29 @@ describe("DiscordBotService 배그 명령 거절", () => {
     expect(prisma.authProvider.findFirst).not.toHaveBeenCalled();
     expect(prisma.room.create).not.toHaveBeenCalled();
   });
+
+  // 게임을 안 고르면 롤로 보는데, 배그 전용 옵션만 넣은 호출은 배그 방을 열려던 것이다.
+  // 조용히 무시하고 롤 방을 만들면 엉뚱한 모집 공지가 올라간다.
+  it.each([
+    ["배그 모드만", { pubgmode: "KILL_MATCH" }],
+    ["배그 플랫폼만", { platform: "STEAM" }],
+    ["배그 전용 정원(32명)만", { size: 32 }],
+  ])(
+    "개설 명령은 게임 없이 %s 넣어도 안내로 답하고 방을 만들지 않는다",
+    async (_name, extra) => {
+      const { service, prisma, interaction } = build({
+        mode: "AUCTION",
+        time: "21:00",
+        ...extra,
+      });
+      const createRoom = jest.fn();
+      service.setRoomJoiner({ joinRoom: jest.fn(), createRoom } as any);
+
+      await (service as any).handleScheduleCommand(interaction);
+
+      expect(replied(interaction)).toContain(RETIRED_GAME_NOTICE);
+      expect(prisma.authProvider.findFirst).not.toHaveBeenCalled();
+      expect(createRoom).not.toHaveBeenCalled();
+    },
+  );
 });

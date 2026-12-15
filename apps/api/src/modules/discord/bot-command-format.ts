@@ -4,6 +4,7 @@
  * 봇 서비스는 디스코드 클라이언트·DB 와 엮여 있어 테스트가 무겁다. 숫자를 글로 바꾸는
  * 부분만 여기로 빼서 순수 함수로 둔다 — 웹 화면과 같은 표현을 쓰는지 여기서 확인한다.
  */
+import { isValidRoomSize } from "@nexus/types";
 import type { CommendationTag } from "../reputation/commendation.constants";
 
 /** 칭찬 태그 화면 문구 — 웹(apps/web/src/lib/commendation.ts) 과 같게 */
@@ -141,4 +142,26 @@ export function retiredGameNotice(
   game: string | null | undefined,
 ): string | null {
   return game === "PUBG" ? RETIRED_GAME_NOTICE : null;
+}
+
+/**
+ * 예약 개설(`/nexus schedule`) 호출이 배그 방을 열려던 것이면 안내문, 아니면 null.
+ *
+ * `game` 을 안 고르면 롤로 본다. 그런데 배그 전용 옵션(`pubgmode`·`platform`)이나
+ * 롤에 없는 정원(32명 등 — 선택지에 「[배그 …]」로 적힌 값)만 넣은 호출은 배그 방을
+ * 열려던 것이다. 조용히 무시하면 롤 방이 만들어져 엉뚱한 모집 공지가 올라간다.
+ * 40명은 롤(8팀)에도 있는 정원이라 롤로 본다.
+ */
+export function retiredScheduleNotice(options: {
+  game?: string | null;
+  pubgMode?: string | null;
+  platform?: string | null;
+  size?: number | null;
+}): string | null {
+  const pubgOnlySize =
+    options.size != null && !isValidRoomSize(options.size, "LOL");
+  if (options.pubgMode || options.platform || pubgOnlySize) {
+    return RETIRED_GAME_NOTICE;
+  }
+  return retiredGameNotice(options.game);
 }

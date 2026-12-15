@@ -82,6 +82,7 @@ import {
   formatNextBonus,
   formatPubgLeaderboardLine,
   retiredGameNotice,
+  retiredScheduleNotice,
   formatScore,
   formatWinRate,
   joinButtonLabel,
@@ -3357,8 +3358,14 @@ export class DiscordBotService implements OnModuleInit, OnModuleDestroy {
   ) {
     await interaction.deferReply({ ephemeral: true });
 
-    // 배그는 넥서스에서 빠졌다 — 옛 옵션으로 와도 방을 만들지 않는다
-    const retired = retiredGameNotice(interaction.options.getString("game"));
+    // 배그는 넥서스에서 빠졌다 — 옛 옵션으로 와도 방을 만들지 않는다.
+    // 게임을 안 고르고 배그 전용 옵션(모드·플랫폼·배그 정원)만 넣은 호출도 같이 막는다.
+    const retired = retiredScheduleNotice({
+      game: interaction.options.getString("game"),
+      pubgMode: interaction.options.getString("pubgmode"),
+      platform: interaction.options.getString("platform"),
+      size: interaction.options.getInteger("size"),
+    });
     if (retired) {
       await interaction.editReply(retired);
       return;

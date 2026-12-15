@@ -9,6 +9,7 @@ import {
   rankMark,
   RETIRED_GAME_NOTICE,
   retiredGameNotice,
+  retiredScheduleNotice,
   type AttendanceResult,
 } from "./bot-command-format";
 
@@ -137,5 +138,28 @@ describe("retiredGameNotice — 넥서스에서 빠진 배그", () => {
     expect(retiredGameNotice("LOL")).toBeNull();
     expect(retiredGameNotice(null)).toBeNull();
     expect(retiredGameNotice(undefined)).toBeNull();
+  });
+});
+
+describe("retiredScheduleNotice — 게임을 안 골라도 배그 옵션이면 막는다", () => {
+  it.each([
+    ["게임이 배그", { game: "PUBG" }],
+    ["배그 모드만", { pubgMode: "KILL_MATCH" }],
+    ["배그 플랫폼만", { platform: "KAKAO" }],
+    ["배그 전용 정원 32명", { size: 32 }],
+    ["배그 전용 정원 8명", { size: 8 }],
+    ["게임은 롤인데 배그 모드", { game: "LOL", pubgMode: "BATTLE_ROYALE" }],
+  ])("%s → 안내문", (_name, options) => {
+    expect(retiredScheduleNotice(options)).toBe(RETIRED_GAME_NOTICE);
+  });
+
+  it.each([
+    ["아무것도 안 고름", {}],
+    ["롤 10명", { game: "LOL", size: 10 }],
+    // 40명은 롤(8팀)·배그 양쪽 선택지에 다 있다 — 롤 방으로 본다
+    ["게임 없이 40명", { size: 40 }],
+    ["빈 값", { game: null, pubgMode: null, platform: null, size: null }],
+  ])("%s → 통과", (_name, options) => {
+    expect(retiredScheduleNotice(options)).toBeNull();
   });
 });
