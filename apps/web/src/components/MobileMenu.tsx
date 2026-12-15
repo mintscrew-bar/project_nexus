@@ -35,6 +35,7 @@ import { gamePath, useNavigationGame } from "@/hooks/useCurrentGame";
 import { myProfilePath } from "@/lib/profile-routes";
 import { scopedSectionPath } from "@/lib/scoped-section-routes";
 import { streamingPath } from "@/lib/streaming-path";
+import { DEFAULT_GAME_PREFIX } from "@/lib/game-links";
 import { useIsClient } from "@/hooks/useIsClient";
 import { useResetOn } from "@/hooks/useResetOn";
 import { BgmControls } from "@/components/bgm/BgmToggle";
@@ -208,8 +209,13 @@ export function MobileMenu({ className }: MobileMenuProps) {
       >
         {/* Header */}
         <div className="flex items-center justify-between p-4 border-b border-bg-tertiary flex-shrink-0">
+          {/* 헤더 로고와 같은 규칙 — 로그인한 사람은 롤 홈, 아니면 랜딩 */}
           <Link
-            href="/?home=overview"
+            href={
+              mounted && isAuthenticated
+                ? DEFAULT_GAME_PREFIX
+                : "/?home=overview"
+            }
             className="flex items-center gap-2"
             onClick={() => setIsOpen(false)}
           >

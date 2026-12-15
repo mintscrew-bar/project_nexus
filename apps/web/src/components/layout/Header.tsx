@@ -20,6 +20,7 @@ import { MedalChip } from "@/components/cosmetics/MedalChip";
 import { gamePath, useNavigationGame } from "@/hooks/useCurrentGame";
 import { scopedSectionPath } from "@/lib/scoped-section-routes";
 import { streamingPath } from "@/lib/streaming-path";
+import { DEFAULT_GAME_PREFIX } from "@/lib/game-links";
 import { useIsClient } from "@/hooks/useIsClient";
 
 // 게임별 화면은 `/lol/*` 처럼 현재 게임 프리픽스가 붙는다.
@@ -118,7 +119,13 @@ export function Header() {
       {/* Left: Logo + Mobile Menu */}
       <div className="flex shrink-0 items-center gap-1 sm:gap-2">
         <MobileMenu />
-        <Link href="/" className="flex items-center" aria-label="NEXUS 홈">
+        {/* 로그인한 사람은 로고로 롤 홈에 간다 — 랜딩(`/`)은 소개 화면이라 다시 볼 이유가 없다
+            (사용자 결정 2026-12-15). 로그인 전에는 그대로 랜딩. */}
+        <Link
+          href={clientIsAuthenticated ? DEFAULT_GAME_PREFIX : "/"}
+          className="flex items-center"
+          aria-label="NEXUS 홈"
+        >
           <Logo className="h-8 w-auto" textClassName="hidden sm:inline" />
         </Link>
       </div>
