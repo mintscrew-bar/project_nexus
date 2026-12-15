@@ -891,7 +891,7 @@ export class RoomGateway
           client.userId!,
           data.roomId,
         );
-        // 역할 선택이 없는 게임(배그)은 이 안에서 곧바로 확정으로 간다.
+        // 역할 선택이 없는 게임은 이 안에서 곧바로 확정으로 간다.
         await this.roleSelectionGateway.advanceAfterTeams(data.roomId);
       }
 

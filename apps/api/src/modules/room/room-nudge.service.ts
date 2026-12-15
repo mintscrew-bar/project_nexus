@@ -227,7 +227,6 @@ export class RoomNudgeService {
         id: true,
         name: true,
         gameTitle: true,
-        pubgPlatform: true,
         hostId: true,
         status: true,
         discordGuildId: true,

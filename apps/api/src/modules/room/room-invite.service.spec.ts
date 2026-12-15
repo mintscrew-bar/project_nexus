@@ -12,7 +12,6 @@ describe("RoomInviteService", () => {
     id: "room-1",
     name: "금요 내전",
     gameTitle: "LOL",
-    pubgPlatform: null,
     status: "WAITING",
     maxParticipants: 10,
     allowSpectators: true,

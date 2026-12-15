@@ -827,7 +827,7 @@ export class AuctionGateway
     const minBid = state.currentHighestBid + state.bidIncrement;
 
     for (const bot of candidates) {
-      // 만석 기준은 방의 팀 정원이다(롤 5인 / 배그 4인 스쿼드).
+      // 만석 기준은 방의 팀 정원이다.
       if (bot.memberCount >= bot.teamSize) continue;
       // Skip if this bot team is already leading.
       if (state.currentHighestBidder === bot.teamId) continue;

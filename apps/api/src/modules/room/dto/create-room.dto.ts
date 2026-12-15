@@ -16,8 +16,6 @@ import {
   TeamCaptainSelection,
   BracketType,
   GameTitle,
-  PubgGameMode,
-  PubgPlatform,
 } from "@nexus/database";
 import { stripAllHtml } from "@/common/utils/sanitize";
 import { KeepRaw } from "../../../common/keep-raw.decorator";
@@ -27,6 +25,9 @@ import { IsActiveGameTitle } from "../../../common/dto/active-game-title";
  * 내전방 생성 DTO
  */
 export class CreateRoomDto {
+  // 지금은 쓰지 않는 값이다(라운드 수·진행시간). 열려 있는 옛 화면이 방 생성·설정 저장 때
+  // 함께 보내는데, DTO 에 없으면 요청 전체가 400 이 된다. 그래서 받아서 버린다.
+  // 화면이 더는 안 보내게 된 뒤 배포에서 지운다.
   @IsOptional()
   @IsInt()
   @Min(1)
@@ -57,23 +58,10 @@ export class CreateRoomDto {
   @IsActiveGameTitle()
   gameTitle?: GameTitle;
 
-  /** 배그 방에서만 쓰인다. 이번 경기를 스팀에서 하는지 카카오에서 하는지. */
-  @IsOptional()
-  @IsEnum(PubgPlatform)
-  pubgPlatform?: PubgPlatform;
-
-  /** 배그 방에서만 쓰인다. 정원·팀 편성 선택지·결과 처리가 여기서 갈린다. */
-  @IsOptional()
-  @IsEnum(PubgGameMode)
-  pubgGameMode?: PubgGameMode;
-
   @IsInt()
-  // 게임·모드마다 정원이 다르다. 실제 검증은 정원표(`isValidRoomSize` /
-  // `isValidPubgRoomSize`)가 하고 여기서는 범위만 막는다.
-  // 가장 작은 방은 배그 킬내기 3대3(6명), 가장 큰 방은 배틀로얄 100명이다.
+  // 게임마다 정원이 다르다. 실제 검증은 정원표(`isValidRoomSize`)가 하고
+  // 여기서는 범위만 막는다.
   @Min(6, { message: "최소 6명 이상이어야 합니다." })
-  // 인게임 커스텀 매치 정원 한계가 100명이다. 실제 검증은 게임·모드별
-  // 정원표가 하고, 여기서는 상한만 막는다.
   @Max(100, { message: "정원이 너무 많습니다." })
   maxParticipants: number;
 

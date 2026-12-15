@@ -20,8 +20,6 @@ import {
   MatchStatus,
   Role,
   GameTitle,
-  PubgGameMode,
-  PubgPlatform,
 } from "@nexus/database";
 import { Prisma } from "@nexus/database";
 import * as bcrypt from "bcrypt";
@@ -30,13 +28,8 @@ import {
   normalizeSeriesPreset,
   teamCountForRoom,
   teamSizeForRoom,
-  squadCountForRoom,
   isValidRoomSize,
   getGame,
-  getPubgGameMode,
-  isSelectablePubgGameMode,
-  isValidPubgRoomSize,
-  DEFAULT_PUBG_GAME_MODE,
 } from "@nexus/types";
 import type { GameTitle as GameTitleValue } from "@nexus/types";
 import { roomDisplayName } from "../../common/utils/room-title.util";
@@ -53,22 +46,12 @@ import {
 } from "../common/room-outcome.util";
 import type { UpdateRoomDto } from "./dto/update-room.dto";
 
-/**
- * 편성 점수가 없는 참가자에게 임시로 매기는 값.
- *
- * 아무도 점수가 없으면 전원이 이 값이 되어 사실상 무작위 분배가 된다.
- * 그게 "점수가 없어서 편성을 못 한다"보다 낫다.
- */
-const NEUTRAL_PUBG_BALANCE_SCORE = 50;
-
 /** 예고 방 최소 리드타임. 이보다 가까우면 그냥 지금 열면 된다. */
 const MIN_SCHEDULE_MINUTES_AHEAD = 10;
 /** 예고 방 최대 리드타임. 너무 먼 예약은 잊혀진 채 빈 방으로 남는다. */
 const MAX_SCHEDULE_DAYS_AHEAD = 14;
 
 export interface CreateRoomDto {
-  killMatchDurationMinutes?: number;
-  battleRoyaleRounds?: number;
   name: string;
   password?: string;
   maxParticipants: number;
@@ -83,10 +66,6 @@ export interface CreateRoomDto {
   discordGuildId?: string;
   /** 어떤 게임의 내전인지. 생략하면 롤이다. */
   gameTitle?: GameTitle;
-  /** 배그 방에서만 — 이번 경기를 스팀에서 하는지 카카오에서 하는지 */
-  pubgPlatform?: PubgPlatform;
-  /** 배그 방에서만 — 킬내기 / 배틀로얄 / 자유 매치 */
-  pubgGameMode?: PubgGameMode;
   /** 예고제: 내전 예정 시각(ISO 8601). 없으면 지금 바로 여는 방이다. */
   scheduledAt?: string;
 
@@ -249,14 +228,8 @@ export class RoomService {
     hostId: string,
     maxParticipants: number,
     gameTitle: GameTitleValue = GameTitle.LOL,
-    pubgGameMode: PubgGameMode | null = null,
   ) {
-    // 킬내기는 정원과 무관하게 2팀이라 게임 기본 팀 인원으로 나누면 안 된다.
-    const numTeams = teamCountForRoom({
-      gameTitle,
-      pubgGameMode,
-      maxParticipants,
-    });
+    const numTeams = teamCountForRoom({ gameTitle, maxParticipants });
     for (let index = 0; index < numTeams; index++) {
       await tx.team.create({
         data: {
@@ -939,11 +912,6 @@ export class RoomService {
   private transformRoomData(room: any) {
     if (!room) return room;
 
-    // 로비 응답은 **이 방의 게임 데이터만** 담는다.
-    // 배그 방 참가자에게도 라이엇 계정이 있을 수 있는데, 그대로 내보내면
-    // 배그 로비에 솔로랭크 티어와 라인 아이콘이 뜬다. 반대도 마찬가지다.
-    const isPubg = room.gameTitle === GameTitle.PUBG;
-
     // 팀이 짜인 뒤에는 배정된 라인이 곧 그 사람의 자리다. 대표 라인 점수 대신
     // 배정 라인 점수를 보여줘야 호버 없이도 팀 구성 근거가 읽힌다.
     const assignedRoleByUser = new Map<string, Role>();
@@ -956,9 +924,8 @@ export class RoomService {
     }
 
     // 팀별 밸런스 합계 — 방장이 편성을 확인할 때 팀 간 격차를 바로 보게 한다.
-    // 라인별 점수는 롤 개념이라 배그 방에서는 계산하지 않는다.
     const teamBalanceTotals = new Map<string, number>();
-    for (const team of isPubg ? [] : (room.teams ?? [])) {
+    for (const team of room.teams ?? []) {
       let total = 0;
       let counted = 0;
       for (const member of team.members ?? []) {
@@ -983,7 +950,7 @@ export class RoomService {
         balanceTotal: teamBalanceTotals.get(team.id) ?? null,
       })),
       participants: room.participants?.map((p: any) => {
-        const balance = isPubg ? null : this.buildParticipantBalance(p.user);
+        const balance = this.buildParticipantBalance(p.user);
         const assignedRole = assignedRoleByUser.get(p.userId) ?? null;
         const displayRole = assignedRole ?? balance?.primaryRole ?? null;
         const displayScore =
@@ -998,11 +965,8 @@ export class RoomService {
           isCaptain: p.isCaptain,
           teamId: p.teamId,
           role: p.role,
-          // 게임 경계 — 다른 게임 계정은 아예 내보내지 않는다.
-          riotAccount: isPubg ? null : p.user?.riotAccounts?.[0] || null,
-          pubgAccount: isPubg ? p.user?.pubgAccounts?.[0] || null : null,
-          // 배정 라인은 롤 전용 개념이다.
-          assignedRole: isPubg ? null : assignedRole,
+          riotAccount: p.user?.riotAccounts?.[0] || null,
+          assignedRole,
           // 자동 밸런스와 같은 캐시에서 읽은 라인별 점수
           balanceScores: balance?.byRole ?? null,
           // 표시용 대표 점수 — 배정 라인이 있으면 그 라인, 없으면 주/부라인 기준
@@ -1054,16 +1018,7 @@ export class RoomService {
 
       // 운영자 방장은 선수 명단·팀 편성에 들어가지 않으므로 게임 계정이
       // 없어도 된다. Discord는 채널 운영과 신원 확인에 계속 필요하다.
-      if (!hostAsSpectator && gameTitle === GameTitle.PUBG) {
-        const pubgAccount = await this.prisma.pubgAccount.findFirst({
-          where: { userId: hostId },
-        });
-        if (!pubgAccount) {
-          throw new BadRequestException(
-            "PUBG_NOT_LINKED::PUBG 계정 등록이 필요합니다. PUBG 프로필에서 닉네임으로 계정을 등록해주세요.",
-          );
-        }
-      } else if (!hostAsSpectator) {
+      if (!hostAsSpectator) {
         const riotAccount = await this.prisma.riotAccount.findFirst({
           where: { userId: hostId, isPrimary: true },
         });
@@ -1080,35 +1035,7 @@ export class RoomService {
       throw new BadRequestException(`${game.label} 내전은 아직 준비 중입니다.`);
     }
 
-    // 배그는 어느 플랫폼에서 하는지와 어떤 경기를 하는지가 방마다 확정돼야 한다.
-    // 스배 방에 카배 사람이 들어와도 같이 못 하고, 킬내기와 배틀로얄은 정원부터 다르다.
-    let pubgGameMode: PubgGameMode | null = null;
-    if (gameTitle === GameTitle.PUBG) {
-      if (!dto.pubgPlatform) {
-        throw new BadRequestException(
-          "배그 방은 스팀/카카오 중 하나를 선택해야 합니다.",
-        );
-      }
-      const mode = dto.pubgGameMode ?? DEFAULT_PUBG_GAME_MODE;
-      pubgGameMode = mode;
-      const modeDef = getPubgGameMode(mode);
-      // 지금 열 수 없는 모드는 값이 남아 있어도 새 방으로는 못 만든다.
-      if (!isSelectablePubgGameMode(mode)) {
-        throw new BadRequestException(
-          `${modeDef.label}는 지금 열 수 없는 경기 모드입니다.`,
-        );
-      }
-      if (!isValidPubgRoomSize(dto.maxParticipants, mode)) {
-        throw new BadRequestException(
-          `${modeDef.label} 정원은 ${modeDef.roomSizes.join(", ")}명 중에서 골라주세요.`,
-        );
-      }
-      if (!modeDef.teamModes.includes(dto.teamMode as never)) {
-        throw new BadRequestException(
-          `${modeDef.label}에서는 이 팀 편성 방식을 쓸 수 없습니다.`,
-        );
-      }
-    } else if (!isValidRoomSize(dto.maxParticipants, gameTitle)) {
+    if (!isValidRoomSize(dto.maxParticipants, gameTitle)) {
       throw new BadRequestException(
         `정원은 ${game.roomSizes.join(", ")}명 중에서 골라주세요.`,
       );
@@ -1188,12 +1115,7 @@ export class RoomService {
             streamerMode: dto.streamerMode ?? false,
             discordGuildId: resolvedDiscordGuildId,
             gameTitle,
-            pubgPlatform:
-              gameTitle === GameTitle.PUBG ? dto.pubgPlatform : null,
-            pubgGameMode,
             scheduledAt,
-            killMatchDurationMinutes: dto.killMatchDurationMinutes ?? 60,
-            battleRoyaleRounds: dto.battleRoyaleRounds ?? 3,
 
             // Draft settings
             startingPoints: dto.startingPoints,
@@ -1207,7 +1129,6 @@ export class RoomService {
               dto.seriesPreset,
               teamCountForRoom({
                 gameTitle,
-                pubgGameMode,
                 maxParticipants: dto.maxParticipants,
               }),
             ),
@@ -1251,7 +1172,6 @@ export class RoomService {
             hostId,
             dto.maxParticipants,
             gameTitle,
-            pubgGameMode,
           );
         }
 
@@ -1271,27 +1191,18 @@ export class RoomService {
       if (this.discordVoiceService && !scheduledAt) {
         const numTeams = teamCountForRoom({
           gameTitle,
-          pubgGameMode,
           maxParticipants: dto.maxParticipants,
         });
 
         // 카테고리 + 내전 대기실 + 팀별 음성채널 생성
         const channelData = await this.discordVoiceService.createRoomChannels(
           room.id,
-          // 배그 방은 카테고리 이름에도 스배/카배가 드러나야 한다.
           roomDisplayName(room),
           numTeams,
           {
-            // 팀 채널 정원·대기실 정원이 게임과 모드를 따라간다.
+            // 팀 채널 정원·대기실 정원이 게임을 따라간다.
             teamSize: teamSizeForRoom({
               gameTitle,
-              pubgGameMode,
-              maxParticipants: dto.maxParticipants,
-            }),
-            // 깐부킬내기는 한 팀이 인게임 4인 스쿼드 둘로 갈라져 들어간다.
-            squadsPerTeam: squadCountForRoom({
-              gameTitle,
-              pubgGameMode,
               maxParticipants: dto.maxParticipants,
             }),
             maxParticipants: dto.maxParticipants,
@@ -1339,7 +1250,6 @@ export class RoomService {
                 target.channelId,
                 {
                   roomId: room.id,
-                  // 배그 방은 제목에 플랫폼 태그가 붙어야 스배/카배가 구분된다.
                   roomName: roomDisplayName(room),
                   hostName: room.host.username,
                   maxPlayers: room.maxParticipants,
@@ -1469,19 +1379,6 @@ export class RoomService {
   }
 
   async getRoomById(roomId: string) {
-    /**
-     * 어느 게임인지 먼저 본다.
-     *
-     * 로비 조회는 참가자마다 라이엇 계정 + 라인 티어 + 챔피언 선호 15개를 끌어온다.
-     * 배그 64명 방이면 쓰지도 않을 1,000줄 가까이를 매번 읽는 셈이다
-     * (`transformRoomData` 가 어차피 잘라낸다). PK 조회 한 번으로 그걸 막는다.
-     */
-    const gameOfRoom = await this.prisma.room.findUnique({
-      where: { id: roomId },
-      select: { gameTitle: true },
-    });
-    const isPubgRoom = gameOfRoom?.gameTitle === GameTitle.PUBG;
-
     const room = await this.prisma.room.findUnique({
       where: { id: roomId },
       include: {
@@ -1508,8 +1405,7 @@ export class RoomService {
                 avatar: true,
                 reputation: true,
                 riotAccounts: {
-                  // 배그 방에서는 아예 읽지 않는다. 어차피 응답에서 잘라낸다.
-                  where: isPubgRoom ? { id: "__none__" } : { isPrimary: true },
+                  where: { isPrimary: true },
                   select: {
                     gameName: true,
                     tagLine: true,
@@ -1535,28 +1431,6 @@ export class RoomService {
                       orderBy: { order: "asc" },
                       take: 15, // 역할당 3개 × 5역할 = 최대 15개로 제한
                     },
-                  },
-                },
-                pubgAccounts: {
-                  // 롤 방에서는 읽지 않는다.
-                  where: isPubgRoom ? {} : { id: "__none__" },
-                  // 대표 계정을 먼저 — 로비는 대표 계정 하나만 보여준다
-                  orderBy: [{ isPrimary: "desc" }, { createdAt: "asc" }],
-                  take: 2,
-                  select: {
-                    playerName: true,
-                    // 매치가 나온 샤드. 방 플랫폼과 다르면 로비에서 경고한다.
-                    lastMatchShard: true,
-                    isPrimary: true,
-                    verificationStatus: true,
-                    pubgTier: true,
-                    nexusTier: true,
-                    nexusScore: true,
-                    combatScore: true,
-                    iglScore: true,
-                    teamplayScore: true,
-                    consistencyScore: true,
-                    experienceScore: true,
                   },
                 },
               },
@@ -1591,9 +1465,7 @@ export class RoomService {
                     username: true,
                     avatar: true,
                     riotAccounts: {
-                      where: isPubgRoom
-                        ? { id: "__none__" }
-                        : { isPrimary: true },
+                      where: { isPrimary: true },
                       select: {
                         gameName: true,
                         tagLine: true,
@@ -1672,11 +1544,9 @@ export class RoomService {
   ]);
 
   async listRoomsPage(filters?: {
-    gameTitle?: "LOL" | "PUBG";
+    gameTitle?: GameTitle;
     status?: "WAITING" | "IN_PROGRESS" | "COMPLETED";
     teamMode?: TeamMode;
-    pubgPlatform?: PubgPlatform;
-    pubgGameMode?: PubgGameMode;
     includePrivate?: boolean;
     search?: string;
     sort?: "newest" | "oldest" | "mostPlayers" | "leastPlayers";
@@ -1708,13 +1578,6 @@ export class RoomService {
       }
       if (filters?.teamMode && this.validTeamModes.has(filters.teamMode)) {
         where.teamMode = filters.teamMode;
-      }
-      // 스배/카배는 같이 못 하므로 목록에서 갈라 볼 수 있어야 한다.
-      if (filters?.pubgPlatform) {
-        where.pubgPlatform = filters.pubgPlatform;
-      }
-      if (filters?.pubgGameMode) {
-        where.pubgGameMode = filters.pubgGameMode;
       }
       if (!filters?.includePrivate) {
         where.isPrivate = false;
@@ -1900,24 +1763,13 @@ export class RoomService {
 
       // 관전자는 편성·전적 대상이 아니므로 게임 계정을 요구하지 않는다.
       if (!joinAsSpectator) {
-        if (room.gameTitle === GameTitle.PUBG) {
-          const pubgAccount = await tx.pubgAccount.findFirst({
-            where: { userId },
-          });
-          if (!pubgAccount) {
-            throw new BadRequestException(
-              "PUBG_NOT_LINKED::PUBG 계정 등록이 필요합니다. PUBG 프로필에서 닉네임으로 계정을 등록해주세요.",
-            );
-          }
-        } else {
-          const riotAccount = await tx.riotAccount.findFirst({
-            where: { userId, isPrimary: true },
-          });
-          if (!riotAccount) {
-            throw new BadRequestException(
-              "RIOT_NOT_LINKED::Riot 계정 연동이 필요합니다. 프로필 페이지에서 Riot 계정을 연동해주세요.",
-            );
-          }
+        const riotAccount = await tx.riotAccount.findFirst({
+          where: { userId, isPrimary: true },
+        });
+        if (!riotAccount) {
+          throw new BadRequestException(
+            "RIOT_NOT_LINKED::Riot 계정 연동이 필요합니다. 프로필 페이지에서 Riot 계정을 연동해주세요.",
+          );
         }
       }
 
@@ -2154,24 +2006,13 @@ export class RoomService {
         // 관전 입장에는 게임 계정이 필요 없지만 선수로 전환할 때는 방의
         // 게임에 맞는 계정이 반드시 있어야 한다. 그렇지 않으면 편성 단계에서
         // 계정 정보가 비어 진행이 막힌다.
-        if (room.gameTitle === GameTitle.PUBG) {
-          const pubgAccount = await tx.pubgAccount.findFirst({
-            where: { userId },
-          });
-          if (!pubgAccount) {
-            throw new BadRequestException(
-              "PUBG_NOT_LINKED::PUBG 계정 등록이 필요합니다. PUBG 프로필에서 닉네임으로 계정을 등록해주세요.",
-            );
-          }
-        } else {
-          const riotAccount = await tx.riotAccount.findFirst({
-            where: { userId, isPrimary: true },
-          });
-          if (!riotAccount) {
-            throw new BadRequestException(
-              "RIOT_NOT_LINKED::Riot 계정 연동이 필요합니다. 프로필 페이지에서 Riot 계정을 연동해주세요.",
-            );
-          }
+        const riotAccount = await tx.riotAccount.findFirst({
+          where: { userId, isPrimary: true },
+        });
+        if (!riotAccount) {
+          throw new BadRequestException(
+            "RIOT_NOT_LINKED::Riot 계정 연동이 필요합니다. 프로필 페이지에서 Riot 계정을 연동해주세요.",
+          );
         }
       }
 
@@ -2600,43 +2441,14 @@ export class RoomService {
     this.validateGameSettings(updates);
 
     const data: any = {};
-    for (const [field, max] of [
-      ["killMatchDurationMinutes", 360],
-      ["battleRoyaleRounds", 20],
-    ] as const) {
-      const value = updates[field];
-      if (value !== undefined) {
-        if (
-          !Number.isInteger(value) ||
-          value < (field === "killMatchDurationMinutes" ? 10 : 1) ||
-          value > max
-        )
-          throw new BadRequestException(
-            "진행시간 또는 경기 수가 올바르지 않습니다.",
-          );
-        data[field] = value;
-      }
-    }
-
     if (updates.name) {
       data.name = updates.name;
     }
 
     if (updates.maxParticipants) {
-      // 정원표는 게임·모드마다 다르다. 롤 값을 박아 두면 배그 방은 정원을
-      // 아예 못 바꾼다 — 40만 통과하는데 그 40은 킬내기 정원표에 없는 값이다.
-      // 생성 경로와 같은 표를 쓴다.
+      // 정원표는 게임마다 다르다. 생성 경로와 같은 표를 쓴다.
       const roomGame = (room.gameTitle ?? GameTitle.LOL) as GameTitleValue;
-      if (roomGame === GameTitle.PUBG) {
-        const mode = (room.pubgGameMode ??
-          DEFAULT_PUBG_GAME_MODE) as PubgGameMode;
-        const modeDef = getPubgGameMode(mode);
-        if (!isValidPubgRoomSize(updates.maxParticipants, mode)) {
-          throw new BadRequestException(
-            `${modeDef.label} 정원은 ${modeDef.roomSizes.join(", ")}명 중에서 골라주세요.`,
-          );
-        }
-      } else if (!isValidRoomSize(updates.maxParticipants, roomGame)) {
+      if (!isValidRoomSize(updates.maxParticipants, roomGame)) {
         throw new BadRequestException(
           `정원은 ${getGame(roomGame).roomSizes.join(", ")}명 중에서 골라주세요.`,
         );
@@ -2705,7 +2517,6 @@ export class RoomService {
         updates.seriesPreset ?? room.seriesPreset,
         teamCountForRoom({
           gameTitle: room.gameTitle,
-          pubgGameMode: room.pubgGameMode,
           maxParticipants: nextMaxParticipants,
         }),
       );
@@ -2734,7 +2545,6 @@ export class RoomService {
             room.hostId,
             updates.maxParticipants ?? room.maxParticipants,
             room.gameTitle,
-            room.pubgGameMode,
           );
         }
       });
@@ -2746,16 +2556,12 @@ export class RoomService {
       if (updates.maxParticipants) {
         const nextShape = {
           gameTitle: room.gameTitle,
-          pubgGameMode: room.pubgGameMode,
           maxParticipants: updates.maxParticipants,
         };
         const newNumTeams = teamCountForRoom(nextShape);
         this.discordVoiceService
           .updateRoomChannels(roomId, newNumTeams, {
             teamSize: teamSizeForRoom(nextShape),
-            // 깐부킬내기는 한 팀이 스쿼드 둘로 갈려 채널도 팀당 두 개다.
-            // 안 넘기면 채널 수를 팀 수로 착각해 멀쩡한 팀 채널을 지운다.
-            squadsPerTeam: squadCountForRoom(nextShape),
           })
           .catch((err: Error) =>
             this.logger.warn(`Discord channel update failed: ${err.message}`),
@@ -2909,8 +2715,7 @@ export class RoomService {
           const memberCount = await tx.roomParticipant.count({
             where: { roomId, teamId, role: "PLAYER" },
           });
-          // 팀 정원도 게임을 따라간다. 5로 박아 두면 배그 4인 스쿼드에
-          // 다섯 번째 사람이 들어가고, 그러면 다른 팀이 3명으로 남는다.
+          // 팀 정원도 게임을 따라간다.
           if (memberCount >= teamSizeForRoom(room)) {
             throw new BadRequestException("선택한 팀은 이미 가득 찼습니다.");
           }
@@ -2961,165 +2766,6 @@ export class RoomService {
   }
 
   /**
-   * 배그 자동 밸런스 1차.
-   *
-   * 롤은 라인마다 점수가 따로 있어 "누구를 어느 라인에" 까지 풀어야 하지만,
-   * 배그에는 포지션이 없어 팀 합계만 맞추면 된다. NEXUS 편성 점수를 내림차순으로
-   * 세워 뱀 순서(1-2-3-4-4-3-2-1)로 나눠 담는다 — 팀 수가 많아도 합계가 고르게 갈린다.
-   *
-   * 공식 PUBG 랭크가 아니라 NEXUS 편성 점수를 쓴다. 공식 랭크는 스쿼드 내전
-   * 실력과 직결되지 않고, 무엇보다 아직 수집 경로가 없다(Task 21).
-   */
-  private async createPubgBalancedTeams(hostId: string, roomId: string) {
-    const room = await this.prisma.room.findUnique({
-      where: { id: roomId },
-      include: {
-        participants: {
-          where: { role: "PLAYER" },
-          include: {
-            user: {
-              include: {
-                pubgAccounts: {
-                  where: { isPrimary: true },
-                  take: 1,
-                  select: { playerName: true, nexusScore: true },
-                },
-              },
-            },
-          },
-        },
-      },
-    });
-    if (!room) throw new NotFoundException("Room not found");
-    if (room.hostId !== hostId || room.teamMode !== TeamMode.AUTO_BALANCE) {
-      throw new ForbiddenException("자동 밸런스 팀 구성을 시작할 수 없습니다.");
-    }
-    if (
-      room.status !== RoomStatus.WAITING &&
-      room.status !== RoomStatus.DRAFT &&
-      room.status !== RoomStatus.DRAFT_COMPLETED
-    ) {
-      throw new BadRequestException("Room has already started");
-    }
-    if (room.status === RoomStatus.DRAFT_COMPLETED) {
-      const existingMatches = await this.prisma.match.count({
-        where: { roomId },
-      });
-      if (existingMatches > 0) {
-        throw new BadRequestException(
-          "대진표가 이미 생성되어 팀을 다시 편성할 수 없습니다.",
-        );
-      }
-    }
-    if (room.participants.length !== room.maxParticipants) {
-      throw new BadRequestException(
-        "자동 밸런스 모드는 모든 팀 자리가 채워져야 시작할 수 있습니다.",
-      );
-    }
-
-    /**
-     * 편성 점수는 배그에서 **선택 항목**이다.
-     *
-     * 롤은 방 참가 자체가 대표 라이엇 계정을 요구해서 전원이 점수를 갖지만,
-     * 배그 편성 점수는 본인이 넣거나 내전 6라운드가 쌓여야 생긴다.
-     * 전원을 요구하면 내전이 한 번도 없는 초기에 자동 밸런스가 100% 실패한다.
-     *
-     * 그래서 막지 않고 **없는 사람은 중간값으로 두고 몇 명인지 알린다.**
-     * 조용히 0점으로 치면 점수 없는 사람이 전부 한쪽에 몰린다.
-     */
-    const scored = room.participants.filter(
-      (p) => p.user.pubgAccounts[0]?.nexusScore != null,
-    );
-    const unscoredCount = room.participants.length - scored.length;
-    const averageScore =
-      scored.length > 0
-        ? scored.reduce(
-            (sum, p) => sum + (p.user.pubgAccounts[0]?.nexusScore ?? 0),
-            0,
-          ) / scored.length
-        : NEUTRAL_PUBG_BALANCE_SCORE;
-
-    const teamCount = teamCountForRoom({
-      gameTitle: room.gameTitle,
-      pubgGameMode: room.pubgGameMode,
-      maxParticipants: room.maxParticipants,
-    });
-    // 점수 없는 사람은 참가자 평균으로 둔다. 0으로 두면 전부 한쪽 끝에 몰리고,
-    // 100으로 두면 반대가 된다. 평균이면 어느 쪽으로도 치우치지 않는다.
-    const scoreOf = (participant: (typeof room.participants)[number]) =>
-      participant.user.pubgAccounts[0]?.nexusScore ?? averageScore;
-    const ranked = [...room.participants].sort(
-      (a, b) => scoreOf(b) - scoreOf(a),
-    );
-
-    // 뱀 순서 분배 — 한 방향으로만 돌리면 1번 팀에 상위권이 몰린다.
-    const teams: (typeof ranked)[] = Array.from(
-      { length: teamCount },
-      () => [],
-    );
-    ranked.forEach((participant, index) => {
-      const round = Math.floor(index / teamCount);
-      const offset = index % teamCount;
-      const teamIndex = round % 2 === 0 ? offset : teamCount - 1 - offset;
-      teams[teamIndex].push(participant);
-    });
-
-    const isReroll = room.status === RoomStatus.DRAFT_COMPLETED;
-    if (isReroll) await this.pushAutoBalanceHistory(roomId);
-
-    await this.runSerializableTx(async (tx: Prisma.TransactionClient) => {
-      await this.clearTeamSetup(tx, roomId);
-      for (let index = 0; index < teams.length; index++) {
-        const members = teams[index];
-        // 팀장은 팀 내 최고 점수. 롤 쪽과 같은 규칙이라 설명이 하나로 끝난다.
-        const captain = members[0];
-        if (!captain) continue;
-        const team = await tx.team.create({
-          data: {
-            roomId,
-            captainId: captain.userId,
-            name: `${captain.user.username} 팀`,
-            color: this.teamColors[index % this.teamColors.length],
-          },
-        });
-        await tx.roomParticipant.updateMany({
-          where: { roomId, userId: { in: members.map((m) => m.userId) } },
-          data: { teamId: team.id },
-        });
-        await tx.roomParticipant.updateMany({
-          where: { roomId, userId: captain.userId },
-          data: { isCaptain: true },
-        });
-        await tx.teamMember.createMany({
-          // 배그에는 배정 라인이 없다.
-          data: members.map((m) => ({ teamId: team.id, userId: m.userId })),
-        });
-      }
-      await tx.room.update({
-        where: { id: roomId },
-        data: {
-          status: RoomStatus.DRAFT_COMPLETED,
-          ...(isReroll
-            ? { autoBalanceRerollCount: { increment: 1 } }
-            : { autoBalanceRerollCount: 0 }),
-        },
-      });
-    });
-
-    const room2 = await this.getRoomById(roomId);
-    return {
-      ...room2,
-      /**
-       * 편성 점수가 없던 참가자 수.
-       *
-       * 0보다 크면 그만큼은 실력이 아니라 평균값으로 나뉜 것이라
-       * 화면에서 "참고용"임을 밝혀야 한다.
-       */
-      unscoredParticipants: unscoredCount,
-    };
-  }
-
-  /**
    * 자동 밸런스 팀 편성. 이미 편성된 방(DRAFT_COMPLETED)에서 다시 호출하면
    * 재편성("주사위")이 된다. pinnedUserIds 로 지정한 인원은 현재 팀·라인을
    * 그대로 유지하고 나머지만 다시 배치한다.
@@ -3154,12 +2800,6 @@ export class RoomService {
       throw new NotFoundException("Room not found");
     }
 
-    // 포지션이 없는 게임(배그)은 라인별 점수라는 개념 자체가 없어 산식이 다르다.
-    // 여기서 갈라 보내고, 아래는 롤 전용 경로로 둔다.
-    if (!getGame(room.gameTitle ?? GameTitle.LOL).hasPositions) {
-      return this.createPubgBalancedTeams(hostId, roomId);
-    }
-
     if (room.hostId !== hostId || room.teamMode !== TeamMode.AUTO_BALANCE) {
       throw new ForbiddenException("자동 밸런스 팀 구성을 시작할 수 없습니다.");
     }
@@ -3192,7 +2832,6 @@ export class RoomService {
 
     const configuredTeamCount = teamCountForRoom({
       gameTitle: room.gameTitle,
-      pubgGameMode: room.pubgGameMode,
       maxParticipants: room.maxParticipants,
     });
     const teamCount = configuredTeamCount;
@@ -3598,7 +3237,7 @@ export class RoomService {
 
       // 자리 교환: 팀원 행(=칸)은 그대로 두고 그 칸에 앉은 사람(userId)만 맞바꾼다.
       // 사람을 다른 팀으로 "옮기는" 방식이면 옮겨 간 사람이 상대 칸의 위치를 잇지 못해
-      // (라인이 없는 배그 화면 등) 같은 팀의 다른 인원 순서까지 밀려 보였다.
+      // 같은 팀의 다른 인원 순서까지 밀려 보였다.
       // 칸의 id·joinedAt 을 그대로 다시 만들어 정렬 순서가 바뀌지 않게 한다.
       // (teamId, userId) 유니크 제약 때문에 제자리 update 로는 같은 팀 교환이 막혀서
       // 두 행을 지우고 사람만 바꿔 다시 만든다. TeamMember 를 참조하는 테이블은 없다.
@@ -3718,8 +3357,7 @@ export class RoomService {
           ),
         }))
         .filter((entry) => entry.players.length > 0);
-      // 팀 인원은 게임마다 다르다(롤 5인 / 배그 4인 스쿼드). 5로 박아 두면
-      // 배그 방은 팀 슬롯이 4인인데 5명을 요구해 어떻게 채워도 시작이 안 된다.
+      // 팀 인원은 게임마다 다르다 — 게임 정의에서 읽는다.
       const requiredTeamSize = teamSizeForRoom(room);
       if (
         teamsWithPlayers.length !== room.teams.length ||
@@ -3935,7 +3573,6 @@ export class RoomService {
           room.hostId,
           room.maxParticipants,
           room.gameTitle,
-          room.pubgGameMode,
         );
       }
 
@@ -4165,7 +3802,6 @@ export class RoomService {
           room.hostId,
           room.maxParticipants,
           room.gameTitle,
-          room.pubgGameMode,
         );
       }
 
@@ -4305,7 +3941,6 @@ export class RoomService {
           room.hostId,
           room.maxParticipants,
           room.gameTitle,
-          room.pubgGameMode,
         );
       }
 

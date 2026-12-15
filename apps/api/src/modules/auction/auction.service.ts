@@ -34,11 +34,6 @@ const MAX_BID_TIME_SECONDS = 120;
 const DEFAULT_BID_INCREMENT = 50;
 /** 경매를 돌릴 수 있는 최소 인원. 정원 미달 테스트 로비를 허용하는 하한값. */
 const MIN_AUCTION_PLAYERS = 4;
-/**
- * 편성 점수가 없는 배그 참가자에게 매기는 중간값.
- * 배그 편성 점수는 선택 항목이라 비어 있는 사람이 많다.
- */
-const NEUTRAL_PUBG_SCORE = 50;
 
 /**
  * 매물 카드를 그리는 데 필요한 라이엇 계정 조회 모양.
@@ -220,16 +215,9 @@ export class AuctionService implements OnModuleInit {
       );
   }
 
-  /**
-   * 경매 매물 카드에 실을 값.
-   *
-   * 롤은 라이엇 티어가 실력 지표지만 배그에는 그런 게 없다. 롤 계정만 보면
-   * 배그 방에서는 전원이 "UNRANKED"로 뜨고 점수가 전부 같아진다.
-   * 배그는 NEXUS 편성 등급·점수를 싣고, 라인 관련 값은 아예 비운다.
-   */
-  private _mapAuctionParticipant(participant: any, gameTitle?: string) {
+  /** 경매 매물 카드에 실을 값 */
+  private _mapAuctionParticipant(participant: any) {
     const acc = participant?.user?.riotAccounts?.[0];
-    const pubg = participant?.user?.pubgAccounts?.[0];
     const base = {
       id: participant?.userId ?? participant?.user?.id ?? participant?.id,
       participantId: participant?.id,
@@ -238,23 +226,6 @@ export class AuctionService implements OnModuleInit {
         participant?.user?.username ?? participant?.username ?? "Unknown",
       avatar: participant?.user?.avatar ?? participant?.avatar,
     };
-
-    if (gameTitle === "PUBG") {
-      return {
-        ...base,
-        // 롤 티어 배지를 그리지 않도록 비운다.
-        tier: null,
-        rank: null,
-        mainRole: null,
-        subRole: null,
-        /** 인게임 닉네임 — 배그는 이걸로 서로를 알아본다. */
-        pubgName: pubg?.playerName ?? null,
-        /** NEXUS 편성 등급(1~5). 없으면 "산정 전"이다. */
-        nexusTier: pubg?.nexusTier ?? null,
-        mmr: pubg?.nexusScore ?? NEUTRAL_PUBG_SCORE,
-        position: null,
-      };
-    }
 
     const mainRole = acc?.mainRole ?? null;
 
@@ -293,25 +264,17 @@ export class AuctionService implements OnModuleInit {
     };
   }
 
-  private _getParticipantScore(participant: any, gameTitle?: string): number {
-    if (gameTitle === "PUBG") {
-      // 편성 점수가 없는 사람은 중간값으로 둔다. 0으로 두면 점수를 안 넣은
-      // 사람이 전부 매물 끝으로 밀린다.
-      return (
-        participant?.user?.pubgAccounts?.[0]?.nexusScore ?? NEUTRAL_PUBG_SCORE
-      );
-    }
+  private _getParticipantScore(participant: any): number {
     const acc = participant?.user?.riotAccounts?.[0];
     return calculateCaptainScore(acc);
   }
 
   private _sortAuctionParticipants<
     T extends { joinedAt?: Date | string | null },
-  >(participants: T[], gameTitle?: string): T[] {
+  >(participants: T[]): T[] {
     return [...participants].sort((a: any, b: any) => {
       const scoreDiff =
-        this._getParticipantScore(b, gameTitle) -
-        this._getParticipantScore(a, gameTitle);
+        this._getParticipantScore(b) - this._getParticipantScore(a);
       if (scoreDiff !== 0) return scoreDiff;
 
       const aJoined = a.joinedAt ? new Date(a.joinedAt).getTime() : 0;
@@ -453,9 +416,6 @@ export class AuctionService implements OnModuleInit {
             user: {
               include: {
                 riotAccounts: AUCTION_RIOT_ACCOUNT_INCLUDE,
-                pubgAccounts: {
-                  where: { isPrimary: true },
-                },
               },
             },
           },
@@ -484,7 +444,7 @@ export class AuctionService implements OnModuleInit {
       throw new BadRequestException("Room is not in auction mode");
     }
 
-    // 팀 수는 게임별 팀 인원으로 나눈다(롤 5인, 배그 4인).
+    // 팀 수는 게임별 팀 인원으로 나눈다.
     // 최소 인원은 게임과 무관한 하한값 — 정원이 덜 차도 돌려볼 수 있게 둔다.
     if (room.participants.length < MIN_AUCTION_PLAYERS) {
       // 화면 토스트가 영어 문구를 기술 오류로 보고 덮어써서 한국어로 바꿨다.
@@ -495,9 +455,7 @@ export class AuctionService implements OnModuleInit {
         ),
       );
     }
-    // 배그는 정원이 차야 편성을 시작한다. 자동 밸런스·자유 팀 선택과 같은 규칙이다.
-    // 덜 찬 채로 경매를 돌리면 팀이 실제 인원으로 만들어져 스크림 생성에서
-    // 막히는데, 그 시점엔 편성이 이미 끝나 되돌릴 수도 없다.
+    // 정원이 차야 편성을 시작하는 게임이면 덜 찬 방은 막는다.
     if (
       getGame(room.gameTitle ?? DEFAULT_GAME).requiresFullRoomForTeams &&
       room.participants.length !== room.maxParticipants
@@ -510,7 +468,7 @@ export class AuctionService implements OnModuleInit {
       );
     }
     const numTeams = teamCountForRoster(
-      { gameTitle: room.gameTitle, pubgGameMode: room.pubgGameMode },
+      { gameTitle: room.gameTitle },
       room.participants.length,
     );
 
@@ -542,7 +500,7 @@ export class AuctionService implements OnModuleInit {
           timerEnd: null,
         },
         participants: room.participants.map((p) =>
-          this._mapAuctionParticipant(p, room.gameTitle),
+          this._mapAuctionParticipant(p),
         ),
       };
     }
@@ -573,7 +531,7 @@ export class AuctionService implements OnModuleInit {
           timerEnd,
         },
         participants: room.participants.map((p) =>
-          this._mapAuctionParticipant(p, room.gameTitle),
+          this._mapAuctionParticipant(p),
         ),
       };
     }
@@ -592,14 +550,11 @@ export class AuctionService implements OnModuleInit {
     room: any,
   ) {
     const numTeams = teamCountForRoster(
-      { gameTitle: room.gameTitle, pubgGameMode: room.pubgGameMode },
+      { gameTitle: room.gameTitle },
       room.participants.length,
     );
 
-    const sortedPlayers = this._sortAuctionParticipants(
-      room.participants,
-      room.gameTitle,
-    );
+    const sortedPlayers = this._sortAuctionParticipants(room.participants);
 
     const captains = sortedPlayers.slice(0, numTeams);
     const players = sortedPlayers.slice(numTeams);
@@ -640,7 +595,7 @@ export class AuctionService implements OnModuleInit {
     return {
       teams: await this._teamsForClient(roomId),
       players: players.map((player: any) =>
-        this._mapAuctionParticipant(player, room.gameTitle),
+        this._mapAuctionParticipant(player),
       ),
       auctionState,
     };
@@ -774,7 +729,6 @@ export class AuctionService implements OnModuleInit {
             user: {
               include: {
                 riotAccounts: AUCTION_RIOT_ACCOUNT_INCLUDE,
-                pubgAccounts: { where: { isPrimary: true } },
               },
             },
           },
@@ -869,7 +823,6 @@ export class AuctionService implements OnModuleInit {
 
     const nonCaptains = this._sortAuctionParticipants(
       room.participants.filter((p) => !captainUserIds.includes(p.userId)),
-      room.gameTitle,
     );
     const numTeamsFinal = teams.length;
     const botCaptainIds = await this._filterBotCaptains(
@@ -900,9 +853,7 @@ export class AuctionService implements OnModuleInit {
 
     return {
       teams: await this._teamsForClient(roomId),
-      players: nonCaptains.map((player) =>
-        this._mapAuctionParticipant(player, room.gameTitle),
-      ),
+      players: nonCaptains.map((player) => this._mapAuctionParticipant(player)),
       auctionState,
       captainUserIds,
     };
@@ -922,7 +873,6 @@ export class AuctionService implements OnModuleInit {
             user: {
               include: {
                 riotAccounts: AUCTION_RIOT_ACCOUNT_INCLUDE,
-                pubgAccounts: { where: { isPrimary: true } },
               },
             },
           },
@@ -934,7 +884,7 @@ export class AuctionService implements OnModuleInit {
       throw new ForbiddenException("Only host can select captains");
 
     const numTeams = teamCountForRoster(
-      { gameTitle: room.gameTitle, pubgGameMode: room.pubgGameMode },
+      { gameTitle: room.gameTitle },
       room.participants.length,
     );
     if (userIds.length !== numTeams) {
@@ -950,7 +900,6 @@ export class AuctionService implements OnModuleInit {
     const { teams } = await this._applySelectedCaptains(roomId, room, userIds);
     const nonCaptains = this._sortAuctionParticipants(
       room.participants.filter((p: any) => !userIds.includes(p.userId)),
-      room.gameTitle,
     );
     const botCaptainIds = await this._filterBotCaptains(
       userIds,
@@ -981,7 +930,7 @@ export class AuctionService implements OnModuleInit {
     return {
       teams: await this._teamsForClient(roomId),
       players: nonCaptains.map((player: any) =>
-        this._mapAuctionParticipant(player, room.gameTitle),
+        this._mapAuctionParticipant(player),
       ),
       auctionState,
       captainUserIds: userIds,
@@ -1009,7 +958,6 @@ export class AuctionService implements OnModuleInit {
             user: {
               include: {
                 riotAccounts: AUCTION_RIOT_ACCOUNT_INCLUDE,
-                pubgAccounts: { where: { isPrimary: true } },
               },
             },
           },
@@ -1123,9 +1071,8 @@ export class AuctionService implements OnModuleInit {
       );
     }
 
-    // 팀 정원은 게임마다 다르다(롤 5인 / 배그 4인 스쿼드). 5로 박아 두면
-    // 배그는 있지도 않은 다섯 번째 자리 몫까지 예비금으로 잡아, 화면이 계산한
-    // 입찰 가능액을 서버가 예산 부족으로 거부한다.
+    // 팀 정원은 게임마다 다르다. 박아 두면 없는 자리 몫까지 예비금으로 잡아,
+    // 화면이 계산한 입찰 가능액을 서버가 예산 부족으로 거부한다.
     const maxTeamSize = teamSizeForRoom(room);
 
     // Keep reserve budget for remaining roster slots.
@@ -1156,7 +1103,6 @@ export class AuctionService implements OnModuleInit {
             user: {
               include: {
                 riotAccounts: AUCTION_RIOT_ACCOUNT_INCLUDE,
-                pubgAccounts: { where: { isPrimary: true } },
               },
             },
           },
@@ -1167,7 +1113,6 @@ export class AuctionService implements OnModuleInit {
 
     const availableParticipants = this._sortAuctionParticipants(
       roomWithParticipants?.participants ?? [],
-      roomWithParticipants?.gameTitle,
     );
     const currentPlayer = this._syncCurrentAuctionPlayer(
       state,
@@ -1246,7 +1191,7 @@ export class AuctionService implements OnModuleInit {
 
   /**
    * 포기 정족수에 드는 팀. 만석 팀은 입찰 불가라 뺀다. 만석 기준은 게임별 팀 정원이다 —
-   * 5로 두면 이미 찬 배그 팀이 정족수에 남아 마감이 오지 않는다.
+   * 박아 두면 이미 찬 팀이 정족수에 남아 마감이 오지 않는다.
    */
   private _foldEligibleTeamIds(room: any): Set<string> {
     const teamSize = teamSizeForRoom(room);
@@ -1334,7 +1279,6 @@ export class AuctionService implements OnModuleInit {
             user: {
               include: {
                 riotAccounts: AUCTION_RIOT_ACCOUNT_INCLUDE,
-                pubgAccounts: { where: { isPrimary: true } },
               },
             },
           },
@@ -1358,10 +1302,7 @@ export class AuctionService implements OnModuleInit {
       throw new ForbiddenException("팀장만 입찰을 포기할 수 있습니다.");
     }
 
-    const participants = this._sortAuctionParticipants(
-      room.participants,
-      room.gameTitle,
-    );
+    const participants = this._sortAuctionParticipants(room.participants);
     const currentPlayer = this._syncCurrentAuctionPlayer(state, participants);
     if (!currentPlayer) {
       throw new BadRequestException("포기할 경매 매물이 없습니다.");
@@ -1428,7 +1369,6 @@ export class AuctionService implements OnModuleInit {
             user: {
               include: {
                 riotAccounts: AUCTION_RIOT_ACCOUNT_INCLUDE,
-                pubgAccounts: { where: { isPrimary: true } },
               },
             },
           },
@@ -1454,7 +1394,6 @@ export class AuctionService implements OnModuleInit {
 
     const availableParticipants = this._sortAuctionParticipants(
       room.participants,
-      room.gameTitle,
     );
     const currentPlayer = this._syncCurrentAuctionPlayer(
       state,
@@ -1526,7 +1465,7 @@ export class AuctionService implements OnModuleInit {
 
       return {
         sold: true,
-        player: this._mapAuctionParticipant(currentPlayer, room?.gameTitle),
+        player: this._mapAuctionParticipant(currentPlayer),
         team,
         price: soldPrice,
       };
@@ -1536,7 +1475,7 @@ export class AuctionService implements OnModuleInit {
         state.yuchalCountsByPlayer?.[currentPlayer.id] ?? state.yuchalCount;
       const nextYuchalCount = prevYuchalCount + 1;
       const bidIncrement = room.minBidIncrement || DEFAULT_BID_INCREMENT;
-      // 만석 기준은 게임별 팀 정원이다. 5로 두면 이미 찬 배그 팀이 계속
+      // 만석 기준은 게임별 팀 정원이다. 박아 두면 이미 찬 팀이 계속
       // "입찰 가능"으로 세어져 유찰 처리가 매물을 무한히 미룬다.
       const maxTeamSize = teamSizeForRoom(room);
       const incompleteTeams = room.teams.filter(
@@ -1565,7 +1504,7 @@ export class AuctionService implements OnModuleInit {
         this._setAuctionState(roomId, state);
         return {
           sold: false,
-          player: this._mapAuctionParticipant(currentPlayer, room?.gameTitle),
+          player: this._mapAuctionParticipant(currentPlayer),
           yuchalCount: nextYuchalCount,
         };
       }
@@ -1587,7 +1526,7 @@ export class AuctionService implements OnModuleInit {
         );
         return {
           sold: false,
-          player: this._mapAuctionParticipant(currentPlayer, room?.gameTitle),
+          player: this._mapAuctionParticipant(currentPlayer),
         };
       }
 
@@ -1647,7 +1586,7 @@ export class AuctionService implements OnModuleInit {
 
       return {
         sold: true,
-        player: this._mapAuctionParticipant(currentPlayer, room?.gameTitle),
+        player: this._mapAuctionParticipant(currentPlayer),
         team: targetTeam,
         price: 0,
       };
@@ -1675,7 +1614,6 @@ export class AuctionService implements OnModuleInit {
             user: {
               include: {
                 riotAccounts: AUCTION_RIOT_ACCOUNT_INCLUDE,
-                pubgAccounts: { where: { isPrimary: true } },
               },
             },
           },
@@ -1690,7 +1628,7 @@ export class AuctionService implements OnModuleInit {
     });
     if (!room) return [];
 
-    // 만석 기준은 게임별 팀 정원이다. 5로 두면 다 찬 배그 팀도 미완성으로
+    // 만석 기준은 게임별 팀 정원이다. 박아 두면 다 찬 팀도 미완성으로
     // 세어져 잔여 인원 자동 배정이 영영 돌지 않는다.
     const maxTeamSize = teamSizeForRoom(room);
     const incompleteTeams = room.teams.filter(
@@ -1700,7 +1638,6 @@ export class AuctionService implements OnModuleInit {
     if (incompleteTeams.length !== 1) return [];
     const remainingParticipants = this._sortAuctionParticipants(
       room.participants,
-      room.gameTitle,
     );
     if (remainingParticipants.length === 0) return [];
 
@@ -1734,7 +1671,7 @@ export class AuctionService implements OnModuleInit {
     });
 
     return remainingParticipants.map((participant: any) => ({
-      player: this._mapAuctionParticipant(participant, room?.gameTitle),
+      player: this._mapAuctionParticipant(participant),
       team: targetTeam,
       price: 0,
     }));
@@ -1941,7 +1878,6 @@ export class AuctionService implements OnModuleInit {
                 user: {
                   include: {
                     riotAccounts: AUCTION_RIOT_ACCOUNT_INCLUDE,
-                    pubgAccounts: { where: { isPrimary: true } },
                   },
                 },
               },
@@ -1961,7 +1897,6 @@ export class AuctionService implements OnModuleInit {
             user: {
               include: {
                 riotAccounts: AUCTION_RIOT_ACCOUNT_INCLUDE,
-                pubgAccounts: { where: { isPrimary: true } },
               },
             },
           },
@@ -1971,10 +1906,7 @@ export class AuctionService implements OnModuleInit {
     });
     if (!room) return { teams: [], players: [] };
 
-    const sortedParticipants = this._sortAuctionParticipants(
-      room.participants,
-      room.gameTitle,
-    );
+    const sortedParticipants = this._sortAuctionParticipants(room.participants);
     const state = this.auctionStates.get(roomId);
     if (state) {
       this._syncCurrentAuctionPlayer(state, sortedParticipants);
@@ -1983,7 +1915,7 @@ export class AuctionService implements OnModuleInit {
     }
 
     const players = sortedParticipants.map((player: any) =>
-      this._mapAuctionParticipant(player, room.gameTitle),
+      this._mapAuctionParticipant(player),
     );
 
     const teams = room.teams.map((t: any) => ({

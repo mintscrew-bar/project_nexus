@@ -37,7 +37,7 @@ interface StoredRoomInvite {
 export interface RoomInvitePayload {
   roomId: string;
   roomName: string;
-  gameTitle: "LOL" | "PUBG";
+  gameTitle: "LOL";
   /** 참가 인원 / 정원 — 팝업에 "7/10" 으로 보여준다 */
   playerCount: number;
   maxParticipants: number;
@@ -92,7 +92,6 @@ export class RoomInviteService {
         id: true,
         name: true,
         gameTitle: true,
-        pubgPlatform: true,
         status: true,
         maxParticipants: true,
         allowSpectators: true,
@@ -163,7 +162,7 @@ export class RoomInviteService {
     const payload: RoomInvitePayload = {
       roomId,
       roomName: roomDisplayName(room as any),
-      gameTitle: room.gameTitle as "LOL" | "PUBG",
+      gameTitle: room.gameTitle as "LOL",
       playerCount,
       maxParticipants: room.maxParticipants,
       inviter: inviter ?? {
@@ -205,7 +204,6 @@ export class RoomInviteService {
         id: true,
         name: true,
         gameTitle: true,
-        pubgPlatform: true,
         status: true,
         maxParticipants: true,
         participants: { select: { userId: true, role: true } },
@@ -232,7 +230,7 @@ export class RoomInviteService {
       result.push({
         roomId,
         roomName: roomDisplayName(room as any),
-        gameTitle: room.gameTitle as "LOL" | "PUBG",
+        gameTitle: room.gameTitle as "LOL",
         playerCount: room.participants.filter((p) => p.role === "PLAYER")
           .length,
         maxParticipants: room.maxParticipants,

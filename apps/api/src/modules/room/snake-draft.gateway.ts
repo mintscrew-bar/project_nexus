@@ -325,7 +325,7 @@ export class SnakeDraftGateway
             teams: finalState?.teams ?? [],
           });
 
-          // 다음 단계 — 롤은 역할 선택, 배그는 곧바로 경기로.
+          // 다음 단계 — 역할 선택이 있는 게임은 역할 선택으로, 없으면 곧바로 경기로.
           await this.roleSelectionGateway.advanceAfterTeams(data.roomId);
         } finally {
           this.completingDrafts.delete(data.roomId);

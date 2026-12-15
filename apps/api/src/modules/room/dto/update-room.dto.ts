@@ -22,7 +22,7 @@ import { KeepRaw } from "../../../common/keep-raw.decorator";
  * ValidationPipe 의 검증도 허용 필드 걸러내기도 받지 않았고, 서비스가 일부 필드만
  * 따로 검사했다(이름 길이·팀 모드·열거값은 무검증). 범위는 `CreateRoomDto` 와 같다.
  *
- * 수정할 수 없는 항목(게임·배그 플랫폼/모드·예약 시각·디스코드 서버·방장 관전 여부)은
+ * 수정할 수 없는 항목(게임·예약 시각·디스코드 서버·방장 관전 여부)은
  * 일부러 뺐다 — 보내면 400 이다. 클라이언트(`RoomSettingsModal`)는 보내지 않는다.
  * 숫자·불리언은 `@KeepRaw()` 로 `"30"`, `"false"` 같은 문자열이 변환돼 통과하는 것을 막는다.
  */
@@ -71,6 +71,9 @@ export class UpdateRoomDto {
   @IsBoolean()
   streamerMode?: boolean;
 
+  // 지금은 쓰지 않는 값이다(라운드 수·진행시간). 열려 있는 옛 화면이 방 생성·설정 저장 때
+  // 함께 보내는데, DTO 에 없으면 요청 전체가 400 이 된다. 그래서 받아서 버린다.
+  // 화면이 더는 안 보내게 된 뒤 배포에서 지운다.
   @KeepRaw()
   @IsOptional()
   @IsInt()

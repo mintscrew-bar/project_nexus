@@ -121,11 +121,8 @@ export class RoomController {
     return {
       id: room.id,
       name: room.name,
-      // 공유 카드에는 배지를 그릴 수 없어 제목에 플랫폼을 담아 보낸다.
       displayName: roomDisplayName(room),
       gameTitle: room.gameTitle,
-      pubgPlatform: room.pubgPlatform,
-      pubgGameMode: room.pubgGameMode,
       teamMode: room.teamMode,
       status: room.status,
       isPrivate: room.isPrivate,

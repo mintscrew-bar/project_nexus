@@ -369,12 +369,9 @@ export class RoleSelectionGateway
   /**
    * 팀 편성이 끝난 뒤 다음 단계로 보낸다.
    *
-   * 롤은 역할 선택으로 가지만 배그에는 그 단계가 없다. 그런데 경매·드래프트·
-   * 자유 팀 선택이 전부 `startRoleSelection` 을 직접 불렀고, 그 메서드는
-   * 포지션 없는 게임이면 예외를 던진다 — 배그 방은 팀을 다 짜고도
-   * "역할 선택 시작에 실패했습니다"로 끝났다(경매는 3번 재시도까지 했다).
-   *
-   * 다음 단계를 고르는 판단을 한 곳에 모은다.
+   * 포지션이 있는 게임은 역할 선택으로 가고, 없는 게임은 곧바로 확정으로 간다.
+   * `startRoleSelection` 은 포지션 없는 게임이면 예외를 던지므로, 경매·드래프트·
+   * 자유 팀 선택은 그걸 직접 부르지 않고 여기를 거친다.
    */
   async advanceAfterTeams(roomId: string) {
     const room = await this.prisma.room.findUnique({
@@ -409,12 +406,11 @@ export class RoleSelectionGateway
       const room =
         await this.roleSelectionService.completeRoleSelection(roomId);
 
-      // 이동 경로는 게임·모드에 따라 갈린다.
-      // 프리픽스 없는 옛 경로를 보내면 클라이언트가 308 을 한 번 더 타고,
-      // 배그 배틀로얄은 대진표가 아니라 스크림으로 가야 한다.
+      // 이동 경로는 게임에 따라 갈린다.
+      // 프리픽스 없는 옛 경로를 보내면 클라이언트가 308 을 한 번 더 탄다.
       const navRoom = await this.prisma.room.findUnique({
         where: { id: roomId },
-        select: { gameTitle: true, pubgGameMode: true, teamMode: true },
+        select: { gameTitle: true, teamMode: true },
       });
       const gameSlug = GAMES[navRoom?.gameTitle ?? DEFAULT_GAME].slug;
       //
@@ -426,7 +422,6 @@ export class RoleSelectionGateway
       const stageRoom = {
         id: roomId,
         gameTitle: navRoom?.gameTitle ?? DEFAULT_GAME,
-        pubgGameMode: navRoom?.pubgGameMode,
         teamMode: navRoom?.teamMode ?? "MANUAL_TEAM",
       };
       const target =

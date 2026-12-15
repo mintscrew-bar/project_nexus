@@ -237,7 +237,7 @@ export class SnakeDraftService implements OnModuleInit {
       throw new BadRequestException("Room is not in snake draft mode");
     }
 
-    // 팀 인원은 게임별로 다르다(롤 5인, 배그 4인). 2팀이 안 나오면 드래프트를 못 연다.
+    // 팀 인원은 게임별로 다르다. 2팀이 안 나오면 드래프트를 못 연다.
     const minPlayers = minDraftParticipants(room.gameTitle);
     if (room.participants.length < minPlayers) {
       throw new BadRequestException(
@@ -247,9 +247,7 @@ export class SnakeDraftService implements OnModuleInit {
         ),
       );
     }
-    // 배그는 정원이 차야 편성을 시작한다. 자동 밸런스·자유 팀 선택과 같은 규칙이다.
-    // 덜 찬 채로 드래프트를 돌리면 팀이 실제 인원으로 만들어져 스크림 생성에서
-    // 막히는데, 그 시점엔 편성이 이미 끝나 되돌릴 수도 없다.
+    // 정원이 차야 편성을 시작하는 게임이면 덜 찬 방은 막는다.
     if (
       getGame(room.gameTitle ?? DEFAULT_GAME).requiresFullRoomForTeams &&
       room.participants.length !== room.maxParticipants
@@ -262,7 +260,7 @@ export class SnakeDraftService implements OnModuleInit {
       );
     }
     const numTeams = teamCountForRoster(
-      { gameTitle: room.gameTitle, pubgGameMode: room.pubgGameMode },
+      { gameTitle: room.gameTitle },
       room.participants.length,
     );
 
@@ -384,7 +382,6 @@ export class SnakeDraftService implements OnModuleInit {
       numTeams,
       teamSizeForRoom({
         gameTitle: room.gameTitle,
-        pubgGameMode: room.pubgGameMode,
         maxParticipants: room.maxParticipants,
       }),
     );
@@ -477,7 +474,6 @@ export class SnakeDraftService implements OnModuleInit {
     playersPerTeam: number,
   ): string[] {
     const order: string[] = [];
-    // 팀 인원은 게임마다 다르다(롤 5인 / 배그 4인 스쿼드).
     const picksNeededPerTeam = playersPerTeam - 1; // 캡틴 제외
     const totalPicksNeeded = picksNeededPerTeam * numTeams;
 

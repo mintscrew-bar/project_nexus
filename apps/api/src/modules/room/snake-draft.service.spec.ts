@@ -207,66 +207,13 @@ describe("SnakeDraftService", () => {
       expect(resolveLadderOrder(clientState.ladder)).toEqual([first, second]);
     });
 
-    /**
-     * 배그는 정원이 차야 편성을 시작한다.
-     *
-     * 덜 찬 채로 드래프트를 돌리면 팀이 실제 인원으로 만들어지는데,
-     * 스크림은 "전 팀 4인 스쿼드"를 요구해 생성이 거부된다. 그 시점엔
-     * 편성이 이미 끝나 되돌릴 수도 없어 방이 막다른 길에 들어간다.
-     */
-    const pubgPlayers = (count: number) =>
+    const draftPlayers = (count: number) =>
       new Array(count).fill(0).map((_, i) => ({
         id: `p${i}`,
         userId: `u${i}`,
         role: "PLAYER",
         user: { username: `user${i}`, riotAccounts: [] },
       }));
-
-    it("배그 방은 정원이 덜 차면 드래프트를 시작하지 않는다", async () => {
-      prisma.room.findUnique.mockResolvedValue({
-        id: roomId,
-        hostId,
-        gameTitle: "PUBG",
-        pubgGameMode: "KILL_MATCH",
-        maxParticipants: 16,
-        status: RoomStatus.WAITING,
-        teamMode: TeamMode.SNAKE_DRAFT,
-        participants: pubgPlayers(12),
-        teams: [],
-        captainSelection: "RANDOM",
-      });
-
-      await expect(service.startSnakeDraft(hostId, roomId)).rejects.toThrow(
-        "모든 팀 자리가 채워져야 드래프트를 시작할 수 있습니다. (현재 12/16명)",
-      );
-      expect(prisma.team.create).not.toHaveBeenCalled();
-    });
-
-    it("배그 방도 정원이 차면 4인 스쿼드로 시작한다", async () => {
-      prisma.room.findUnique.mockResolvedValue({
-        id: roomId,
-        hostId,
-        gameTitle: "PUBG",
-        pubgGameMode: "KILL_MATCH",
-        maxParticipants: 16,
-        status: RoomStatus.WAITING,
-        teamMode: TeamMode.SNAKE_DRAFT,
-        participants: pubgPlayers(16),
-        teams: [],
-        captainSelection: "RANDOM",
-      });
-      prisma.team.create.mockImplementation((args: any) => ({
-        id: `team-${args.data.captainId}`,
-        captainId: args.data.captainId,
-        name: args.data.name,
-      }));
-
-      const result = await service.startSnakeDraft(hostId, roomId);
-
-      // 16명 / 4인 스쿼드 = 4팀, 팀장 제외 팀당 3픽.
-      expect(result.teams).toHaveLength(4);
-      expect(result.pickOrder).toHaveLength(12);
-    });
 
     it("롤 방은 정원이 덜 차도 드래프트를 돌릴 수 있다", async () => {
       // 정원 미달 테스트 로비는 롤에서 계속 허용한다 — 대진표는 만들어진다.
@@ -316,13 +263,12 @@ describe("SnakeDraftService", () => {
 describe("팀 인원과 픽 순서 추첨", () => {
   const service = new SnakeDraftService({} as any, {} as any);
 
-  it("배그 4인 스쿼드는 팀당 3픽 — 롤보다 한 번 적다", () => {
-    // 캡틴을 뺀 나머지가 픽 대상이다. 5인 하드코딩을 그대로 두면
-    // 4인 스쿼드에서 있지도 않은 4번째 자리를 뽑는다.
-    const lol = (service as any).generatePickOrder(["T1", "T2"], 2, 5);
-    const pubg = (service as any).generatePickOrder(["T1", "T2"], 2, 4);
-    expect(lol).toHaveLength(8); // 4픽 × 2팀
-    expect(pubg).toHaveLength(6); // 3픽 × 2팀
+  it("픽 수는 팀 인원을 따라간다 — 5인 팀은 팀당 4픽, 4인 팀은 3픽", () => {
+    // 캡틴을 뺀 나머지가 픽 대상이다.
+    const five = (service as any).generatePickOrder(["T1", "T2"], 2, 5);
+    const four = (service as any).generatePickOrder(["T1", "T2"], 2, 4);
+    expect(five).toHaveLength(8); // 4픽 × 2팀
+    expect(four).toHaveLength(6); // 3픽 × 2팀
   });
 
   it("픽 순서 추첨은 주장 순서를 그대로 쓰지 않는다", () => {

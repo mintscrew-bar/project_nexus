@@ -54,15 +54,6 @@ export async function recordRoomOutcome(
           select: { id: true },
           take: 1,
         },
-        scrim: {
-          select: {
-            rounds: {
-              where: { status: "COMPLETED" },
-              select: { id: true },
-              take: 1,
-            },
-          },
-        },
       },
     });
     if (!room) return;
@@ -91,8 +82,7 @@ export async function recordRoomOutcome(
         hostIsBot: isTestBotUser(room.host),
         isPrivate: room.isPrivate,
         scheduled: room.scheduledAt !== null,
-        hadResult:
-          room.matches.length > 0 || (room.scrim?.rounds.length ?? 0) > 0,
+        hadResult: room.matches.length > 0,
       },
     });
   } catch (error) {

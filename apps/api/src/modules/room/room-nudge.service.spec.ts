@@ -35,7 +35,6 @@ describe("RoomNudgeService", () => {
       id: "room-1",
       name: "금요일 내전",
       gameTitle: "LOL",
-      pubgPlatform: null,
       hostId: "host",
       status: overrides.status ?? "WAITING",
       discordGuildId: "guild-1",

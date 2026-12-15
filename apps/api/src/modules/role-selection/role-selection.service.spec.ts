@@ -163,12 +163,12 @@ describe("RoleSelectionService 편성 확정 — 게임별 경로", () => {
     teams: [{ id: "team-1", members: [] }],
   };
 
-  const makePrisma = (gameTitle: string, pubgGameMode: string | null) => ({
+  const makePrisma = (gameTitle: string) => ({
     room: {
       // 1) 게임 판단용 조회 2) 팀 조회 3) 확정 후 재조회
       findUnique: jest
         .fn()
-        .mockResolvedValueOnce({ gameTitle, pubgGameMode })
+        .mockResolvedValueOnce({ gameTitle })
         .mockResolvedValueOnce(roomWithTeams)
         .mockResolvedValue(roomWithTeams),
       update: jest.fn().mockResolvedValue({}),
@@ -176,30 +176,8 @@ describe("RoleSelectionService 편성 확정 — 게임별 경로", () => {
     teamMember: { findMany: jest.fn().mockResolvedValue([]) },
   });
 
-  it.each(["BATTLE_ROYALE", "KILL_MATCH", "FREE_MATCH"])(
-    "배그 %s 방은 대진표를 만들지 않는다",
-    async (mode) => {
-      // 대진표는 2~8팀만 만들 수 있어 12팀 이상 배그 방은 여기서 막혔다.
-      // 자유 매치는 결과를 남기지 않는 방이라 더더욱 만들 대진표가 없다.
-      const prisma = makePrisma("PUBG", mode);
-      const matchService = { generateBracket: jest.fn() };
-      const service = new RoleSelectionService(
-        prisma as any,
-        matchService as any,
-      );
-
-      await service.completeRoleSelection("room-1");
-
-      expect(matchService.generateBracket).not.toHaveBeenCalled();
-      expect(prisma.room.update).toHaveBeenCalledWith({
-        where: { id: "room-1" },
-        data: { status: RoomStatus.IN_PROGRESS },
-      });
-    },
-  );
-
   it("롤 방은 그대로 대진표를 만든다", async () => {
-    const prisma = makePrisma("LOL", null);
+    const prisma = makePrisma("LOL");
     // 라인 검사를 통과시킨다 — 여기서 보려는 건 대진표 생성 여부다.
     prisma.teamMember.findMany.mockResolvedValue([]);
     const matchService = { generateBracket: jest.fn().mockResolvedValue({}) };
@@ -218,11 +196,6 @@ describe("RoleSelectionService 편성 확정 — 게임별 경로", () => {
 });
 
 describe("RoleSelectionGateway.advanceAfterTeams — 게임별 다음 단계", () => {
-  /**
-   * 배그 방은 팀을 다 짜고도 "역할 선택 시작에 실패했습니다"로 끝났다.
-   * 경매·드래프트·자유 팀 선택이 모두 `startRoleSelection` 을 직접 불렀는데
-   * 그 메서드는 포지션 없는 게임이면 예외를 던지기 때문이다.
-   */
   const makeGateway = (gameTitle: string) => {
     const prisma = {
       room: { findUnique: jest.fn().mockResolvedValue({ gameTitle }) },
@@ -243,13 +216,6 @@ describe("RoleSelectionGateway.advanceAfterTeams — 게임별 다음 단계", (
     await gateway.advanceAfterTeams("room-1");
     expect(service.startRoleSelection).toHaveBeenCalledWith("room-1");
     expect(gateway.completeRoleSelection).not.toHaveBeenCalled();
-  });
-
-  it("배그는 역할 선택을 건너뛰고 곧바로 확정한다", async () => {
-    const { gateway, service } = makeGateway("PUBG");
-    await gateway.advanceAfterTeams("room-1");
-    expect(service.startRoleSelection).not.toHaveBeenCalled();
-    expect(gateway.completeRoleSelection).toHaveBeenCalledWith("room-1");
   });
 
   it("게임이 비어 있으면 기본 게임(롤)으로 본다", async () => {
