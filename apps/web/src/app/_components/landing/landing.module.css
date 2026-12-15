@@ -1,0 +1,761 @@
+/*
+ * 종합 홈 랜딩 (2026-12-16 개편).
+ *
+ * 구성: 밝은 돌빛 바탕에 꾸미기 그림이 들어간 선수 카드 세 장이 주인공이고,
+ * 사이사이 검은 띠에 실제 화면 캡처를 크게 넣는다.
+ *
+ * 랜딩은 사이트 테마(밝게·어둡게)를 따르지 않고 자기 색을 쓴다 — 카드 그림과
+ * 캡처가 이 바탕에 맞춰져 있어서 테마 토큰을 쓰면 어두운 테마에서 띠 구분이 사라진다.
+ * 3D 변형과 스크롤 변수가 많아 Tailwind 클래스 대신 이 파일에 모았다.
+ */
+.page {
+  --stone: #e9e8e4; /* 바탕 */
+  --paper: #f6f5f2; /* 밝은 판 */
+  --ink: #111114;
+  --soft: #55575f;
+  --rule: #cfcdc6;
+  --night: #0c0c10; /* 검은 띠 */
+  --night-ink: #f2f2f0;
+  --night-soft: #a9abb5;
+  --night-rule: #2a2d3a;
+  --indigo: #4f57d9; /* 로고 인디고를 밝은 바탕용으로 조금 진하게 */
+  --gold: #f5b93a;
+
+  background: var(--stone);
+  color: var(--ink);
+  font-size: 16px;
+  line-height: 1.6;
+}
+.page h1,
+.page h2,
+.page h3 {
+  text-wrap: balance;
+  letter-spacing: -0.05em;
+  line-height: 1.06;
+  font-weight: 900;
+}
+.wrap {
+  max-width: 1280px;
+  margin: 0 auto;
+  padding-left: max(24px, env(safe-area-inset-left, 0px));
+  padding-right: max(24px, env(safe-area-inset-right, 0px));
+}
+.num {
+  font-variant-numeric: tabular-nums;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+}
+.btn {
+  display: inline-flex;
+  align-items: center;
+  min-height: 56px;
+  padding: 0 30px;
+  font-size: 18px;
+  font-weight: 800;
+  background: var(--ink);
+  color: #fff;
+  border-radius: 6px;
+  transition: background 0.15s;
+}
+.btn:hover {
+  background: var(--indigo);
+}
+.btn:focus-visible,
+.link:focus-visible {
+  outline: 3px solid var(--indigo);
+  outline-offset: 3px;
+}
+.btnLight {
+  background: var(--paper);
+  color: var(--ink);
+}
+.btnLight:hover {
+  background: #fff;
+}
+.link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 5px;
+}
+.cta {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  flex-wrap: wrap;
+}
+
+/* ── 첫 화면 ── */
+.hero {
+  overflow-x: clip;
+}
+.heroGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 6fr) minmax(0, 7fr);
+  align-items: center;
+  gap: 24px;
+  padding-block: 48px 72px;
+}
+.pitch {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+}
+.pitch h1 {
+  font-size: clamp(46px, 6.4vw, 96px);
+}
+.pitch p {
+  font-size: 20px;
+  color: var(--soft);
+  max-width: 24em;
+}
+
+.table {
+  position: relative;
+  height: 620px;
+  perspective: 1500px;
+}
+.deck {
+  position: absolute;
+  inset: 0;
+  transform-style: preserve-3d;
+  transform: rotateX(var(--rx, 4deg)) rotateY(var(--ry, -6deg));
+  transition: transform 0.3s ease-out;
+}
+.pc {
+  position: absolute;
+  left: 50%;
+  top: 46%;
+  width: 290px;
+  height: 410px;
+  margin: -205px 0 0 -145px;
+  border-radius: 14px;
+  overflow: hidden;
+  background: #111;
+  color: #fff;
+  box-shadow:
+    0 2px 0 rgba(255, 255, 255, 0.25) inset,
+    0 40px 60px -20px rgba(20, 18, 12, 0.55),
+    0 14px 22px -10px rgba(20, 18, 12, 0.4);
+  transition:
+    transform 0.8s cubic-bezier(0.2, 0.8, 0.2, 1),
+    filter 0.8s;
+}
+.pc[data-slot="c"] {
+  transform: translate3d(0, 0, 90px);
+  z-index: 3;
+}
+.pc[data-slot="l"] {
+  transform: translate3d(-238px, 26px, -40px) rotateY(24deg) rotateZ(-7deg)
+    scale(0.86);
+  filter: saturate(0.85) brightness(0.9);
+  z-index: 2;
+}
+.pc[data-slot="r"] {
+  transform: translate3d(238px, 26px, -40px) rotateY(-24deg) rotateZ(7deg)
+    scale(0.86);
+  filter: saturate(0.85) brightness(0.9);
+  z-index: 1;
+}
+.art {
+  object-fit: cover;
+}
+.pc::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: linear-gradient(
+    180deg,
+    rgba(0, 0, 0, 0.45) 0,
+    transparent 22%,
+    transparent 48%,
+    rgba(0, 0, 0, 0.86) 82%
+  );
+}
+.pc::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  pointer-events: none;
+}
+.pcTop,
+.pcBody,
+.pcFoot {
+  position: absolute;
+  z-index: 2;
+  left: 20px;
+  right: 20px;
+}
+.pcTop {
+  top: 16px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  font-weight: 800;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.7);
+}
+.pcTop img {
+  width: 34px;
+  height: 34px;
+}
+.pcBody {
+  bottom: 74px;
+}
+.pcBody h3 {
+  font-size: 34px;
+  letter-spacing: -0.045em;
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.6);
+}
+.lanes {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  font-size: 14px;
+  font-weight: 600;
+  color: #e6e2d6;
+}
+.lanes img {
+  width: 22px;
+  height: 22px;
+}
+.pcFoot {
+  bottom: 16px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  border-top: 1px solid rgba(255, 255, 255, 0.3);
+  padding-top: 10px;
+  font-size: 13px;
+  color: #e6e2d6;
+}
+.pcFoot b {
+  font-size: 30px;
+  line-height: 1;
+  color: #fff;
+}
+/* 낙찰 도장 — 남은 시간이 0이 되면 가운데 카드에 찍힌다 */
+.stamp {
+  position: absolute;
+  z-index: 4;
+  left: -10px;
+  right: -10px;
+  top: 40%;
+  padding: 10px 0;
+  text-align: center;
+  font-size: 24px;
+  font-weight: 900;
+  color: var(--ink);
+  background: var(--gold);
+  transform: rotate(-8deg) scale(0);
+  transition: transform 0.22s cubic-bezier(0.2, 1.6, 0.4, 1);
+}
+.pc[data-sold="true"] .stamp {
+  transform: rotate(-8deg) scale(1);
+}
+
+.hud {
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  z-index: 5;
+  transform: translateX(-50%);
+  display: flex;
+  background: var(--ink);
+  color: #fff;
+  border-radius: 8px;
+  white-space: nowrap;
+  box-shadow: 0 24px 40px -16px rgba(20, 18, 12, 0.6);
+}
+.hud > div {
+  padding: 12px 22px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+.hud > div + div {
+  border-left: 1px solid #34353d;
+}
+.hud small {
+  font-size: 13px;
+  color: #b9bbc4;
+}
+.hud b {
+  font-size: 19px;
+  font-weight: 800;
+}
+.big {
+  font-size: 40px;
+  line-height: 1.05;
+}
+.big span {
+  font-size: 17px;
+  font-weight: 800;
+  margin-left: 3px;
+  letter-spacing: 0;
+}
+.gold {
+  color: var(--gold);
+}
+
+/* ── 실제 화면 (검은 띠) ── */
+.night {
+  background: var(--night);
+  color: var(--night-ink);
+}
+.real {
+  padding-block: 120px 130px;
+}
+.realHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 20px 56px;
+  margin-bottom: 48px;
+}
+.realHead h2 {
+  font-size: clamp(36px, 4.6vw, 66px);
+  flex: 1 1 380px;
+}
+.realHead p {
+  flex: 1 1 380px;
+  max-width: 32em;
+  font-size: 18px;
+  color: var(--night-soft);
+}
+.tiltbox {
+  perspective: 1700px;
+}
+.shot {
+  background: #0b0c12;
+  border: 1px solid var(--night-rule);
+  border-radius: 10px;
+  overflow: hidden;
+}
+.shot img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+/* 가운데 판과 팀 요약을 한 판 차이로 어긋나게 놓는다.
+   스크롤하면 누워 있다가 일어선다(--lie 는 RiseOnScroll 이 넣는다) */
+.stagebox {
+  max-width: 1120px;
+  margin-inline: auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1.9fr) minmax(0, 1fr);
+  gap: 28px;
+  align-items: start;
+  transform-origin: 50% 100%;
+  transform: translateY(calc(var(--lie, 0) * -90px))
+    rotateX(calc(var(--lie, 0) * 32deg)) scale(calc(1 - var(--lie, 0) * 0.08));
+}
+.board {
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, 0.04),
+    0 -30px 120px -20px rgba(79, 87, 217, 0.45);
+}
+.teams {
+  margin-top: 84px;
+  box-shadow: 0 40px 80px -30px rgba(0, 0, 0, 0.9);
+}
+.pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(460px, 100%), 1fr));
+  gap: 56px 40px;
+  margin-top: 96px;
+}
+.pair article {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+.pair .shot img {
+  aspect-ratio: 16 / 10;
+  object-fit: cover;
+  object-position: left top;
+}
+/* 대진표 캡처는 가로로 길어서 자르면 결승 칸이 잘린다. 통째로 넣는다 */
+.pair article:first-child .shot {
+  background: #0d0f16;
+}
+.pair article:first-child .shot img {
+  object-fit: contain;
+  object-position: center;
+}
+.pair h3 {
+  font-size: clamp(26px, 2.6vw, 36px);
+}
+.pair p {
+  color: var(--night-soft);
+  font-size: 17px;
+  max-width: 30em;
+}
+.ways {
+  margin-top: 104px;
+}
+.aside {
+  font-size: clamp(20px, 2vw, 26px);
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  color: var(--night-soft);
+  max-width: 30em;
+}
+.aside b {
+  color: var(--night-ink);
+}
+/* 편성 방식 네 칸 · 앱 기능 네 칸이 같이 쓰는 목록 */
+.cols {
+  list-style: none;
+  margin: 36px 0 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
+  gap: 0 32px;
+}
+.cols li {
+  border-top: 1px solid var(--night-rule);
+  padding: 22px 0 28px;
+}
+.cols h3 {
+  font-size: 25px;
+}
+.cols p {
+  margin-top: 10px;
+  color: var(--night-soft);
+  font-size: 16px;
+  max-width: 17em;
+  text-wrap: balance;
+}
+
+/* ── 꾸미기 ── */
+.deco {
+  padding-block: 120px;
+}
+.decoCopy {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 20px 56px;
+}
+.decoCopy h2 {
+  font-size: clamp(34px, 4.4vw, 62px);
+  flex: 1 1 380px;
+}
+.decoCopy p {
+  flex: 1 1 380px;
+  font-size: 18px;
+  color: var(--soft);
+  max-width: 30em;
+}
+.lobby {
+  margin: 48px 0 0;
+}
+.lobbyScroll {
+  background: #141414;
+  border-radius: 14px;
+  overflow: hidden;
+  box-shadow: 0 40px 70px -40px rgba(20, 18, 12, 0.7);
+}
+.lobby img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.lobby figcaption {
+  margin-top: 14px;
+  font-size: 15px;
+  color: var(--soft);
+}
+
+/* ── 데스크톱 앱 ── */
+.app {
+  padding-block: 120px 110px;
+}
+.appGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+  align-items: center;
+  gap: 72px;
+}
+.appCopy {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+.appCopy h2 {
+  font-size: clamp(32px, 3.8vw, 54px);
+}
+.appCopy p {
+  color: var(--night-soft);
+  font-size: 18px;
+  max-width: 30em;
+}
+.appCopy small {
+  font-size: 14px;
+  color: var(--night-soft);
+}
+.iconStage {
+  position: relative;
+  perspective: 1100px;
+  padding: 84px 56px 0 0;
+}
+.bc {
+  margin: 0;
+}
+.bc .shot {
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, 0.04),
+    0 -20px 100px -30px rgba(79, 87, 217, 0.5);
+}
+.bc figcaption {
+  margin-top: 14px;
+  font-size: 14px;
+  color: var(--night-soft);
+  max-width: calc(100% - 230px);
+}
+/* 두께가 있는 3D 앱 아이콘 — 로고를 여러 겹 쌓아 옆면을 만든다 */
+.icon3d {
+  position: absolute;
+  left: -12px;
+  top: -26px;
+  z-index: 2;
+  width: 112px;
+  height: 112px;
+  transform-style: preserve-3d;
+  animation: sway 7s ease-in-out infinite;
+}
+.icon3d img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: 22%;
+}
+.iconSide {
+  filter: brightness(0.38) saturate(1.3);
+}
+@keyframes sway {
+  0%,
+  100% {
+    transform: rotateY(-38deg) rotateX(10deg);
+  }
+  50% {
+    transform: rotateY(38deg) rotateX(-4deg);
+  }
+}
+/* 친구창을 본뜬 종이 카드 */
+.friends {
+  position: absolute;
+  right: 0;
+  bottom: -34px;
+  z-index: 3;
+  width: min(250px, 50%);
+  background: var(--paper);
+  color: var(--ink);
+  padding: 16px 20px;
+  border-radius: 8px;
+  transform: rotateY(-16deg) rotateX(4deg);
+  transform-origin: 100% 50%;
+  box-shadow: -24px 34px 60px rgba(0, 0, 0, 0.7);
+}
+.friends h3 {
+  font-size: 15px;
+  letter-spacing: -0.02em;
+  padding-bottom: 8px;
+}
+.friends ul {
+  margin: 0;
+  padding: 0;
+}
+.friends li {
+  list-style: none;
+  padding: 9px 0;
+  border-top: 1px solid var(--rule);
+  display: grid;
+  font-size: 13px;
+}
+.friends li b {
+  font-size: 15px;
+}
+.st {
+  color: var(--soft);
+  font-weight: 600;
+}
+.st::before {
+  content: "";
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  margin-right: 7px;
+  background: #9a9ca6;
+}
+.stLive {
+  color: #0f7a3d;
+}
+.stLive::before {
+  background: #17a34a;
+}
+.stDraft {
+  color: #a8650a;
+}
+.stDraft::before {
+  background: #e0921a;
+}
+.friends em {
+  display: block;
+  font-style: normal;
+  font-size: 12px;
+  color: var(--soft);
+  padding-top: 10px;
+  border-top: 1px solid var(--rule);
+}
+.feats {
+  margin-top: 96px;
+}
+.feats li {
+  padding-bottom: 8px;
+}
+
+/* ── 마지막 ── */
+.last {
+  padding-block: 130px 150px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 40px;
+}
+.last h2 {
+  font-size: clamp(42px, 6.4vw, 100px);
+}
+.lastCta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px 24px;
+}
+.lastCta span {
+  color: var(--soft);
+  font-size: 15px;
+}
+
+/* ── 방송 중·광고 (있을 때만 보이는 띠) ── */
+.adStrip {
+  padding-block: 0 48px;
+}
+
+@media (max-width: 900px) {
+  .heroGrid {
+    grid-template-columns: minmax(0, 1fr);
+    padding-block: 28px 72px;
+  }
+  .table {
+    height: 520px;
+  }
+  .pc {
+    width: 232px;
+    height: 328px;
+    margin: -164px 0 0 -116px;
+  }
+  .pc[data-slot="l"] {
+    transform: translate3d(-96px, 20px, -40px) rotateY(20deg) rotateZ(-7deg)
+      scale(0.84);
+  }
+  .pc[data-slot="r"] {
+    transform: translate3d(96px, 20px, -40px) rotateY(-20deg) rotateZ(7deg)
+      scale(0.84);
+  }
+  .pcBody h3 {
+    font-size: 26px;
+  }
+  .hud > div {
+    padding: 10px 12px;
+  }
+  .big {
+    font-size: 30px;
+  }
+  /* 앱 구역: 아이콘이 카드를 가리지 않게 위아래로 놓는다 */
+  .appGrid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 56px;
+  }
+  .iconStage {
+    perspective: none;
+    padding: 64px 0 0 0;
+  }
+  .icon3d {
+    width: 84px;
+    height: 84px;
+    left: 8px;
+    top: -22px;
+  }
+  .bc figcaption {
+    max-width: none;
+  }
+  .friends {
+    position: relative;
+    right: auto;
+    bottom: auto;
+    width: 100%;
+    margin-top: 20px;
+    transform: none;
+    box-shadow: 0 30px 60px -30px rgba(0, 0, 0, 0.8);
+  }
+  .feats {
+    margin-top: 64px;
+  }
+}
+@media (max-width: 700px) {
+  .real {
+    padding-block: 84px 96px;
+  }
+  .stagebox {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
+  .teams {
+    width: 68%;
+    margin: -64px 0 0 auto;
+  }
+  .pair {
+    margin-top: 64px;
+  }
+  .ways {
+    margin-top: 72px;
+  }
+  .deco {
+    padding-block: 84px;
+  }
+  /* 로비 카드는 줄이면 안 보여서 옆으로 민다 */
+  .lobbyScroll {
+    overflow-x: auto;
+  }
+  .lobby img {
+    width: 760px;
+    max-width: none;
+  }
+  .last {
+    padding-block: 96px 130px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .icon3d {
+    animation: none;
+    transform: rotateY(-28deg) rotateX(8deg);
+  }
+  .pc,
+  .deck,
+  .stamp {
+    transition: none;
+  }
+}
