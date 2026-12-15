@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
-import { enabledGames, type GameTitle } from "@nexus/types";
+import { GAMES, enabledGames, type GameTitle } from "@nexus/types";
 import {
   ExternalLink,
   Loader2,
@@ -224,7 +224,11 @@ export function StreamerSettingsSection() {
     profile: StreamerProfile,
     game: GameTitle,
   ) => {
-    const current = profile.games ?? ["LOL"];
+    // 꺼진 게임(배그)은 빼고 보낸다 — 예전에 배그를 골라 둔 채널은 목록에 PUBG 가
+    // 남아 있는데, 그대로 실어 보내면 서버가 400 으로 거절해 롤도 켜고 끌 수 없다.
+    const current = (profile.games ?? ["LOL"]).filter(
+      (item) => GAMES[item].enabled,
+    );
     const next = current.includes(game)
       ? current.filter((item) => item !== game)
       : [...current, game];
@@ -291,8 +295,7 @@ export function StreamerSettingsSection() {
               </label>
             ))}
             <p className="w-full text-xs text-text-muted">
-              두 게임 모두 선택할 수 있습니다. 선택한 게임의 스트리머 목록에
-              노출됩니다.
+              선택한 게임의 스트리머 목록에 노출됩니다.
             </p>
           </fieldset>
           {/*
