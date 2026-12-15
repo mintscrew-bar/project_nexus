@@ -71,7 +71,6 @@ import {
   type PubgPlatform,
 } from "@nexus/types";
 import { RankingService } from "../ranking/ranking.service";
-import { PubgRankingService } from "../pubg/pubg-ranking.service";
 import { AttendanceService } from "../medal/attendance.service";
 import { MedalService } from "../medal/medal.service";
 import { GuildSetupFlow } from "./guild-setup";
@@ -80,7 +79,6 @@ import {
   formatCommendations,
   formatLolLeaderboardLine,
   formatNextBonus,
-  formatPubgLeaderboardLine,
   retiredGameNotice,
   retiredScheduleNotice,
   formatScore,
@@ -205,7 +203,6 @@ export class DiscordBotService implements OnModuleInit, OnModuleDestroy {
     // 아래는 봇 명령(leaderboard·stats·attendance·medal)용. 테스트에서는 생략할 수 있어
     // @Optional — 없으면 해당 명령이 "지금은 쓸 수 없다" 로 답한다.
     @Optional() private readonly rankingService?: RankingService,
-    @Optional() private readonly pubgRankingService?: PubgRankingService,
     @Optional() private readonly attendanceService?: AttendanceService,
     @Optional() private readonly medalService?: MedalService,
   ) {
@@ -2652,11 +2649,6 @@ export class DiscordBotService implements OnModuleInit, OnModuleDestroy {
     await interaction.reply({ embeds: [embed] });
   }
 
-  /** 명령 옵션 `game` — 없으면 롤 */
-  private gameOption(interaction: ChatInputCommandInteraction): GameTitle {
-    return interaction.options.getString("game") === "PUBG" ? "PUBG" : "LOL";
-  }
-
   /** 서비스가 주입되지 않은 환경(테스트 등)에서 명령이 조용히 죽지 않게 답한다 */
   private async replyUnavailable(interaction: ChatInputCommandInteraction) {
     await interaction.reply({
@@ -2731,43 +2723,8 @@ export class DiscordBotService implements OnModuleInit, OnModuleDestroy {
       return;
     }
 
-    const game = this.gameOption(interaction);
     const appUrl =
       this.configService.get("APP_URL") || "https://labs-nexus.com";
-
-    if (game === "PUBG") {
-      if (!this.pubgRankingService) return this.replyUnavailable(interaction);
-      // 배그 랭킹은 요청마다 세는 가벼운 계산이라 전체를 받아 이 사람 행을 찾는다
-      const { rankings } = await this.pubgRankingService.getRanking(1, 10_000);
-      const row = rankings.find((r) => r.userId === user.id);
-      const embed = new EmbedBuilder()
-        .setColor(Colors.Orange)
-        .setTitle(`🍗 ${user.username}의 배그 내전 기록`)
-        .setURL(gameUrl(appUrl, "ranking", "PUBG"))
-        .setTimestamp();
-      if (!row) {
-        embed.setDescription("아직 결과가 들어간 배그 내전이 없습니다.");
-      } else {
-        embed.addFields(
-          { name: "🏆 순위", value: `${row.rank}위`, inline: true },
-          { name: "🎮 참가", value: `${row.scrims}판`, inline: true },
-          { name: "🥇 1위", value: `${row.wins}회`, inline: true },
-          {
-            name: "📊 평균 순위",
-            value: `${row.averagePlacement.toFixed(1)}위`,
-            inline: true,
-          },
-          {
-            name: "🔫 판당 킬",
-            value: row.averageKills.toFixed(1),
-            inline: true,
-          },
-          { name: "⭐ 총점", value: `${row.totalPoints}점`, inline: true },
-        );
-      }
-      await interaction.reply({ embeds: [embed] });
-      return;
-    }
 
     if (!this.rankingService) return this.replyUnavailable(interaction);
     const [ranking, stats] = await Promise.all([
@@ -2862,38 +2819,21 @@ export class DiscordBotService implements OnModuleInit, OnModuleDestroy {
       return;
     }
 
-    const game = this.gameOption(interaction);
     const appUrl =
       this.configService.get("APP_URL") || "https://labs-nexus.com";
 
-    let lines: string[];
-    if (game === "PUBG") {
-      if (!this.pubgRankingService) return this.replyUnavailable(interaction);
-      const { rankings } = await this.pubgRankingService.getRanking(1, 10);
-      lines = rankings.map((r) =>
-        formatPubgLeaderboardLine({
-          rank: r.rank,
-          username: r.user?.username ?? "(탈퇴한 유저)",
-          scrims: r.scrims,
-          averagePlacement: r.averagePlacement,
-          wins: r.wins,
-          averageKills: r.averageKills,
-        }),
-      );
-    } else {
-      if (!this.rankingService) return this.replyUnavailable(interaction);
-      const { rankings } = await this.rankingService.getGlobalRanking(1, 10);
-      lines = rankings.map((r) =>
-        formatLolLeaderboardLine({
-          globalRank: r.globalRank,
-          score: r.score,
-          totalGames: r.totalGames,
-          wins: r.wins,
-          losses: r.losses,
-          username: r.user.username,
-        }),
-      );
-    }
+    if (!this.rankingService) return this.replyUnavailable(interaction);
+    const { rankings } = await this.rankingService.getGlobalRanking(1, 10);
+    const lines = rankings.map((r) =>
+      formatLolLeaderboardLine({
+        globalRank: r.globalRank,
+        score: r.score,
+        totalGames: r.totalGames,
+        wins: r.wins,
+        losses: r.losses,
+        username: r.user.username,
+      }),
+    );
 
     if (lines.length === 0) {
       await interaction.reply({
@@ -2905,18 +2845,11 @@ export class DiscordBotService implements OnModuleInit, OnModuleDestroy {
 
     const embed = new EmbedBuilder()
       .setColor(Colors.Gold)
-      .setTitle(
-        game === "PUBG"
-          ? "🏆 배그 내전 랭킹 — 상위 10명"
-          : "🏆 롤 내전 랭킹 — 상위 10명",
-      )
-      .setURL(gameUrl(appUrl, "ranking", game))
+      .setTitle("🏆 롤 내전 랭킹 — 상위 10명")
+      .setURL(gameUrl(appUrl, "ranking", "LOL"))
       .setDescription(lines.join("\n"))
       .setFooter({
-        text:
-          game === "PUBG"
-            ? "평균 순위가 낮을수록 위 · 전체 랭킹은 웹사이트에서"
-            : "점수는 50에서 시작해 승패와 개인 기여로 오르내립니다 · 전체 랭킹은 웹사이트에서",
+        text: "점수는 50에서 시작해 승패와 개인 기여로 오르내립니다 · 전체 랭킹은 웹사이트에서",
       })
       .setTimestamp();
 
