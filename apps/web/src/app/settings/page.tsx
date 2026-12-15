@@ -53,7 +53,7 @@ import { WindowSizeSection } from "./_components/WindowSizeSection";
 import { DesktopDiagnostics } from "./_components/DesktopDiagnostics";
 import { CosmeticFxSection } from "./_components/CosmeticFxSection";
 import { useRiotStore } from "@/stores/riot-store";
-import { enabledGames } from "@nexus/types";
+import { GAMES, enabledGames } from "@nexus/types";
 import { pubgApi } from "@/lib/api-client";
 import { useSfxStore } from "@/stores/sfx-store";
 import { GAME_SFX, playSfx } from "@/lib/sfx";
@@ -170,6 +170,8 @@ export default function SettingsPage() {
   const [pubgAccountCount, setPubgAccountCount] = useState(0);
 
   useEffect(() => {
+    // 꺼진 게임의 계정은 묻지 않는다 — 배그 경로가 닫혀(2026-12-14) 404 만 돌아온다.
+    if (!GAMES.PUBG.enabled) return;
     let cancelled = false;
     void (async () => {
       try {
