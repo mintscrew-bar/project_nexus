@@ -110,7 +110,7 @@ export const TRANSITION_DURATION_MS: Record<
 
 /**
  * 이름 표시 방식에 맞춘 선수 이름.
- * Riot ID 가 없는 선수(미연동·배그)는 사이트 닉네임으로 떨어진다.
+ * Riot ID 가 없는 선수(미연동)는 사이트 닉네임으로 떨어진다.
  */
 export function playerDisplayName(
   player:

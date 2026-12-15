@@ -227,7 +227,7 @@ export class RoomService {
     roomId: string,
     hostId: string,
     maxParticipants: number,
-    gameTitle: GameTitleValue = GameTitle.LOL,
+    gameTitle: string = GameTitle.LOL,
   ) {
     const numTeams = teamCountForRoom({ gameTitle, maxParticipants });
     for (let index = 0; index < numTeams; index++) {

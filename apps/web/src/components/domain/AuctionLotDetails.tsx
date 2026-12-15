@@ -160,7 +160,7 @@ export function AuctionLotDetails({
   );
   const { data: profile } = useQuery({
     queryKey: ["hoverProfile", player.id, currentGame],
-    queryFn: () => userApi.getHoverProfile(player.id, currentGame),
+    queryFn: () => userApi.getHoverProfile(player.id),
     staleTime: 10 * 60 * 1000,
     gcTime: 10 * 60 * 1000,
     enabled: Boolean(player.id),

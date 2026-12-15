@@ -49,7 +49,7 @@ export default function RoleSelectionPage() {
   const roomId = params.id as string;
 
   /**
-   * 역할 선택이 없는 게임(배그)은 이 화면에 올 일이 없다.
+   * 역할 선택이 없는 게임은 이 화면에 올 일이 없다.
    *
    * 편성 경로는 이미 건너뛰지만 주소를 직접 치거나 옛 링크를 누르면 여기로
    * 온다. 그때 라인 5개짜리 화면이 열리고, 서버는 "역할 선택 단계가

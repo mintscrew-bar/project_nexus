@@ -41,7 +41,7 @@ function getCounterColor(current: number, max: number): string {
 
 function CreateClanPageContent() {
   const router = useRouter();
-  // 배그는 2026-12-14 넥서스에서 빠졌다 — 클랜은 롤로만 만든다(`?game=pubg` 무시)
+  // 클랜은 지금 받는 게임(롤)으로만 만든다
   const gameTitle = "LOL";
   const clansHref = `/clans?game=${gameTitle.toLowerCase()}`;
   const queryClient = useQueryClient();

@@ -50,7 +50,6 @@ import {
   Megaphone,
   ArrowRight,
   Activity,
-  Crosshair,
   UserRound,
   PenLine,
   ShoppingBag,
@@ -58,9 +57,8 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useGamePrefix, useLastGamePrefix } from "@/hooks/useCurrentGame";
-import { gameFromSlug } from "@nexus/types";
+import { gameFromSlug, getGame, type GameTitle } from "@nexus/types";
 import { roomPath } from "@/lib/room-links";
-import { pubgApi, type PubgHistoryResponse } from "@/lib/api-client";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Types
@@ -82,8 +80,8 @@ interface Room {
   teamMode: string;
   isPrivate: boolean;
   participants: { id: string }[];
-  /** 대시보드에는 롤·배그 방이 섞여 나오므로 링크는 방의 게임을 따라간다 */
-  gameTitle?: "LOL" | "PUBG";
+  /** 링크는 방의 게임을 따라간다(DB 값) */
+  gameTitle?: string;
 }
 
 interface Post {
@@ -234,7 +232,7 @@ export function DashboardHero({
   primaryAccount,
   clan,
 }: {
-  gameTitle?: "LOL" | "PUBG";
+  gameTitle?: GameTitle;
   username: string;
   rooms: Room[];
   stats: UserStats | null;
@@ -242,15 +240,11 @@ export function DashboardHero({
   clan: ClanSummary | null;
 }) {
   const router = useRouter();
-  // 홈은 경로로 게임을 알 수 없다. 마지막으로 본 게임을 따라간다 —
-  // 기본 게임으로 두면 배그만 하는 사람의 링크가 전부 롤로 간다.
+  // 홈은 경로로 게임을 알 수 없다. 마지막으로 본 게임을 따라간다.
   const gamePrefix = useDashboardGamePrefix();
-  const isPubg = gameTitle === "PUBG";
-  const clanHref = `/clans?game=${isPubg ? "pubg" : "lol"}`;
+  const clanHref = `/clans?game=${getGame(gameTitle).slug}`;
   const clanMemberCount = clan?._count?.members ?? clan?.members?.length ?? 0;
-  /* 배그는 "내전"이 아니라 "스크림"이다. 전에는 라벨이 한글로 박혀 있어서
-     배그 홈에서도 "참가 가능한 내전 / 내전 기록"이라고 나왔다. */
-  const matchWord = isPubg ? "스크림" : "내전";
+  const matchWord = "내전";
   const metrics = [
     {
       label: `참가 가능한 ${matchWord}`,
@@ -273,7 +267,7 @@ export function DashboardHero({
       href: `/me?game=${gamePrefix.slice(1)}`,
     },
     {
-      label: isPubg ? "내 배그 클랜" : "내 롤 클랜",
+      label: "내 롤 클랜",
       value: clan ? `[${clan.tag}]` : "미가입",
       detail: clan
         ? `${clan.name} · ${clanMemberCount}명`
@@ -288,9 +282,7 @@ export function DashboardHero({
       className={cn(
         "relative overflow-hidden rounded-panel px-5 py-6 sm:px-7 sm:py-7",
         // 격자·광원·큰 그림자는 걷었다 — 단색 판 위에 할 일만(2026-11-19)
-        isPubg
-          ? "border border-white/[0.14] bg-[#0e0e0e]"
-          : "border border-white/[0.09] bg-[#0b0c11]",
+        "border border-white/[0.09] bg-[#0b0c11]",
       )}
     >
       <div className="grid gap-8 lg:grid-cols-[1.05fr_0.95fr] lg:items-end lg:gap-12">
@@ -302,9 +294,7 @@ export function DashboardHero({
           <p className="mt-3 max-w-xl text-sm leading-6 text-white/55">
             {rooms.length > 0
               ? `${rooms.length}개의 ${matchWord}이 참가자를 기다리고 있습니다. 로비에 합류하거나 직접 새로 시작해보세요.`
-              : isPubg
-                ? "현재 모집 중인 스크림이 없습니다. 새 로비를 열고 오늘의 라운드를 시작해보세요."
-                : "현재 모집 중인 내전이 없습니다. 새 로비를 열고 오늘의 경기를 시작해보세요."}
+              : "현재 모집 중인 내전이 없습니다. 새 로비를 열고 오늘의 경기를 시작해보세요."}
           </p>
 
           <div className="mt-5 flex flex-col gap-2 sm:flex-row">
@@ -313,9 +303,7 @@ export function DashboardHero({
               onClick={() => router.push(`${gamePrefix}/tournaments`)}
               className={cn(
                 "group inline-flex items-center justify-center gap-2 rounded-control px-5 py-3 text-sm font-bold transition-all",
-                isPubg
-                  ? "bg-accent-primary text-accent-on hover:bg-accent-hover"
-                  : "bg-white text-[#111218] hover:bg-violet-100",
+                "bg-white text-[#111218] hover:bg-violet-100",
               )}
             >
               {`참가할 ${matchWord} 찾기`}
@@ -328,9 +316,7 @@ export function DashboardHero({
               }
               className={cn(
                 "inline-flex items-center justify-center gap-2 rounded-control border px-5 py-3 text-sm font-bold text-white/75 transition-colors hover:text-white",
-                isPubg
-                  ? "border-white/20 bg-transparent hover:border-accent-primary/60 hover:bg-accent-primary/[0.08]"
-                  : "border-white/10 bg-white/[0.04] hover:border-violet-300/25 hover:bg-violet-300/[0.08]",
+                "border-white/10 bg-white/[0.04] hover:border-violet-300/25 hover:bg-violet-300/[0.08]",
               )}
             >
               <Plus className="h-4 w-4" />
@@ -339,7 +325,7 @@ export function DashboardHero({
           </div>
 
           {/* 클랜은 오른쪽 「내 현황」에 있어 칩을 뺐다. Riot 계정은 안 했을 때만 권한다 */}
-          {!isPubg && !primaryAccount && (
+          {!primaryAccount && (
             <button
               type="button"
               onClick={() =>
@@ -389,10 +375,9 @@ export function DashboardHero({
   );
 }
 
-function QuickActions({ gameTitle }: { gameTitle?: "LOL" | "PUBG" }) {
+function QuickActions({ gameTitle }: { gameTitle?: GameTitle }) {
   const router = useRouter();
-  // 홈은 경로로 게임을 알 수 없다. 마지막으로 본 게임을 따라간다 —
-  // 기본 게임으로 두면 배그만 하는 사람의 링크가 전부 롤로 간다.
+  // 홈은 경로로 게임을 알 수 없다. 마지막으로 본 게임을 따라간다.
   const gamePrefix = useDashboardGamePrefix();
   // 위 히어로에 이미 있는 것(방 만들기·내 클랜·내 전적)은 빼고, 거기 없는 곳으로만 보낸다.
   // 아이콘마다 다른 색 칸을 두던 것도 걷었다 — 같은 무게의 바로가기 넷이다(2026-11-19).
@@ -405,10 +390,7 @@ function QuickActions({ gameTitle }: { gameTitle?: "LOL" | "PUBG" }) {
     },
     {
       label: "랭킹",
-      description:
-        gameTitle === "PUBG"
-          ? "스크림 순위를 확인해요"
-          : "내전 순위를 확인해요",
+      description: "내전 순위를 확인해요",
       icon: Trophy,
       href: `${gamePrefix}/ranking`,
     },
@@ -779,8 +761,7 @@ function MyStatsCard({
   positionStats: PositionStat[];
 }) {
   const router = useRouter();
-  // 홈은 경로로 게임을 알 수 없다. 마지막으로 본 게임을 따라간다 —
-  // 기본 게임으로 두면 배그만 하는 사람의 링크가 전부 롤로 간다.
+  // 홈은 경로로 게임을 알 수 없다. 마지막으로 본 게임을 따라간다.
   const gamePrefix = useDashboardGamePrefix();
   const winRate = stats?.winRate ?? 0;
   const topPositions = positionStats.slice(0, 3);
@@ -978,8 +959,7 @@ function MyStatsCard({
 
 function ActiveRoomsCard({ rooms }: { rooms: Room[] }) {
   const router = useRouter();
-  // 홈은 경로로 게임을 알 수 없다. 마지막으로 본 게임을 따라간다 —
-  // 기본 게임으로 두면 배그만 하는 사람의 링크가 전부 롤로 간다.
+  // 홈은 경로로 게임을 알 수 없다. 마지막으로 본 게임을 따라간다.
   const gamePrefix = useDashboardGamePrefix();
 
   return (
@@ -1354,58 +1334,20 @@ function DashboardSkeleton() {
   );
 }
 
-function PubgStatsCard({ history }: { history: PubgHistoryResponse | null }) {
-  const summary = history?.summary;
-  const stats = [
-    ["스크림", summary?.scrimCount ?? 0],
-    [
-      "평균 순위",
-      summary?.averageScrimRank
-        ? `${summary.averageScrimRank.toFixed(1)}위`
-        : "-",
-    ],
-    [
-      "평균 킬",
-      summary?.averageKillsPerRound
-        ? summary.averageKillsPerRound.toFixed(1)
-        : "-",
-    ],
-    ["킬내기 승", summary?.killMatchWins ?? 0],
-  ];
-  return (
-    <div className="rounded-panel border border-white/[0.06] bg-white/[0.03] p-5">
-      <div className="mb-5 flex items-center gap-3">
-        <div className="flex h-8 w-8 items-center justify-center rounded-control bg-amber-300/10 text-amber-200">
-          <Crosshair className="h-4 w-4" />
-        </div>
-        <h2 className="font-bold text-white">내 PUBG 전적</h2>
-      </div>
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        {stats.map(([label, value]) => (
-          <div key={label} className="rounded-control bg-black/20 p-4">
-            <p className="text-xs text-white/45">{label}</p>
-            <p className="mt-2 text-2xl font-black text-white">{value}</p>
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-}
-
 // ─────────────────────────────────────────────────────────────────────────────
 // DashboardContent
 // ─────────────────────────────────────────────────────────────────────────────
 
 export function DashboardContent({
   gameTitle,
-}: { gameTitle?: "LOL" | "PUBG" } = {}) {
+}: { gameTitle?: GameTitle } = {}) {
   const { user, isAuthenticated } = useAuthStore();
   const { primaryAccount, fetchAccounts } = useRiotStore();
 
   // 로그인 직후 riot 계정 목록 1회 동기화
   useEffect(() => {
-    if (isAuthenticated && gameTitle !== "PUBG") fetchAccounts();
-  }, [isAuthenticated, fetchAccounts, gameTitle]);
+    if (isAuthenticated) fetchAccounts();
+  }, [isAuthenticated, fetchAccounts]);
 
   const enabled = isAuthenticated && !!user?.id;
 
@@ -1506,13 +1448,6 @@ export function DashboardContent({
       enabled,
     });
 
-  const { data: pubgHistory = null } = useQuery<PubgHistoryResponse | null>({
-    queryKey: ["dashboard", "pubgHistory", user?.id],
-    queryFn: () => pubgApi.getHistory(user!.id).catch(() => null),
-    staleTime: 5 * 60 * 1000,
-    enabled: enabled && gameTitle === "PUBG",
-  });
-
   const isDataLoading =
     enabled &&
     (isStatsLoading ||
@@ -1554,16 +1489,12 @@ export function DashboardContent({
 
       {/* 내 전적 */}
       <div data-tour="home-my-stats">
-        {gameTitle === "PUBG" ? (
-          <PubgStatsCard history={pubgHistory} />
-        ) : (
-          <MyStatsCard
-            stats={userStats}
-            primaryAccount={primaryAccount}
-            championStats={championStats}
-            positionStats={positionStats}
-          />
-        )}
+        <MyStatsCard
+          stats={userStats}
+          primaryAccount={primaryAccount}
+          championStats={championStats}
+          positionStats={positionStats}
+        />
       </div>
 
       {/* 인기글 + 공지사항 */}

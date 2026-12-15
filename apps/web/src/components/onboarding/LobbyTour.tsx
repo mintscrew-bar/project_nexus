@@ -18,20 +18,18 @@ const EYEBROW = "로비 가이드";
  * discord-voice.service validateVoicePresence 기준이다 — "준비한 참가자"만
  * 보고, 봇이 채널을 조회하지 못하면 검사를 건너뛴다.
  *
- * 게임마다 팀 인원(롤 5명, 배그 4명)과 "정원이 꽉 차야 하는가"가 달라서
+ * 게임마다 팀 인원과 "정원이 꽉 차야 하는가"가 달라서
  * 해당 단계만 게임별로 갈린다.
  */
 
 /** 시작 조건 — 게임마다 숫자와 규칙이 다르다 */
 const START_RULES: Record<GameTitle, string> = {
   LOL: "방장만 시작할 수 있고, 선수 전원이 준비해야 합니다. 자동 밸런스와 자유 팀 선택은 정원이 꽉 차야 하고, 자유 팀 선택은 팀마다 5명씩 맞아야 합니다. 경매는 최소 4명, 스네이크는 최소 10명이면 정원이 덜 차도 시작됩니다.",
-  PUBG: "방장만 시작할 수 있고, 선수 전원이 준비해야 합니다. 배그는 어떤 편성 방식이든 정원이 꽉 차야 시작되고, 자유 팀 선택은 스쿼드마다 4명씩 맞아야 합니다.",
 };
 
 /** 입장 규칙 — 필요한 게임 계정만 다르다 */
 const JOIN_ACCOUNT: Record<GameTitle, string> = {
   LOL: "Riot 계정",
-  PUBG: "PUBG 계정",
 };
 
 function buildSteps(game: GameTitle): GuidedTourStep[] {
@@ -89,7 +87,6 @@ function buildSteps(game: GameTitle): GuidedTourStep[] {
 // GuidedTour 는 steps 참조가 바뀌면 시작 로직을 다시 돌리므로 게임마다 한 번만 만든다.
 const STEPS: Record<GameTitle, GuidedTourStep[]> = {
   LOL: buildSteps("LOL"),
-  PUBG: buildSteps("PUBG"),
 };
 
 export function LobbyTour({ gameTitle }: { gameTitle?: GameTitle }) {

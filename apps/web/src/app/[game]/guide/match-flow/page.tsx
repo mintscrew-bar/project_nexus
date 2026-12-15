@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 import { Brackets, Flag, Gamepad2, Trophy } from "lucide-react";
 import { guideGame, guideUrl } from "@/lib/guide-links";
 import { GuideFigure, GuidePageLayout, GuideSection, GuideStep, InfoCard } from "../_components/GuidePageLayout";
-import { PubgMatchFlowGuide } from "../_content/pubg";
 
 /**
  * 가이드는 게임마다 문안이 다르다. canonical 을 게임 경로로 내지 않으면
@@ -15,7 +14,7 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const game = guideGame((await params).game);
   return {
-    title: game === "PUBG" ? "경기 진행 가이드 (배그) — Nexus" : "경기 진행 가이드 — Nexus",
+    title: "경기 진행 가이드 — Nexus",
     description: "역할 선택, 대진표 생성, 경기 시작과 결과 기록 순서를 안내합니다.",
     alternates: { canonical: guideUrl("/guide/match-flow", game) },
   };
@@ -76,11 +75,6 @@ function LolMatchFlowGuidePage() {
   );
 }
 
-export default async function GuidePage({
-  params,
-}: {
-  params: Promise<{ game: string }>;
-}) {
-  const game = guideGame((await params).game);
-  return game === "PUBG" ? <PubgMatchFlowGuide /> : <LolMatchFlowGuidePage />;
+export default function GuidePage() {
+  return <LolMatchFlowGuidePage />;
 }

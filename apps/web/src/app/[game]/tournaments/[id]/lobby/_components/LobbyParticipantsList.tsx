@@ -16,7 +16,6 @@ import { useCosmeticLoadouts } from "@/components/cosmetics/useCosmeticLoadouts"
 /**
  * 대기석에 한 번에 그리는 인원.
  *
- * 롤은 10~40명이라 전부 펼쳐도 됐지만 배그는 64~100명이다.
  * 카드마다 호버 프로필 조회가 걸려 있어 전부 펼치면 스크롤만으로도 부하가 크다.
  */
 const WAITING_LIST_CHUNK = 40;
@@ -82,7 +81,7 @@ export function LobbyParticipantsList({
   const isCards = layout === "cards";
   const cardSize = portraitCardSize(room.maxParticipants);
   const [expandedWaiting, setExpandedWaiting] = useState(false);
-  // 팀이 많으면(배그 16팀) 카드가 세로로 끝없이 늘어난다. 접었다 펼 수 있게 둔다.
+  // 팀이 많으면 카드가 세로로 끝없이 늘어난다. 접었다 펼 수 있게 둔다.
   const [collapsedTeams, setCollapsedTeams] = useState<Set<string>>(
     () => new Set(),
   );
@@ -93,12 +92,9 @@ export function LobbyParticipantsList({
       else next.add(teamId);
       return next;
     });
-  // 팀 정원은 게임과 모드마다 다르다 — 롤 5인, 배그 배틀로얄 4인 스쿼드,
-  // 킬내기는 정원을 반으로 나눈 값(3대3~8대8).
-  // 게임 기본값만 보면 8대8 깐부킬내기가 팀당 4명에서 "가득 참"으로 잠긴다.
+  // 팀 정원은 게임마다 다르다 — 게임 정의에서 읽는다.
   const teamSize = teamSizeForRoom({
     gameTitle: room.gameTitle,
-    pubgGameMode: room.pubgGameMode,
     maxParticipants: room.maxParticipants,
   });
   const manualTeams = room.teamMode === "MANUAL_TEAM" ? (room.teams ?? []) : [];
@@ -171,7 +167,7 @@ export function LobbyParticipantsList({
               나가기」로 대기석으로 돌아올 수 있어요.
             </p>
           </div>
-          {/* 팀이 많아지면 2열로는 카드가 세로로 끝없이 늘어난다(배그 16팀). */}
+          {/* 팀이 많아지면 2열로는 카드가 세로로 끝없이 늘어난다. */}
           <div
             className={
               manualTeams.length > 8

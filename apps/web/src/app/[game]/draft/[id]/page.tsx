@@ -61,8 +61,7 @@ export default function SnakeDraftPage() {
     if (hasRedirected.current) return;
     if (draftState?.status === "COMPLETED") {
       hasRedirected.current = true;
-      // 배그에는 역할 선택 단계가 없다. 게임에 맞는 다음 화면으로 보낸다 —
-      // 고정해 두면 배그 드래프트가 끝나고 롤 역할 선택 화면이 열린다.
+      // 다음 화면은 게임에 따라 갈린다(역할 선택이 없는 게임은 곧바로 대진표).
       router.push(
         afterTeamsPath(
           { id: draftId, gameTitle: game, teamMode: "SNAKE_DRAFT" },

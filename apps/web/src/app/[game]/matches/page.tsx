@@ -4,7 +4,6 @@ import { userProfilePath } from "@/lib/profile-routes";
 import { Suspense, useState, useEffect, useRef } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { useGamePrefix } from "@/hooks/useCurrentGame";
-import { PubgMatchesPage } from "./_PubgMatchesPage";
 import Image from "next/image";
 import type { LucideIcon } from "lucide-react";
 import {
@@ -552,14 +551,8 @@ function LolMatchesPage() {
   );
 }
 
-/**
- * 게임별 전적 화면.
- *
- * 롤은 소환사 검색 중심, 배그는 Nexus 내전 기록 중심이라 화면이 아예 다르다.
- * 같은 컴포넌트에 조건문을 뿌리는 대신 통째로 갈아끼운다.
- */
+/** 전적 화면. 게임마다 화면이 달라 게임별 컴포넌트를 통째로 둔다. */
 export default function MatchesPage() {
-  const pathname = usePathname();
   // 앱에선 전적 탭을 누르면 검색 첫 화면 대신 내 전적이 바로(시안 R2). 「?view=search」면 검색 화면
   const desktop = useDesktopMode();
   const loggedIn = useAuthStore((s) => s.isAuthenticated);
@@ -567,21 +560,8 @@ export default function MatchesPage() {
   const wantsSearch =
     isClient &&
     new URLSearchParams(window.location.search).get("view") === "search";
-  if (!pathname.startsWith("/pubg/") && desktop && loggedIn && !wantsSearch) {
+  if (desktop && loggedIn && !wantsSearch) {
     return <DesktopRecords />;
   }
-  return pathname.startsWith("/pubg/") ? (
-    // PubgMatchesPage 가 useSearchParams(?user=)를 쓰므로 Suspense 가 필요하다.
-    <Suspense
-      fallback={
-        <div className="flex flex-1 items-center justify-center py-24">
-          <LoadingSpinner />
-        </div>
-      }
-    >
-      <PubgMatchesPage />
-    </Suspense>
-  ) : (
-    <LolMatchesPage />
-  );
+  return <LolMatchesPage />;
 }

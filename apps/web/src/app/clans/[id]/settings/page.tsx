@@ -94,7 +94,8 @@ interface Clan {
   id: string;
   name: string;
   tag: string;
-  gameTitle: "LOL" | "PUBG";
+  /** DB 에서 온 값 */
+  gameTitle: string;
   description: string | null;
   logo: string | null;
   banner: string | null;

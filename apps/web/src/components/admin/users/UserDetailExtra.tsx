@@ -77,7 +77,7 @@ export function SignupLoginFields({ detail }: { detail: AdminUserDetail }) {
   );
 }
 
-/** 기본 탭 — 데스크톱 앱 기기·배그 계정 */
+/** 기본 탭 — 데스크톱 앱 기기 */
 export function LinkedSections({ detail }: { detail: AdminUserDetail }) {
   return (
     <>
@@ -106,32 +106,6 @@ export function LinkedSections({ detail }: { detail: AdminUserDetail }) {
                 </span>
                 <span className="whitespace-nowrap text-text-muted">
                   최근 {when(d.lastSeenAt)}
-                </span>
-              </div>
-            ))}
-          </div>
-        )}
-      </Section>
-      <Section title="배그 계정">
-        {detail.pubgAccounts.length === 0 ? (
-          <p className="text-xs text-text-muted">연동된 계정 없음</p>
-        ) : (
-          <div className="space-y-1.5">
-            {detail.pubgAccounts.map((a) => (
-              <div
-                key={a.id}
-                className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-bg-tertiary/50 px-3 py-2 text-xs"
-              >
-                <span className="font-medium text-text-primary">
-                  {a.playerName}
-                  {a.isPrimary && (
-                    <span className="ml-2 text-accent-primary">주 계정</span>
-                  )}
-                </span>
-                <span className="text-text-muted">
-                  {[a.nexusTier ?? a.pubgTier, a.verificationStatus]
-                    .filter(Boolean)
-                    .join(" · ")}
                 </span>
               </div>
             ))}

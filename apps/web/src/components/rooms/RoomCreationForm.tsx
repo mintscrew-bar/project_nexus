@@ -34,16 +34,7 @@ import {
   type SeriesPreset,
 } from "@nexus/types";
 import type { GameTitle } from "@nexus/types";
-import { killMatchSizeOptions, roomSizeOptions } from "@/lib/room-size-options";
-import {
-  DEFAULT_PUBG_GAME_MODE,
-  PUBG_PLATFORM_LABELS,
-  getPubgGameMode,
-  isValidPubgRoomSize,
-  pubgGameModes,
-  type PubgGameMode,
-  type PubgPlatform,
-} from "@nexus/types";
+import { roomSizeOptions } from "@/lib/room-size-options";
 import { useGamePrefix } from "@/hooks/useCurrentGame";
 import { RoomCreationTour } from "@/components/onboarding/RoomCreationTour";
 import { useQuery } from "@tanstack/react-query";
@@ -63,8 +54,7 @@ type DiscordGuildOption = {
 /**
  * 팀 구성 모드 목록.
  *
- * 설명 문안이 게임마다 다르다(배그에는 라인 선택도 대진표도 없다).
- * 모듈 상수로 두면 롤 문안이 배그 화면에 그대로 박힌다.
+ * 설명 문안이 게임마다 다르다. 모듈 상수로 두지 않고 게임별 문안을 받아 만든다.
  */
 const buildTeamModes = (
   guides: Record<TeamMode, { summary: string }>,
@@ -110,37 +100,13 @@ export function RoomCreationForm({
   const { createRoom, isLoading, error } = useRoomStore();
   const { user, isAuthenticated, isLoading: authLoading } = useAuthStore();
   const [name, setName] = useState("");
-  const [killMatchDurationMinutes, setKillMatchDurationMinutes] = useState(60);
-  /**
-   * 총 경기 수는 **문자열로** 들고 있는다.
-   *
-   * 숫자로 두고 `Number(값) || 1` 로 받으면 칸을 비우는 순간 1로 튕겨서
-   * "12"를 치려고 지우면 "1"이 남고 "112"가 된다. 빈 칸을 그대로 두고
-   * 제출할 때 검사한다.
-   */
-  const [battleRoyaleRounds, setBattleRoyaleRounds] = useState("3");
-  const [pubgPlatform, setPubgPlatform] = useState<PubgPlatform>("STEAM");
-  // 배그는 경기 모드에 따라 정원과 고를 수 있는 팀 편성이 달라진다.
-  const [pubgGameMode, setPubgGameMode] = useState<PubgGameMode>(
-    DEFAULT_PUBG_GAME_MODE,
-  );
   const game = GAMES[gameTitle];
   // 팀 구성 설명은 게임마다 다르다. 방을 만들 게임 기준으로 고른다 —
   // 이 폼은 경로가 아니라 고른 게임을 따라간다.
   const TEAM_MODES = buildTeamModes(teamModeGuides(gameTitle));
-  // 모드마다 참가 정원 선택지는 다르지만 배그 팀 인원은 항상 4명이다.
-  const playerOptions =
-    gameTitle !== "PUBG"
-      ? roomSizeOptions(gameTitle)
-      : pubgGameMode === "KILL_MATCH"
-        ? killMatchSizeOptions()
-        : roomSizeOptions(gameTitle).filter((option) =>
-            isValidPubgRoomSize(option.value, pubgGameMode),
-          );
+  const playerOptions = roomSizeOptions(gameTitle);
   const [maxParticipants, setMaxParticipants] = useState(
-    gameTitle === "PUBG"
-      ? (getPubgGameMode(DEFAULT_PUBG_GAME_MODE).roomSizes[0] ?? 16)
-      : (game.roomSizes[0] ?? 10),
+    game.roomSizes[0] ?? 10,
   );
   const [teamMode, setTeamMode] = useState<TeamMode>("AUCTION");
   const [isPrivate, setIsPrivate] = useState(false);
@@ -216,32 +182,6 @@ export function RoomCreationForm({
     setSeriesPreset(normalizeSeriesPreset(seriesPreset, nextTeams));
   };
 
-  /**
-   * 경기 모드가 바뀌면 정원 선택지가 통째로 달라진다
-   * (킬내기는 8명 고정, 배틀로얄은 16명부터).
-   * 이전 정원이 새 모드에서 유효하지 않으면 그 모드의 첫 정원으로 옮긴다.
-   */
-  const parsedRounds = Number(battleRoyaleRounds);
-  const roundsValid =
-    battleRoyaleRounds.trim() !== "" &&
-    Number.isInteger(parsedRounds) &&
-    parsedRounds >= 1 &&
-    parsedRounds <= 20;
-  const needsRounds = gameTitle === "PUBG" && pubgGameMode === "BATTLE_ROYALE";
-
-  const handlePubgModeChange = (mode: PubgGameMode) => {
-    setPubgGameMode(mode);
-    const sizes = getPubgGameMode(mode).roomSizes;
-    if (!sizes.includes(maxParticipants)) {
-      handleParticipantChange(sizes[0] ?? 16);
-    }
-    // 자유 매치는 수동 팀 배정만 쓴다.
-    const allowed = getPubgGameMode(mode).teamModes;
-    if (!allowed.includes(teamMode as never)) {
-      setTeamMode(allowed[0] as TeamMode);
-    }
-  };
-
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMessage(null);
@@ -251,26 +191,12 @@ export function RoomCreationForm({
       return;
     }
 
-    // 빈 칸을 그대로 둘 수 있게 했으므로 제출에서 막는다.
-    if (needsRounds && !roundsValid) {
-      setErrorMessage(
-        battleRoyaleRounds.trim() === ""
-          ? "총 경기 수를 입력해야 방을 만들 수 있습니다"
-          : "총 경기 수는 1~20 사이의 정수로 입력해주세요",
-      );
-      return;
-    }
-
     const selectedOption = playerOptions.find(
       (opt) => opt.value === maxParticipants,
     );
     const roomData = {
       name: name.trim(),
       gameTitle,
-      pubgPlatform: gameTitle === "PUBG" ? pubgPlatform : undefined,
-      pubgGameMode: gameTitle === "PUBG" ? pubgGameMode : undefined,
-      killMatchDurationMinutes,
-      battleRoyaleRounds: parsedRounds,
       maxParticipants,
       teamMode: teamMode,
       password: isPrivate ? password : undefined,
@@ -358,73 +284,6 @@ export function RoomCreationForm({
                 {name.length}/50자
               </p>
             </div>
-            {gameTitle === "PUBG" && (
-              <div data-tour="room-create-platform">
-                <label
-                  htmlFor="pubgPlatform"
-                  className="block text-text-primary text-sm font-semibold mb-2"
-                >
-                  플랫폼
-                </label>
-                <select
-                  id="pubgPlatform"
-                  value={pubgPlatform}
-                  onChange={(e) =>
-                    setPubgPlatform(e.target.value as "STEAM" | "KAKAO")
-                  }
-                  className="w-full input"
-                >
-                  <option value="STEAM">Steam (스팀 배틀그라운드)</option>
-                  <option value="KAKAO">Kakao (카카오 배틀그라운드)</option>
-                </select>
-                <p className="mt-1 text-xs text-text-tertiary">
-                  목록·공지에 [{PUBG_PLATFORM_LABELS[pubgPlatform].short}]
-                  표시가 붙습니다. 스배와 카배는 같이 플레이할 수 없습니다.
-                </p>
-              </div>
-            )}
-            {gameTitle === "PUBG" && (
-              <div data-tour="room-create-game-mode">
-                <label
-                  htmlFor="pubgGameMode"
-                  className="block text-text-primary text-sm font-semibold mb-2"
-                >
-                  경기 모드
-                </label>
-                {/*
-              경기 모드는 참가 인원과 같은 카드로 고른다.
-              드롭다운은 열기 전까지 선택지가 안 보여서, 배그에서 가장 먼저
-              정해야 하는 값을 정작 가장 안 보이게 둔다. 모드마다 정원과
-              결과 처리가 통째로 달라지므로 설명을 함께 보여야 한다.
-            */}
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  {pubgGameModes().map((mode) => (
-                    <button
-                      key={mode.mode}
-                      type="button"
-                      onClick={() => handlePubgModeChange(mode.mode)}
-                      aria-pressed={pubgGameMode === mode.mode}
-                      className={`rounded-lg border-2 p-3 text-left transition-all ${
-                        pubgGameMode === mode.mode
-                          ? "border-accent-primary bg-accent-primary/10"
-                          : "border-bg-tertiary bg-bg-tertiary/50 hover:border-bg-elevated"
-                      }`}
-                    >
-                      <div className="font-bold text-text-primary">
-                        {mode.label}
-                      </div>
-                      <div className="mt-1 text-xs leading-5 text-text-secondary">
-                        {mode.description}
-                      </div>
-                      <div className="mt-1 text-xs text-accent-primary">
-                        {mode.roomSizes[0]}~
-                        {mode.roomSizes[mode.roomSizes.length - 1]}명
-                      </div>
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
           </div>
 
           {/* Discord 서버 선택 */}
@@ -606,60 +465,6 @@ export function RoomCreationForm({
             )}
 
           {/* 팀 구성 방식 */}
-          {gameTitle === "PUBG" && pubgGameMode === "BATTLE_ROYALE" && (
-            <label
-              data-tour="room-create-length"
-              className="block text-sm text-text-primary"
-            >
-              총 경기 수
-              <input
-                type="number"
-                min={1}
-                max={20}
-                className="input mt-2"
-                value={battleRoyaleRounds}
-                onChange={(e) => setBattleRoyaleRounds(e.target.value)}
-                aria-invalid={!roundsValid}
-              />
-              {roundsValid ? (
-                <span className="mt-2 block text-text-secondary">
-                  {maxParticipants}명 · {maxParticipants / 4}팀이 탈락 없이{" "}
-                  {parsedRounds}판 모두 참가합니다. 킬·순위 점수를 합산해 최종
-                  순위를 정합니다.
-                </span>
-              ) : (
-                <span className="mt-2 block text-accent-danger">
-                  {battleRoyaleRounds.trim() === ""
-                    ? "총 경기 수를 입력해야 방을 만들 수 있습니다."
-                    : "총 경기 수는 1~20 사이의 정수로 입력해주세요."}
-                </span>
-              )}
-            </label>
-          )}
-          {gameTitle === "PUBG" && pubgGameMode === "KILL_MATCH" && (
-            <label
-              data-tour="room-create-length"
-              className="block text-sm text-text-primary"
-            >
-              킬내기 진행시간
-              <select
-                className="input mt-2"
-                value={killMatchDurationMinutes}
-                onChange={(e) =>
-                  setKillMatchDurationMinutes(Number(e.target.value))
-                }
-              >
-                {[30, 60, 90, 120, 180, 240].map((minutes) => (
-                  <option key={minutes} value={minutes}>
-                    {minutes}분
-                  </option>
-                ))}
-              </select>
-              <span className="mt-2 block text-text-secondary">
-                제한시간 안에 시작한 경기는 종료 후에도 자동 집계합니다.
-              </span>
-            </label>
-          )}
         </div>
 
         <div className="space-y-6">
@@ -668,11 +473,8 @@ export function RoomCreationForm({
               <Trophy className="w-4 h-4 inline mr-2" />팀 구성 방식
             </label>
             <div className="space-y-3">
-              {/* 배그는 경기 모드가 팀 편성 선택지를 더 좁힌다(자유 매치는 수동 배정만). */}
               {TEAM_MODES.filter((mode) =>
-                gameTitle === "PUBG"
-                  ? getPubgGameMode(pubgGameMode).teamModes.includes(mode.value)
-                  : game.teamModes.includes(mode.value),
+                game.teamModes.includes(mode.value),
               ).map((mode) => (
                 <div
                   key={mode.value}
@@ -847,24 +649,8 @@ export function RoomCreationForm({
                   className="w-full input text-sm"
                 >
                   <option value="RANDOM">랜덤 선정</option>
-                  <option value="TIER">
-                    {gameTitle === "PUBG"
-                      ? "등록 점수 기준 (상위 N명)"
-                      : "고도화 점수 기준 (상위 N명)"}
-                  </option>
-                  {gameTitle === "PUBG" && (
-                    <>
-                      <option value="MANUAL">방장 직접 지명</option>
-                      <option value="VOLUNTEER">자원 모집</option>
-                    </>
-                  )}
+                  <option value="TIER">고도화 점수 기준 (상위 N명)</option>
                 </select>
-                {gameTitle === "PUBG" && (
-                  <p className="mt-1 text-xs text-text-tertiary">
-                    팀장은 고도화 점수 기준으로 정하거나 방장이 직접 지정합니다.
-                    점수가 없는 계정은 자동 선정 점수에서 제외됩니다.
-                  </p>
-                )}
               </div>
 
               <div>
@@ -1089,7 +875,6 @@ export function RoomCreationForm({
         (() => {
           const isDiscordError = errorMessage.includes("DISCORD_NOT_LINKED");
           const isRiotError = errorMessage.includes("RIOT_NOT_LINKED");
-          const isPubgError = errorMessage.includes("PUBG_NOT_LINKED");
           const displayMessage = errorMessage.includes("::")
             ? errorMessage.split("::")[1]
             : errorMessage;
@@ -1117,14 +902,6 @@ export function RoomCreationForm({
                       className="inline-block text-sm text-accent-primary hover:underline"
                     >
                       Riot 계정 연동하기 →
-                    </Link>
-                  )}
-                  {isPubgError && (
-                    <Link
-                      href="/settings/game-accounts/pubg"
-                      className="inline-block text-sm text-accent-primary hover:underline"
-                    >
-                      PUBG 계정 등록하기 →
                     </Link>
                   )}
                 </div>

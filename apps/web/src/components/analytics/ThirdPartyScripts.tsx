@@ -10,7 +10,7 @@ import { GAMES, GAME_TITLES } from "@nexus/types";
 import { withoutGamePrefix } from "@/lib/game-links";
 import { useDesktopBridge } from "@/hooks/useDesktopBridge";
 
-/** 게임 프리픽스 아래로 옮겨간 비공개 화면 (`/lol/auction`, `/pubg/draft` …) */
+/** 게임 프리픽스 아래로 옮겨간 비공개 화면 (`/lol/auction`, `/lol/draft` …) */
 const GAME_SCOPED_PRIVATE = ["profile", "role-selection", "draft", "auction"];
 
 const PRIVATE_ROUTE_PREFIXES = [

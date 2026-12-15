@@ -31,7 +31,6 @@ export function ParticipantCard({
   setKickTarget,
 }: any) {
   const riot = p.riotAccount;
-  const pubg = p.pubgAccount;
   const mainRole = riot?.mainRole || null;
   const subRole = riot?.subRole || null;
   const displayTier = getRoleTier(riot, mainRole);
@@ -81,7 +80,7 @@ export function ParticipantCard({
               <Crown className="h-3.5 w-3.5 text-accent-gold flex-shrink-0" />
             )}
             <span className="font-semibold text-sm text-text-primary truncate">
-              {riot ? riot.gameName : pubg ? pubg.playerName : p.username}
+              {riot ? riot.gameName : p.username}
             </span>
             {riot && (
               <span className="text-xs text-text-tertiary flex-shrink-0">
@@ -101,16 +100,6 @@ export function ParticipantCard({
                 />
               </span>
             )}
-            {pubg && (
-              <span className="flex-shrink-0 rounded bg-accent-primary/10 px-1.5 py-0.5 text-[10px] font-bold text-accent-primary">
-                {/* 매치가 나온 샤드. 미확인은 등록 직후이거나 최근 2주 매치가 없는 계정이다. */}
-                {pubg.lastMatchShard === "STEAM"
-                  ? "스배"
-                  : pubg.lastMatchShard === "KAKAO"
-                    ? "카배"
-                    : "플랫폼 미확인"}
-              </span>
-            )}
             {/^testbot_\d+$/.test(p.username) && (
               <span className="text-[9px] font-bold bg-bg-secondary text-text-muted px-1 py-0.5 rounded border border-bg-elevated flex-shrink-0">
                 BOT
@@ -121,14 +110,6 @@ export function ParticipantCard({
             {riot && (
               <span className="text-[11px] text-text-tertiary truncate">
                 {p.username}
-              </span>
-            )}
-            {pubg && (
-              <span className="text-[11px] text-text-tertiary">
-                {/* PUBG API 에 소유권 인증이 없다. 항상 미검증이며 그렇게 표시한다. */}
-                미검증
-                {pubg.pubgTier ? ` · PUBG ${pubg.pubgTier}` : ""}
-                {pubg.nexusTier ? ` · NEXUS ${pubg.nexusTier}` : ""}
               </span>
             )}
             {(mainRole || subRole) && (

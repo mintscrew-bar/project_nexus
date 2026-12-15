@@ -79,16 +79,13 @@ export interface Room {
   bracketFormat?: string;
   // 다전제 프리셋 (@nexus/types의 SeriesPreset 키)
   seriesPreset?: string | null;
-  killMatchDurationMinutes?: number;
-  battleRoyaleRounds?: number;
-  /** 방이 속한 게임. 로비 링크·팀 인원·표시 항목이 여기서 갈린다. */
-  gameTitle?: "LOL" | "PUBG";
+  /**
+   * 방이 속한 게임. 로비 링크·팀 인원·표시 항목이 여기서 갈린다.
+   * DB 에서 온 값이라 지금 받지 않는 게임일 수도 있다(getGame 으로 읽는다).
+   */
+  gameTitle?: string;
   /** 방 Discord 대기실 음성 채널 링크. 채널이 아직 없으면 null */
   discordLobbyUrl?: string | null;
-  /** 배그 방에서만 채워진다 — 스팀(스배) / 카카오(카배) */
-  pubgPlatform?: "STEAM" | "KAKAO" | null;
-  /** 배그 방에서만 — 편성 뒤에 대진표로 갈지 스크림으로 갈지가 여기서 갈린다 */
-  pubgGameMode?: "KILL_MATCH" | "BATTLE_ROYALE" | "FREE_MATCH" | null;
 }
 
 interface ChatMessage {
@@ -119,8 +116,6 @@ export interface RoomSettingsDto {
   bracketFormat?: string;
   // 다전제 프리셋
   seriesPreset?: string;
-  killMatchDurationMinutes?: number;
-  battleRoyaleRounds?: number;
 }
 
 // 게임 시작 실패 시 서버에서 내려오는 에러 응답 타입

@@ -5,8 +5,7 @@ import { gamePath, useNavigationGame } from "@/hooks/useCurrentGame";
 import { scopedSectionPath } from "@/lib/scoped-section-routes";
 
 export function Footer() {
-  // 가이드는 게임마다 다른 글이다. 기본 게임으로 박아 두면 배그 화면 하단의
-  // "가이드"가 롤 가이드로 간다.
+  // 가이드는 게임마다 다른 글이라 지금 보고 있는 게임의 가이드로 보낸다.
   const game = useNavigationGame();
 
   return (

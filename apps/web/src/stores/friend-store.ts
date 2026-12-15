@@ -35,8 +35,8 @@ export interface ClanBrief {
   id: string;
   name: string;
   tag: string;
-  /** 클랜은 게임마다 따로라 [롤]/[배그] 를 붙여 보여준다 */
-  gameTitle?: "LOL" | "PUBG";
+  /** 클랜은 게임마다 따로다. DB 에서 온 값 */
+  gameTitle?: string;
 }
 
 /** 내가 받은 클랜 초대 (GET /clans/invitations/my) */
@@ -60,7 +60,7 @@ export interface ClanJoinRequestItem {
 export interface RoomInviteItem {
   roomId: string;
   roomName: string;
-  gameTitle: "LOL" | "PUBG";
+  gameTitle: string;
   playerCount: number;
   maxParticipants: number;
   inviter: FriendUser;

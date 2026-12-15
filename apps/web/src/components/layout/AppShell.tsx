@@ -15,10 +15,8 @@ import { RoomInvitePopup } from "@/components/rooms/RoomInvitePopup";
 import { CommendationPrompt } from "@/components/reputation/CommendationPrompt";
 import { NoticePopup } from "@/components/notifications/NoticePopup";
 import { IconCdnFallback } from "./IconCdnFallback";
-import { PubgSurfaceGrain } from "./PubgSurfaceGrain";
 import { useLobbyStore } from "@/stores/lobby-store";
-import { useCurrentGame, useGameFromPath } from "@/hooks/useCurrentGame";
-import { useExplicitGameContext } from "@/components/GameNavigationProvider";
+import { useCurrentGame } from "@/hooks/useCurrentGame";
 import { gameFromSlug } from "@nexus/types";
 import { rememberGame } from "@/lib/last-game";
 import { withoutGamePrefix } from "@/lib/game-links";
@@ -39,7 +37,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     if (desktop && pathname === "/") router.replace("/desktop");
   }, [desktop, pathname, router]);
   const currentGame = useCurrentGame();
-  const pathGame = useGameFromPath();
   const { isAuthenticated } = useAuthStore();
 
   // ---------------------------------------------------------------
@@ -58,36 +55,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     }
   }, [mounted, isAuthenticated]);
 
-  // ---------------------------------------------------------------
-  // 게임 테마.
-  //
-  // 토큰은 래퍼와 body 양쪽에 건다. 모달·툴팁은 createPortal로
-  // document.body에 그려져 래퍼 밖에 있어서, 래퍼에만 걸면 배그 화면에서
-  // 모달만 롤 색으로 뜬다.
-  // 필름 그레인은 화면 위에 얹는 오버레이다(PubgSurfaceGrain).
-  // 래퍼 배경으로 깔면 페이지들이 자기 배경을 칠해 가려진다.
-  // ---------------------------------------------------------------
   // 마지막으로 본 게임을 기억한다. 게임을 한 번 고른 사람에게 매번 다시
   // 고르라고 하지 않기 위한 값이다. 경로로 게임이 특정되는 화면에서만 적는다 —
   // 클랜·커뮤니티처럼 게임과 무관한 화면은 기본 게임으로 떨어지므로,
-  // 거기서 적으면 배그를 보던 사람의 기억이 롤로 덮인다.
+  // 거기서 적으면 다른 게임을 보던 사람의 기억이 기본 게임으로 덮인다.
   useEffect(() => {
     if (gameFromSlug(pathname.split("/")[1])) rememberGame(currentGame);
   }, [pathname, currentGame]);
-
-  // 테마는 주소에 **명시된** 게임만 따른다: 경로(`/pubg/...`) 또는 공용 섹션의 `?game=pubg`
-  // (커뮤니티·클랜·스트리머·`/me`). 마지막으로 본 게임으로 추정하면 배그를 마지막으로 본
-  // 사람이 중립인 종합 홈에 와도 배그 테마가 되므로 `useNavigationGame` 은 쓰지 않는다.
-  // 경로의 게임은 렌더 중에 바로 알 수 있어(SSR 포함) 깜빡임이 없고, 쿼리의 게임은 제공자가
-  // 마운트 뒤에 알려 준다. 공용 섹션 사이를 옮겨 다닐 때는 직전 값이 유지돼 테마가 꺼졌다 켜지지 않는다.
-  const explicitGame = useExplicitGameContext();
-  const themeGame = pathGame ?? explicitGame;
-  const themeClass = themeGame === "PUBG" ? "game-pubg" : null;
-  useEffect(() => {
-    if (!themeClass) return;
-    document.body.classList.add(themeClass);
-    return () => document.body.classList.remove(themeClass);
-  }, [themeClass]);
 
   // /auth/* 라우트 → 풀스크린 (셸 없음)
   const isAuthRoute = pathname.startsWith("/auth");
@@ -215,11 +189,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         // 대시보드: 뷰포트 높이에 못 박고 안쪽에서만 스크롤한다.
         // 일반 페이지: 최소 한 화면만 채우고 내용만큼 길어진다.
         isDashboardRoute ? "h-dvh min-h-0 flex-none" : "min-h-dvh",
-        themeClass,
       )}
     >
-      {/* 필름 그레인 오버레이. 좌표만 넘기므로 리렌더는 없다. */}
-      {themeClass && <PubgSurfaceGrain />}
       <PresenceConnector />
       <Header />
       {/* 데스크톱 앱 안이면 이 PC 를 로그인 계정과 짝 맺기 (화면 없음) */}
@@ -229,11 +200,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         ref={mainRef}
         className={cn("flex min-w-0 flex-grow", isDashboardRoute && "min-h-0")}
       >
-        {/*
-          배그 테마에서는 바탕을 비운다. 여기에 불투명한 배경을 깔면
-          body 의 그레인과 광원이 통째로 가려진다 — 질감은 콘텐츠 뒤에
-          있어야 하고, 카드들이 그 위를 덮는 게 맞다.
-        */}
         <div
           ref={contentFrameRef}
           className={cn(
@@ -243,7 +209,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             // 넘치는 부분을 잘라내는 건 뷰포트에 고정된 대시보드에서만 맞다.
             // 일반 페이지에서 자르면 문서가 길어져도 아래를 볼 수 없다.
             isDashboardRoute && "min-h-0 overflow-hidden",
-            themeClass ? "bg-transparent" : "bg-bg-primary",
+            "bg-bg-primary",
           )}
         >
           {/* 사이트 머리 띠 — 데스크톱 앱(nexus-desktop)에서는 CSS 로 첫 화면부터 숨는다 */}

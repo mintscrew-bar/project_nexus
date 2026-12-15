@@ -11,7 +11,6 @@ import { CustomGameStatsCard } from "@/components/matches/CustomGameStatsCard";
 import { useFillHeight } from "@/hooks/useFillHeight";
 import { LolAccountsSide } from "./LolAccountsSide";
 import { ProfileEditModal } from "./ProfileEditModal";
-import { PubgAccountsManager } from "./PubgAccountsManager";
 import { useEffect, useState, useCallback, useMemo } from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
@@ -65,7 +64,6 @@ import {
   gameFromSlug,
   type GameTitle,
 } from "@nexus/types";
-import { PubgProfileSection } from "@/components/pubg/PubgProfileSection";
 import { cn } from "@/lib/utils";
 import { UserName } from "@/components/cosmetics/UserName";
 import {
@@ -95,15 +93,6 @@ interface ProfileUser {
   reputationScore: number | null;
   /** 이 사람이 연동한 게임. 프로필 탭과 `/profile/:id` 폴백이 여기서 갈린다. */
   linkedGames?: Record<GameTitle, boolean>;
-  pubgAccounts?: Array<{
-    id: string;
-    playerName: string;
-    lastMatchShard: "STEAM" | "KAKAO" | null;
-    isPrimary: boolean;
-    pubgTier: string | null;
-    nexusTier: string | null;
-    nexusScore: number | null;
-  }>;
   riotAccounts: Array<{
     id: string;
     gameName: string;
@@ -286,7 +275,7 @@ export default function UserProfilePage() {
   // 요약 숫자 칸의 평균 KDA — 내전 지표 카드와 같은 키라 한 번만 받는다
   const { data: hoverStats } = useQuery({
     queryKey: ["hoverProfile", userId, "LOL"],
-    queryFn: () => userApi.getHoverProfile(userId, "LOL"),
+    queryFn: () => userApi.getHoverProfile(userId),
     staleTime: 10 * 60 * 1000,
     enabled: Boolean(userId),
   });
@@ -306,7 +295,7 @@ export default function UserProfilePage() {
    * 탭이 하나면 아예 안 그리므로 화면에는 롤 구획만 보인다.
    */
   const availableGames = useMemo<GameTitle[]>(() => {
-    // 켜진 게임만 (배그는 2026-12-14 넥서스에서 빠졌다)
+    // 켜진 게임만
     const titles = enabledGames().map((game) => game.title);
     if (isOwnProfile) return titles;
     const linked = profile?.linkedGames;
@@ -325,7 +314,7 @@ export default function UserProfilePage() {
     (isOwnProfile ? navigationGame : null);
 
   // 연동 목록이 확정되면(로딩 완료) 탭을 맞춘다 — 효과에서 setActiveGame 하던 것을 계산으로.
-  // 롤 미연동·배그만 하는 사람 프로필이 빈 롤 탭으로 열리면 안 된다.
+  // 연동하지 않은 게임의 빈 탭으로 열리면 안 된다.
   // 경로로 게임이 정해져 왔으면 그 게임을, 아니면 누른 탭을(연동돼 있을 때) 쓴다.
   const preferredGame =
     requestedGame && availableGames.includes(requestedGame)
@@ -995,21 +984,7 @@ export default function UserProfilePage() {
             )}
           </div>
 
-          {activeGame === "PUBG" ? (
-            <>
-              {/* 내 프로필이면 계정 등록·관리 (예전 설정 → 게임 계정 → 배그) */}
-              {isOwnProfile && (
-                <div className="mb-6">
-                  <PubgAccountsManager />
-                </div>
-              )}
-              <PubgProfileSection
-                userId={userId}
-                accounts={profile.pubgAccounts ?? []}
-                hideAccounts={isOwnProfile}
-              />
-            </>
-          ) : tab === "summary" ? (
+          {tab === "summary" ? (
             summaryTab
           ) : tab === "records" ? (
             <div className="space-y-4">

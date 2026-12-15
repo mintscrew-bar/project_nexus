@@ -53,8 +53,6 @@ import { WindowSizeSection } from "./_components/WindowSizeSection";
 import { DesktopDiagnostics } from "./_components/DesktopDiagnostics";
 import { CosmeticFxSection } from "./_components/CosmeticFxSection";
 import { useRiotStore } from "@/stores/riot-store";
-import { GAMES, enabledGames } from "@nexus/types";
-import { pubgApi } from "@/lib/api-client";
 import { useSfxStore } from "@/stores/sfx-store";
 import { GAME_SFX, playSfx } from "@/lib/sfx";
 import { gameAccountSettingsPath } from "@/lib/profile-routes";
@@ -166,25 +164,6 @@ export default function SettingsPage() {
   const setSfxEnabled = useSfxStore((state) => state.setEnabled);
   const setSfxVolume = useSfxStore((state) => state.setVolume);
   const [showRiotModal, setShowRiotModal] = useState(false);
-  // 배그 계정 수. 등록 화면이 따로라 여기서는 개수만 확인한다.
-  const [pubgAccountCount, setPubgAccountCount] = useState(0);
-
-  useEffect(() => {
-    // 꺼진 게임의 계정은 묻지 않는다 — 배그 경로가 닫혀(2026-12-14) 404 만 돌아온다.
-    if (!GAMES.PUBG.enabled) return;
-    let cancelled = false;
-    void (async () => {
-      try {
-        const accounts = await pubgApi.getAccounts();
-        if (!cancelled) setPubgAccountCount(accounts?.length ?? 0);
-      } catch {
-        // 배그 연동은 선택이다. 실패해도 설정 화면은 그대로 뜬다.
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, []);
   const { addToast } = useToast();
   // 누른 탭(없으면 null). 처음엔 주소의 ?tab= 을 따른다 — 예전엔 효과에서 주소를 읽어
   // setActiveTab 했다(react-hooks/set-state-in-effect). 주소는 하이드레이션 뒤에 읽는다.
@@ -630,7 +609,6 @@ export default function SettingsPage() {
                 {/*
                   계정 연결 — 예전 「내전 참여 준비」 3단계(한 단계마다 큰 줄) + 「게임 계정」 카드를
                   줄마다 상태·버튼 하나로 합쳤다(2026-12-10, 시안 S1). 다 끝나면 제목 옆 「3/3 ✓」.
-                  설정은 게임 무관 화면이라 롤·배그 계정을 같이 둔다(롤은 모달, 배그는 닉네임 조회 화면).
                 */}
                 {(() => {
                   const hasDiscord = !!user?.authProviders?.some(
@@ -642,9 +620,6 @@ export default function SettingsPage() {
                   const doneCount = [hasDiscord, hasRiot, hasRoles].filter(
                     Boolean,
                   ).length;
-                  const pubgEnabled = enabledGames().some(
-                    (g) => g.title === "PUBG",
-                  );
                   const rows: {
                     key: string;
                     title: string;
@@ -736,34 +711,6 @@ export default function SettingsPage() {
                         </Button>
                       ),
                     },
-                    ...(pubgEnabled
-                      ? [
-                          {
-                            key: "pubg",
-                            title: "배틀그라운드",
-                            desc:
-                              pubgAccountCount > 0
-                                ? `연동됨 · 계정 ${pubgAccountCount}개`
-                                : "연결 안 됨 · 배그 내전에 필요",
-                            done: pubgAccountCount > 0,
-                            action: (
-                              <Button
-                                size="sm"
-                                variant={
-                                  pubgAccountCount > 0 ? "outline" : "primary"
-                                }
-                                onClick={() =>
-                                  router.push(gameAccountSettingsPath("PUBG"))
-                                }
-                              >
-                                {pubgAccountCount > 0
-                                  ? "계정 관리"
-                                  : "등록하기"}
-                              </Button>
-                            ),
-                          },
-                        ]
-                      : []),
                   ];
                   return (
                     <Card>

@@ -14,7 +14,7 @@ const SECTION_COPY: Record<GameSection, { label: string; detail: string }> = {
   },
   matches: {
     label: "내전 전적",
-    detail: "스크림 결과 수집이 붙으면 라운드별 순위와 킬이 여기에 쌓입니다.",
+    detail: "경기 결과 수집이 붙으면 전적이 여기에 쌓입니다.",
   },
   ranking: {
     label: "랭킹",
@@ -33,7 +33,7 @@ const SECTION_COPY: Record<GameSection, { label: string; detail: string }> = {
 /**
  * 게임은 열었지만 이 화면은 아직인 상태.
  *
- * 롤 화면을 그대로 렌더하면 URL 과 내용이 어긋나고(배그 랭킹에 티어·KDA),
+ * 다른 게임의 화면을 그대로 렌더하면 URL 과 내용이 어긋나고,
  * 검색엔진은 같은 문서를 두 URL 로 색인한다. 안내로 대체한다.
  */
 export function GameSectionPending({

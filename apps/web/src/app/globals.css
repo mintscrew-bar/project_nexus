@@ -111,98 +111,21 @@
     --color-tier-challenger: 244 196 48; /* #f4c430 */
   }
 
-  /* 배그 테마 — 먼지 낀 밀리터리 그린 배경에 앰버 강조.
-     `.game-pubg` 가 붙은 요소 아래에서만 토큰을 갈아끼우므로 /lol/* 과
-     게임과 무관한 화면(클랜·커뮤니티)의 기존 색은 그대로다.
-
-     `.dark` 는 <html> 에 붙고 이 클래스는 그 자손에 붙는다. 커스텀 속성은
-     가까운 조상이 이기므로 `.dark .game-pubg` 를 따로 쓸 필요가 없다. */
   :root {
-    /* 형태 토큰. 롤과 게임 무관 화면의 기본값.
-       2026-11-19 운영자 의견("전반적으로 너무 둥글다")으로 판 28→12px, 조작 12→8px 로 줄였다.
-       배그(.game-pubg)는 아래에서 2px 로 따로 덮는다. */
+    /* 형태 토큰.
+       2026-11-19 운영자 의견("전반적으로 너무 둥글다")으로 판 28→12px, 조작 12→8px 로 줄였다. */
     --radius-panel: 0.75rem; /* 12px */
     --radius-control: 0.5rem; /* 8px */
     --radius-chip: 9999px;
     --font-figure: inherit;
   }
 
-  .game-pubg {
-    /* 무채색 베이스 — R=G=B 라 색 기울기가 없다.
-       이전에는 G 가 R·B 보다 높아(#141612) 국방색으로 읽혔다. */
-    --color-bg-primary: 11 11 11; /* #0B0B0B */
-    --color-bg-secondary: 20 20 20; /* #141414 */
-    --color-bg-tertiary: 31 31 31; /* #1F1F1F */
-    --color-bg-elevated: 42 42 42; /* #2A2A2A */
-
-    --color-text-primary: 237 237 237; /* #EDEDED */
-    --color-text-secondary: 180 180 180; /* #B4B4B4 */
-    --color-text-tertiary: 154 154 154; /* #9A9A9A */
-    /* 가장 밝은 면(bg-elevated)에서도 4.5:1 을 지키는 하한.
-       #909090 은 4.496 으로 아슬아슬하게 걸쳐서 한 단계 올렸다. */
-    --color-text-muted: 148 148 148; /* #949494 — bg-elevated 4.73:1 */
-
-    /* 노랑은 포인트 하나다. accent 면 위 글자를 검정으로 돌려서
-       배그 노랑을 그대로 쓴다 — 흰 글자로는 2.01:1 이라 못 쓴다. */
-    --color-accent-primary: 242 169 0; /* #F2A900 검은 글자 9.80:1 */
-    --color-accent-hover: 255 185 43; /* #FFB92B */
-    --color-accent-active: 209 143 0; /* #D18F00 */
-    --color-accent-on: 11 11 11; /* 노랑 위에는 배경색 검정을 얹는다 */
-    --color-accent-gold: 255 209 102; /* #FFD166 배지·하이라이트용 밝은 노랑 */
-
-    /* 그라디언트 끝색과 info 도 무채색으로 내린다. 보라·시안이 남으면
-       "흑백 + 노랑 하나" 라는 규칙이 그 자리에서만 깨진다. */
-    --color-accent-purple: 122 122 122;
-    --color-accent-info: 154 154 154;
-
-    /* 형태. 배그는 각지고 딱 떨어지는 쪽이다 — 색을 빼고 봐도 롤과
-       구분되게 하는 게 이 토큰의 목적이다. 0 이 아니라 2px 인 이유는
-       완전한 직각이 스크린에서 계단처럼 보여서다. */
-    --radius-panel: 2px;
-    --radius-control: 2px;
-    --radius-chip: 2px;
-    /* 숫자는 등폭으로. 순위·킬·포인트가 라운드마다 바뀌는 화면이라
-       자릿수가 흔들리지 않는 쪽이 읽기도 편하고 톤도 맞는다. */
-    /* 한글 폴백을 반드시 끼운다. 등폭 스택만 두면 "3개"·"42전" 의 한글이
-       글리프 없는 generic monospace 로 떨어져 두부(▯)가 됐다.
-       숫자는 앞쪽 등폭이 잡고, 한글은 Pretendard 가 받는다. */
-    --font-figure:
-      ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas,
-      "Pretendard Variable", monospace;
-  }
-
   body {
     @apply antialiased bg-bg-primary text-text-primary; /* Use new semantic colors */
   }
 
-  /* 질감은 앱 셸 **안**에 두지 않는다.
-     토큰(`.game-pubg`)은 포털로 body 에 그려지는 모달까지 덮으려고 래퍼와
-     body 양쪽에 붙는데, 질감까지 그 클래스에 넣으면 두 겹으로 깔린다.
-     그래서 그레인은 body 로 포털해 띄운다(PubgSurfaceGrain).
-
-     **셸 래퍼 안에서는 `z-index: -1` 을 쓸 수 없다.** 그러려면 래퍼에
-     쌓임 맥락을 만들어야 하는데(isolation), 그러면 셸 안의 `fixed` 요소가
-     그 맥락에 갇힌다 — 친구 패널이 z-[9998] 로 모달 위에 뜨도록 잡혀
-     있는 것이 배그 화면에서만 모달 아래로 내려간다.
-
-     body 직계는 사정이 다르다. body 는 쌓임 맥락을 만들지 않으므로
-     거기 띄운 음수 z-index 층은 아무것도 가두지 않는다. */
-  /* 그레인은 콘텐츠 뒤에 깔린다. 카드는 불투명하므로 카드 사이 여백과
-     페이지 가장자리에서 보인다. 클릭은 통과시킨다.
-
-     커서를 따라다니는 구멍·고리를 붙여 봤다가 걷어냈다. 콘텐츠 뒤라
-     여백에서만 보이는데, 그걸 위해 회전 레이어와 포인터 추적을 상시로
-     돌리는 값이 안 나왔다. 그레인만으로 질감은 충분히 선다. */
-  .pubg-grain {
-    position: fixed;
-    inset: 0;
-    /* 콘텐츠 뒤다. 음수 z-index 는 body 배경 위, 본문 배경 아래에 그려진다. */
-    z-index: -1;
-    pointer-events: none;
-    overflow: hidden;
-  }
-
-  /* 화면보다 크게 잡고 통째로 흔든다. `transform` 은 합성 단계라
+  /* 필름 그레인 — 방송 오버레이 배경(「필름 그레인」)이 쓴다.
+     화면보다 크게 잡고 통째로 흔든다. `transform` 은 합성 단계라
      매 프레임 다시 칠하지 않는다 — `background-position` 을 움직이면
      전면 리페인트가 난다.
 
@@ -212,19 +135,19 @@
        높이면 고운 결이 겹쳐 모래처럼 뭉개진다
      · `background-size` 는 타일째 확대한다 (260px). 같은 무늬를 키우는
        것이라 앞의 둘보다 거칠어지는 값이 싸다 */
-  .pubg-grain-film {
+  .film-grain {
     position: absolute;
     inset: -60px;
     background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.62' numOctaves='2' seed='7' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.16'/%3E%3C/svg%3E");
     background-size: 260px 260px;
     will-change: transform;
-    animation: pubg-grain-jitter 0.55s steps(1) infinite;
+    animation: film-grain-jitter 0.55s steps(1) infinite;
   }
 
   /* 필름 그레인은 매 프레임 자리를 바꾼다. 12칸을 0.55초에 도니 초당
      22프레임쯤 — 실제 필름(24fps)에 가깝다. 이동 폭 3~11px 은 알갱이 한 칸
      남짓이라 "다시 뿌려진" 것으로 읽힌다 — 크게 뛰면 무늬가 미끄러진다. */
-  @keyframes pubg-grain-jitter {
+  @keyframes film-grain-jitter {
     0% {
       transform: translate3d(0px, 0px, 0);
     }
@@ -266,7 +189,7 @@
   /* 움직임을 줄여 달라고 했으면 그레인을 멈춘다.
      질감 자체는 남는다 — 정지한 그레인도 그레인이다. */
   @media (prefers-reduced-motion: reduce) {
-    .pubg-grain-film {
+    .film-grain {
       animation: none;
     }
   }

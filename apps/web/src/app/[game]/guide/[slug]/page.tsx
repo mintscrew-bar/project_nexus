@@ -24,7 +24,7 @@ export async function generateMetadata({
     title: article.title,
     description: article.description,
     // 운영 자료는 게임 공통 문안이라 canonical 은 기본 게임 하나로 모은다.
-    // 같은 글이 `/lol` `/pubg` 두 URL 로 중복 색인되지 않게 한다.
+    // 같은 글이 게임별 URL 여럿으로 중복 색인되지 않게 한다.
     alternates: { canonical: guideUrl(`/guide/${article.slug}`) },
     openGraph: {
       images: DEFAULT_OG_IMAGES,
@@ -45,8 +45,7 @@ export default async function GuideArticlePage({
   const article = getResourceArticle(slug);
   if (!article) notFound();
 
-  // 돌아가기 링크는 지금 보고 있는 게임을 따라간다. `/lol` 로 박아 두면
-  // 배그 가이드에서 글을 읽고 나올 때 롤 화면으로 튕긴다.
+  // 돌아가기 링크는 지금 보고 있는 게임을 따라간다.
   const base = guideBase(guideGame(game));
 
   return (

@@ -19,17 +19,8 @@ import {
   Scale,
   ArrowLeftRight,
   LayoutGrid,
-  Crosshair,
-  Trophy,
 } from "lucide-react";
-import {
-  GAMES,
-  PUBG_PLATFORMS,
-  PUBG_PLATFORM_LABELS,
-  pubgGameModes,
-  type PubgGameMode,
-  type PubgPlatform,
-} from "@nexus/types";
+import { GAMES, type GameTitle } from "@nexus/types";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { useDesktopMode } from "@/hooks/useDesktopMode";
 import { DesktopRoomCard } from "@/components/desktop-shell/DesktopRoomCard";
@@ -53,35 +44,6 @@ export const roomSortOptions: { value: SortOption; label: string }[] = [
   { value: "oldest", label: "오래된순" },
   { value: "mostPlayers", label: "인원 많은순" },
   { value: "leastPlayers", label: "인원 적은순" },
-];
-
-/**
- * 배그 방 목록의 1순위는 **경기 모드**다.
- *
- * 킬내기와 배틀로얄은 정원도 진행 방식도 결과 처리도 다른, 사실상 다른
- * 경기다. 반면 팀 편성 방식(경매·스네이크…)은 그 안에서 사람을 담는 방법일
- * 뿐이라 고르는 순서가 뒤다. 롤은 경기 모드가 하나뿐이라 지금처럼
- * 팀 편성이 1순위다.
- */
-const PUBG_MODE_ICONS: Record<PubgGameMode, typeof Crosshair> = {
-  KILL_MATCH: Crosshair,
-  BATTLE_ROYALE: Trophy,
-  FREE_MATCH: LayoutGrid,
-};
-
-const pubgModeOptions = () => [
-  {
-    value: "ALL" as const,
-    label: "전체",
-    description: "모든 경기 모드 보기",
-    icon: LayoutGrid,
-  },
-  ...pubgGameModes().map((mode) => ({
-    value: mode.mode,
-    label: mode.label,
-    description: `${mode.roomSizes[0]}~${mode.roomSizes[mode.roomSizes.length - 1]}명 · 4인 스쿼드`,
-    icon: PUBG_MODE_ICONS[mode.mode],
-  })),
 ];
 
 const modeOptions = [
@@ -118,7 +80,7 @@ const modeOptions = [
 ];
 
 interface RoomListProps {
-  gameTitle?: "LOL" | "PUBG";
+  gameTitle?: GameTitle;
   /** 빈 목록 상태에서 방 생성 모달을 여는 콜백 (페이지가 모달과 로그인 리다이렉트를 소유) */
   onCreateRoom?: () => void;
   searchQuery: string;
@@ -149,14 +111,6 @@ export function RoomList({
   const authLoading = useAuthStore((state) => state.isLoading);
 
   const [modeFilter, setModeFilter] = useState<ModeFilter>("ALL");
-  // 배그는 경기 모드가 1순위 필터다.
-  const [gameModeFilter, setGameModeFilter] = useState<PubgGameMode | "ALL">(
-    "ALL",
-  );
-  // 스배와 카배는 같이 못 하므로 목록에서 갈라 볼 수 있어야 한다.
-  const [platformFilter, setPlatformFilter] = useState<PubgPlatform | "ALL">(
-    "ALL",
-  );
 
   // Debounce search query to improve performance
   const debouncedSearchQuery = useDebounce(searchQuery, 300);
@@ -166,29 +120,13 @@ export function RoomList({
       gameTitle,
       status: statusFilter === "ALL" ? undefined : statusFilter,
       teamMode: modeFilter === "ALL" ? undefined : modeFilter,
-      pubgPlatform:
-        gameTitle === "PUBG" && platformFilter !== "ALL"
-          ? platformFilter
-          : undefined,
-      pubgGameMode:
-        gameTitle === "PUBG" && gameModeFilter !== "ALL"
-          ? gameModeFilter
-          : undefined,
       // 비공개 방도 목록에 보여준다(자물쇠 표시). 입장은 로비에서 비밀번호를 받는다.
       includePrivate: true,
       search: debouncedSearchQuery || undefined,
       sort: sortBy,
       limit: 24,
     }),
-    [
-      gameTitle,
-      statusFilter,
-      modeFilter,
-      platformFilter,
-      gameModeFilter,
-      debouncedSearchQuery,
-      sortBy,
-    ],
+    [gameTitle, statusFilter, modeFilter, debouncedSearchQuery, sortBy],
   );
 
   // 방 목록은 React Query(커서 페이지)로 — 예전엔 효과에서 loadRooms() 로 setIsLoading·
@@ -289,25 +227,15 @@ export function RoomList({
     router.push(`/${GAMES[gameTitle].slug}/tournaments/${roomId}/lobby`);
   };
 
-  /**
-   * 1순위 필터.
-   *
-   * 배그는 경기 모드(킬내기·배틀로얄)가 먼저다 — 정원도 진행도 결과도 다른
-   * 사실상 다른 경기라서다. 팀 편성 방식은 그 안에서 사람을 담는 방법이라
-   * 아래 줄로 내린다. 롤은 경기 모드가 하나뿐이라 지금처럼 팀 편성이 1순위다.
-   */
-  const isPubg = gameTitle === "PUBG";
-  const primaryOptions = isPubg
-    ? pubgModeOptions()
-    : modeOptions.filter(
-        (option) =>
-          option.value === "ALL" ||
-          GAMES[gameTitle].teamModes.includes(option.value),
-      );
-  const primaryValue = isPubg ? gameModeFilter : modeFilter;
+  /** 1순위 필터 — 팀 편성 방식 */
+  const primaryOptions = modeOptions.filter(
+    (option) =>
+      option.value === "ALL" ||
+      GAMES[gameTitle].teamModes.includes(option.value),
+  );
+  const primaryValue = modeFilter;
   const selectPrimary = (value: string) => {
-    if (isPubg) setGameModeFilter(value as PubgGameMode | "ALL");
-    else setModeFilter(value as ModeFilter);
+    setModeFilter(value as ModeFilter);
   };
 
   return (
@@ -318,28 +246,8 @@ export function RoomList({
             id="room-mode-heading"
             className="text-sm font-bold text-text-primary"
           >
-            {gameTitle === "PUBG" ? "경기 모드" : "모드 선택"}
+            모드 선택
           </h2>
-          {gameTitle === "PUBG" && (
-            <div className="flex items-center gap-1.5">
-              {(["ALL", ...PUBG_PLATFORMS] as const).map((value) => (
-                <button
-                  key={value}
-                  type="button"
-                  onClick={() => setPlatformFilter(value)}
-                  aria-pressed={platformFilter === value}
-                  className={cn(
-                    "rounded-lg px-3 py-1.5 text-xs font-bold transition-colors",
-                    platformFilter === value
-                      ? "bg-accent-primary text-accent-on"
-                      : "bg-bg-tertiary/60 text-text-secondary hover:text-text-primary",
-                  )}
-                >
-                  {value === "ALL" ? "전체" : PUBG_PLATFORM_LABELS[value].short}
-                </button>
-              ))}
-            </div>
-          )}
         </div>
 
         {/* 앱(본문 920px)에선 설명 없이 한 줄 칩 — 설명은 마우스를 올리면 */}
@@ -419,37 +327,6 @@ export function RoomList({
                 </button>
               );
             })}
-          </div>
-        )}
-
-        {/* 팀 편성은 2순위 — 경기 모드를 고른 뒤에 좁히는 조건이다. */}
-        {isPubg && (
-          <div className="mt-4 flex flex-wrap items-center gap-2">
-            <span className="text-xs font-bold text-text-tertiary">
-              팀 편성
-            </span>
-            {modeOptions
-              .filter(
-                (option) =>
-                  option.value === "ALL" ||
-                  GAMES.PUBG.teamModes.includes(option.value),
-              )
-              .map((option) => (
-                <button
-                  key={option.value}
-                  type="button"
-                  onClick={() => setModeFilter(option.value)}
-                  aria-pressed={modeFilter === option.value}
-                  className={cn(
-                    "rounded-lg px-3 py-1.5 text-xs font-bold transition-colors",
-                    modeFilter === option.value
-                      ? "bg-accent-primary text-accent-on"
-                      : "bg-bg-tertiary/60 text-text-secondary hover:text-text-primary",
-                  )}
-                >
-                  {option.label}
-                </button>
-              ))}
           </div>
         )}
       </section>

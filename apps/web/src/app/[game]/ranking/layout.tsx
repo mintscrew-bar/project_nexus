@@ -15,10 +15,7 @@ import {
 } from "@/lib/seo";
 import { jsonLdHtml } from "@/lib/json-ld";
 
-/**
- * 랭킹은 게임마다 줄 세우는 기준 자체가 다르다.
- * 롤은 승률·KDA, 배그는 평균 순위·킬이라 같은 표에 올릴 수 없다.
- */
+/** 랭킹은 게임마다 줄 세우는 기준이 달라 문구도 게임별로 둔다. */
 const COPY = {
   LOL: {
     title: "롤 내전 랭킹",
@@ -27,14 +24,6 @@ const COPY = {
     ogDescription:
       "롤 내전 전적 기반 글로벌 랭킹. 내전에 참여한 플레이어의 승률·KDA 순위를 제공합니다.",
     jsonLdDescription: "롤 내전 전적 기반 글로벌 랭킹 페이지",
-  },
-  PUBG: {
-    title: "배그 내전 랭킹",
-    description:
-      "Nexus 배그 스크림 기록 기반 랭킹입니다. 평균 순위, 평균 킬, 누적 포인트 기준으로 상위 플레이어를 확인하세요.",
-    ogDescription:
-      "배그 내전 기록 기반 랭킹. 평균 순위·평균 킬·누적 포인트 순위를 제공합니다.",
-    jsonLdDescription: "배그 내전 기록 기반 랭킹 페이지",
   },
 } as const;
 
@@ -100,8 +89,7 @@ export default async function RankingLayout({
   const { game: slug } = await params;
   const title = gameFromSlug(slug) ?? DEFAULT_GAME;
 
-  // 배그는 평균 순위·킬로 줄 세우는데 그 기록이 아직 0건이다.
-  // 롤 랭킹표를 그대로 내보내면 `/pubg/ranking` 에 티어와 KDA 가 나온다.
+  // 준비되지 않은 게임의 랭킹 화면은 안내로 대체한다.
   if (!isSectionReady(title, "ranking")) {
     return <GameSectionPending game={title} section="ranking" />;
   }

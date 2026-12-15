@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 import { HelpCircle } from "lucide-react";
 import { guideGame, guideUrl } from "@/lib/guide-links";
 import { GuidePageLayout, GuideSection } from "../_components/GuidePageLayout";
-import { PubgFaqGuide } from "../_content/pubg";
 import { jsonLdHtml } from "@/lib/json-ld";
 
 /**
@@ -16,10 +15,7 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const game = guideGame((await params).game);
   return {
-    title:
-      game === "PUBG"
-        ? "자주 묻는 질문 (배그) — Nexus"
-        : "자주 묻는 질문 — Nexus",
+    title: "자주 묻는 질문 — Nexus",
     description:
       "Nexus 내전 시작 조건, 팀 편성, 대진표, Discord 연동에 관한 답변입니다.",
     alternates: { canonical: guideUrl("/guide/faq", game) },
@@ -115,11 +111,6 @@ function LolFaqGuidePage() {
   );
 }
 
-export default async function GuidePage({
-  params,
-}: {
-  params: Promise<{ game: string }>;
-}) {
-  const game = guideGame((await params).game);
-  return game === "PUBG" ? <PubgFaqGuide /> : <LolFaqGuidePage />;
+export default function GuidePage() {
+  return <LolFaqGuidePage />;
 }

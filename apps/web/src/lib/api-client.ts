@@ -463,7 +463,7 @@ export interface StreamerProfile {
   id?: string;
   userId?: string;
   platform: StreamerPlatform;
-  games?: GameTitle[];
+  games?: string[];
   channelUrl: string;
   channelName: string | null;
   isActive?: boolean;
@@ -615,15 +615,9 @@ export const userApi = {
     return response.data;
   },
 
-  /**
-   * 호버 프로필.
-   *
-   * `game` 은 보고 있는 화면의 게임이다. 배그 로비에서 이름 위에 올렸는데
-   * 솔로랭크 티어·라인·챔피언이 뜨면 안 되므로 서버가 해당 게임 데이터만 준다.
-   */
+  /** 호버 프로필 */
   getHoverProfile: async (
     userId: string,
-    game: "LOL" | "PUBG" = "LOL",
   ): Promise<{
     username: string;
     avatar: string | null;
@@ -650,14 +644,6 @@ export const userApi = {
         championId: string;
         order: number;
       }[];
-    } | null;
-    pubgAccount: {
-      playerName: string;
-      lastMatchShard: "STEAM" | "KAKAO" | null;
-      pubgTier: string | null;
-      nexusTier: string | null;
-      nexusScore: number | null;
-      nexusTierSource: "NONE" | "SELF" | "ADMIN" | "AUTO";
     } | null;
     clan: { name: string; tag: string | null } | null;
     streamerProfiles: Pick<
@@ -691,9 +677,7 @@ export const userApi = {
       commendations?: CommendationSummary;
     };
   }> => {
-    const response = await apiClient.get(`/users/${userId}/hover-profile`, {
-      params: { game },
-    });
+    const response = await apiClient.get(`/users/${userId}/hover-profile`);
     return response.data;
   },
 
@@ -752,7 +736,7 @@ export interface DesktopActiveRoom {
   id: string;
   name: string;
   status: string;
-  gameTitle: "LOL" | "PUBG";
+  gameTitle: string;
   teamMode: string;
   currentPlayers: number;
   maxParticipants: number;
@@ -1019,9 +1003,7 @@ export type BroadcastControlRoom = {
 // 방 관련 API
 export const roomApi = {
   getRooms: async (params?: {
-    gameTitle?: "LOL" | "PUBG";
-    pubgPlatform?: "STEAM" | "KAKAO";
-    pubgGameMode?: "KILL_MATCH" | "BATTLE_ROYALE" | "FREE_MATCH";
+    gameTitle?: GameTitle;
     status?: string;
     teamMode?: string;
     search?: string;
@@ -1040,7 +1022,7 @@ export const roomApi = {
   },
 
   createRoom: async (data: {
-    gameTitle?: "LOL" | "PUBG";
+    gameTitle?: GameTitle;
     name: string;
     maxParticipants: number;
     teamMode: "AUCTION" | "SNAKE_DRAFT" | "AUTO_BALANCE" | "MANUAL_TEAM";
@@ -1452,271 +1434,6 @@ export const riotApi = {
   },
 };
 
-/** 닉네임 조회 결과. 못 찾았을 때와 찾았을 때의 모양이 다르다. */
-export type PubgPlayerLookupResult =
-  | { found: false; message: string }
-  | {
-      found: true;
-      playerId: string;
-      playerName: string;
-      /** 매치가 나온 샤드. null 이면 최근 2주 매치가 없어 확인되지 않았다. */
-      matchShard: "STEAM" | "KAKAO" | null;
-      recentMatchCount: number;
-      alreadyRegistered: boolean;
-      /** PUBG API 에는 소유권 인증이 없다. 항상 false 다. */
-      ownershipVerified: false;
-    };
-
-export interface PubgHistoryItem {
-  /** 배틀로얄인지 킬내기인지. 같은 스크림 모델을 쓰지만 읽는 법이 다르다. */
-  mode: "BATTLE_ROYALE" | "KILL_MATCH" | "FREE_MATCH";
-  roomId: string;
-  roomName: string;
-  pubgPlatform: "STEAM" | "KAKAO" | null;
-  teamName: string;
-  finalRank: number | null;
-  totalTeams: number;
-  totalPoints: number;
-  totalKills: number;
-  totalDeaths: number;
-  rounds: number;
-  completedAt: string | null;
-}
-
-export interface PubgHistoryResponse {
-  items: PubgHistoryItem[];
-  summary: {
-    scrimCount: number;
-    killMatchCount: number;
-    averageScrimRank: number | null;
-    averageKillsPerRound: number | null;
-    killMatchWins: number;
-  };
-}
-
-/** 배그 내전 기록 검색 결과 */
-export interface PubgPlayerSearchResult {
-  userId: string;
-  username: string;
-  avatar: string | null;
-  /** 대표(또는 검색어와 일치한) PUBG 계정. 본인이 게임 계정 공개를 껐으면 null */
-  pubgAccount: {
-    playerName: string;
-    platform: "STEAM" | "KAKAO" | null;
-    pubgTier: string | null;
-    nexusTier: string | null;
-  } | null;
-  /** 상대가 내전 전적을 공개하지 않는다 */
-  historyHidden: boolean;
-}
-
-export const pubgApi = {
-  getAccounts: async () => {
-    const response = await apiClient.get("/pubg/accounts");
-    return response.data;
-  },
-
-  /**
-   * 등록 전 닉네임 확인. 계정 존재·플레이 플랫폼·중복 등록 여부를 돌려준다.
-   * PUBG 전역 예산(10 req/분)을 쓰므로 타이핑마다 부르지 않는다.
-   */
-  lookupPlayer: async (playerName: string) => {
-    const response = await apiClient.post("/pubg/accounts/lookup", {
-      playerName,
-    });
-    return response.data as PubgPlayerLookupResult;
-  },
-
-  registerAccount: async (data: { playerName: string }) => {
-    const response = await apiClient.post("/pubg/accounts", data);
-    return response.data;
-  },
-
-  deleteAccount: async (accountId: string) => {
-    await apiClient.delete(`/pubg/accounts/${accountId}`);
-  },
-
-  /**
-   * 배그 내전 기록 검색 — 닉네임 또는 PUBG 닉네임으로 NEXUS 유저를 찾는다.
-   * PUBG API 예산을 쓰지 않는 DB 검색이다. 2자 이상.
-   */
-  searchPlayers: async (q: string, limit = 10) => {
-    const response = await apiClient.get("/pubg/search", {
-      params: { q, limit },
-    });
-    return response.data as PubgPlayerSearchResult[];
-  },
-
-  /** 배그 전적 — 스크림 참가 이력 + 킬내기 결과. 남의 전적은 공개한 경우만(403 이면 비공개) */
-  getHistory: async (userId: string) => {
-    const response = await apiClient.get(`/pubg/history/${userId}`);
-    return response.data as PubgHistoryResponse;
-  },
-
-  /** 공식 PUBG 랭크 스냅샷 갱신. NEXUS 편성 등급과 다른 값이다. */
-  syncRank: async (accountId: string) => {
-    const response = await apiClient.post(
-      `/pubg/accounts/${accountId}/rank-sync`,
-    );
-    return response.data;
-  },
-
-  /** 편성 점수 자동 산정. 본인이 넣은 점수는 덮지 않는다. */
-  recomputeBalance: async (accountId: string) => {
-    const response = await apiClient.post(
-      `/pubg/accounts/${accountId}/recompute-balance`,
-    );
-    return response.data;
-  },
-
-  getTierHistory: async (accountId: string) => {
-    const response = await apiClient.get(
-      `/pubg/accounts/${accountId}/tier-history`,
-    );
-    return response.data as {
-      id: string;
-      previousTier: string | null;
-      newTier: string | null;
-      source: "NONE" | "SELF" | "ADMIN" | "AUTO";
-      note: string | null;
-      createdAt: string;
-    }[];
-  },
-
-  setPrimary: async (accountId: string) => {
-    const response = await apiClient.patch(
-      `/pubg/accounts/${accountId}/primary`,
-    );
-    return response.data;
-  },
-
-  updateScore: async (
-    accountId: string,
-    data: {
-      combatScore: number;
-      iglScore: number;
-      teamplayScore: number;
-      consistencyScore: number;
-      experienceScore: number;
-    },
-  ) => {
-    const response = await apiClient.patch(
-      `/pubg/accounts/${accountId}/score`,
-      data,
-    );
-    return response.data;
-  },
-};
-
-/** 배틀로얄 스크림 — 라운드 진행·결과 입력·누적 리더보드 */
-export const scrimApi = {
-  getScrim: async (roomId: string) => {
-    const response = await apiClient.get(`/rooms/${roomId}/scrim`);
-    return response.data;
-  },
-
-  /**
-   * 팀장 준비 토글. 전원이 준비되면 서버가 그 자리에서 경기를 시작한다.
-   */
-  toggleReady: async (roomId: string) => {
-    const response = await apiClient.post(`/rooms/${roomId}/scrim/ready`);
-    return response.data;
-  },
-
-  createScrim: async (
-    roomId: string,
-    data: {
-      totalRounds?: number;
-      pointRule?: {
-        placementPoints: number[];
-        killPoints: number;
-        deathPoints?: number;
-      };
-    },
-  ) => {
-    const response = await apiClient.post(`/rooms/${roomId}/scrim`, data);
-    return response.data;
-  },
-
-  /** 자동 수집을 쓸 수 있는 상태인지. 버튼을 띄울지 판단한다. */
-  getCollectorState: async (roomId: string) => {
-    const response = await apiClient.get(`/rooms/${roomId}/scrim/collector`);
-    return response.data as { enabled: boolean };
-  },
-
-  /**
-   * 라운드 결과를 인게임 기록에서 찾아 채운다.
-   * 못 찾으면 아무것도 쓰지 않고 이유를 돌려준다.
-   */
-  collectRound: async (roomId: string, roundNumber: number) => {
-    const response = await apiClient.post(
-      `/rooms/${roomId}/scrim/rounds/${roundNumber}/collect`,
-    );
-    return response.data as
-      | { matched: true; matchId: string; teamsFilled: number }
-      | {
-          matched: false;
-          reason: string;
-          message: string;
-          /** 쿨다운에 걸렸을 때만 온다. 남은 초. */
-          retryAfterSec?: number;
-        };
-  },
-
-  startRound: async (roomId: string, roundNumber: number) => {
-    const response = await apiClient.post(
-      `/rooms/${roomId}/scrim/rounds/${roundNumber}/start`,
-    );
-    return response.data;
-  },
-
-  /**
-   * 라운드 결과 입력. 자동 매칭이 붙기 전에는 유일한 경로이고,
-   * 붙은 뒤에도 실패했을 때의 보험으로 남는다(커스텀 매치 기록은 2주 보존).
-   */
-  submitRoundResult: async (
-    roomId: string,
-    roundNumber: number,
-    data: {
-      pubgMatchId?: string;
-      results: {
-        teamId: string;
-        placement: number;
-        kills: number;
-        /** 죽은 팀원 수. 킬내기는 감점이라 점수에 들어간다. */
-        deaths?: number;
-        damage?: number;
-      }[];
-    },
-  ) => {
-    const response = await apiClient.post(
-      `/rooms/${roomId}/scrim/rounds/${roundNumber}/result`,
-      data,
-    );
-    return response.data;
-  },
-
-  updatePointRule: async (
-    roomId: string,
-    rule: {
-      placementPoints: number[];
-      killPoints: number;
-      deathPoints?: number;
-    },
-  ) => {
-    const response = await apiClient.patch(
-      `/rooms/${roomId}/scrim/point-rule`,
-      rule,
-    );
-    return response.data;
-  },
-
-  completeScrim: async (roomId: string) => {
-    const response = await apiClient.post(`/rooms/${roomId}/scrim/complete`);
-    return response.data;
-  },
-};
-
 // 클랜 관련 API
 /**
  * 친구 내전 초대. 받은 초대는 친구창 "대기" 탭과 왼쪽 아래 팝업에 뜬다.
@@ -1743,7 +1460,7 @@ export const roomInviteApi = {
 
 export const clanApi = {
   getClans: async (params?: {
-    gameTitle?: "LOL" | "PUBG";
+    gameTitle?: GameTitle;
     search?: string;
     isRecruiting?: boolean;
     minTier?: string;
@@ -1771,7 +1488,7 @@ export const clanApi = {
     };
   },
 
-  getMyClan: async (gameTitle: "LOL" | "PUBG" = "LOL") => {
+  getMyClan: async (gameTitle: GameTitle = "LOL") => {
     const response = await apiClient.get("/clans/my", {
       params: { gameTitle },
     });
@@ -1779,7 +1496,7 @@ export const clanApi = {
   },
 
   createClan: async (data: {
-    gameTitle: "LOL" | "PUBG";
+    gameTitle: GameTitle;
     name: string;
     tag: string;
     description?: string;
@@ -2214,7 +1931,7 @@ export const communityApi = {
 export interface Board {
   id: string;
   slug: string;
-  gameTitle?: GameTitle | null;
+  gameTitle?: string | null;
   name: string;
   fullName: string | null;
   description: string | null;
@@ -3173,48 +2890,7 @@ export const statsApi = {
 // Ranking API
 // ========================================
 
-export interface PubgRankingRow {
-  rank: number;
-  userId: string;
-  scrims: number;
-  averagePlacement: number;
-  wins: number;
-  totalPoints: number;
-  totalKills: number;
-  totalDeaths: number;
-  averageKills: number;
-  user: {
-    id: string;
-    username: string;
-    avatar: string | null;
-    pubgAccounts: { playerName: string; nexusTier: string | null }[];
-  } | null;
-}
-
-export interface PubgRankingResponse {
-  rankings: PubgRankingRow[];
-  total: number;
-  page: number;
-  totalPages: number;
-  /** 랭킹에 오르는 최소 참가 횟수. 화면 설명에 쓴다. */
-  minScrims: number;
-}
-
 export const rankingApi = {
-  /**
-   * 배그 랭킹. 롤과 지표가 달라(승패가 없다) 엔드포인트를 따로 둔다.
-   */
-  getPubgRanking: async (
-    page: number = 1,
-    limit: number = 50,
-    q?: string,
-  ): Promise<PubgRankingResponse> => {
-    const response = await apiClient.get("/pubg/ranking", {
-      params: { page, limit, ...(q ? { q } : {}) },
-    });
-    return response.data;
-  },
-
   /** role 을 주면 그 라인으로 뛴 경기만 모은 라인별 랭킹 */
   getGlobalRanking: async (
     page: number = 1,
@@ -3325,7 +3001,7 @@ export interface AdminAuditLogItem {
 /** 일별 운영 지표 한 줄. null 은 "그날은 기록이 없었다" 이지 0 이 아니다 */
 export interface AdminDailyStat {
   date: string;
-  scope: "ALL" | "LOL" | "PUBG";
+  scope: "ALL" | "LOL";
   totalUsers: number | null;
   newUsers: number | null;
   active1d: number | null;
@@ -3423,7 +3099,7 @@ export const adminApi = {
   // Stats
   // `gameTitle` 을 주면 게임을 가릴 수 있는 지표(방·클랜)만 좁혀진다.
   // 어느 지표가 좁혀졌는지는 응답의 `scopedByGame` 이 알려준다.
-  getStats: async (params?: { gameTitle?: "LOL" | "PUBG" }) => {
+  getStats: async (params?: { gameTitle?: GameTitle }) => {
     const response = await apiClient.get("/admin/stats", { params });
     return response.data;
   },
@@ -3647,7 +3323,7 @@ export const adminApi = {
     page?: number;
     limit?: number;
     search?: string;
-    gameTitle?: "LOL" | "PUBG";
+    gameTitle?: GameTitle;
   }) => {
     const response = await apiClient.get("/admin/clans", { params });
     return response.data;
@@ -3661,22 +3337,12 @@ export const adminApi = {
     page?: number;
     limit?: number;
     status?: string;
-    gameTitle?: "LOL" | "PUBG";
+    gameTitle?: GameTitle;
   }) => {
     const response = await apiClient.get("/admin/rooms", { params });
     return response.data;
   },
 
-  // 배그 스크림 기록. 롤 내전(`Match`)과 달리 라운드·포인트 구조라 별도다.
-  getScrims: async (params?: {
-    page?: number;
-    limit?: number;
-    status?: "PENDING" | "IN_PROGRESS" | "COMPLETED" | "CANCELLED";
-    search?: string;
-  }) => {
-    const response = await apiClient.get("/admin/scrims", { params });
-    return response.data;
-  },
   /** CSV 내보내기 — 파일로 저장한다. 인증 헤더가 필요해 링크가 아니라 blob 으로 받는다. */
   downloadExport: async (
     dataset: "daily-stats" | "room-outcomes",
@@ -3734,7 +3400,7 @@ export const adminApi = {
       limit: number;
     };
   },
-  getStatsSeries: async (scope: "ALL" | "LOL" | "PUBG", days = 30) => {
+  getStatsSeries: async (scope: "ALL" | "LOL", days = 30) => {
     const response = await apiClient.get("/admin/stats/series", {
       params: { scope, days },
     });
@@ -3755,26 +3421,6 @@ export const adminApi = {
   getRoomFunnel: async (params?: { gameTitle?: GameTitle; days?: number }) => {
     const response = await apiClient.get("/admin/room-funnel", { params });
     return response.data as AdminRoomFunnel;
-  },
-  getScrimDetail: async (scrimId: string) => {
-    const response = await apiClient.get(`/admin/scrims/${scrimId}`);
-    return response.data;
-  },
-  resetScrimRound: async (scrimId: string, roundId: string) => {
-    const response = await apiClient.post(
-      `/admin/scrims/${scrimId}/rounds/${roundId}/reset`,
-    );
-    return response.data;
-  },
-  retryScrimCollection: async (scrimId: string) => {
-    const response = await apiClient.post(
-      `/admin/scrims/${scrimId}/retry-collection`,
-    );
-    return response.data;
-  },
-  cancelScrim: async (scrimId: string) => {
-    const response = await apiClient.post(`/admin/scrims/${scrimId}/cancel`);
-    return response.data;
   },
   // 실제 진행된 내전 기록 (외부 랭크 인제스트 매치는 제외)
   getInternalMatches: async (params?: {
@@ -3957,7 +3603,7 @@ export interface StreamerListItem extends StreamerChannelItem {
     name: string;
     status: string;
     // 방 링크가 게임별 경로라 방마다 게임이 실려 온다
-    gameTitle?: "LOL" | "PUBG";
+    gameTitle?: GameTitle;
   } | null;
   isFollowing: boolean;
 }
@@ -4083,7 +3729,7 @@ export interface StreamerPageData {
   upcoming: {
     id: string;
     name: string;
-    gameTitle: GameTitle;
+    gameTitle: string;
     teamMode: string;
     scheduledAt: string | null;
     maxParticipants: number;

@@ -6,7 +6,7 @@ export default function robots(): MetadataRoute.Robots {
   const siteUrl = getSiteUrl().toString().replace(/\/$/, "");
 
   // 게임별 경로 아래로 옮겨간 비공개 화면. `/auction` 만 막으면
-  // 실제로 서비스되는 `/lol/auction` `/pubg/auction` 은 그대로 열려 있다.
+  // 실제로 서비스되는 `/lol/auction` 은 그대로 열려 있다.
   const gameScopedPrivate = ["profile", "auction", "draft", "role-selection"];
   const gamePrivateDisallow = GAME_TITLES.flatMap((title) =>
     gameScopedPrivate.map((path) => `/${GAMES[title].slug}/${path}`),

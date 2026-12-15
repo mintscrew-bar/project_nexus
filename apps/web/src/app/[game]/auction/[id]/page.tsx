@@ -944,7 +944,7 @@ export default function AuctionRoomPage() {
                 );
               }}
             >
-              {game === "PUBG" ? "경기 화면으로 이동" : "역할 선택으로 이동"}
+              역할 선택으로 이동
             </Button>
           </div>
         </div>
@@ -1238,8 +1238,7 @@ function MobileBidPanel({
   const bidIncrement = auctionState.bidIncrement ?? 50;
   const bidSteps = [bidIncrement, bidIncrement * 2, bidIncrement * 5];
   const memberCount = myTeam.members?.length ?? 0;
-  // 팀 정원은 게임마다 다르다(롤 5인 · 배그 4인 스쿼드).
-  // 5로 박아 두면 배그 팀이 있지도 않은 다섯 번째 자리 몫까지 예산을 남긴다.
+  // 팀 정원은 게임마다 다르다 — 게임 정의에서 읽는다.
   const slotsNeeded = Math.max(0, GAMES[game].teamSize - memberCount);
   const reserveAmount = Math.max(0, (slotsNeeded - 1) * bidIncrement);
   const budget = myTeam.remainingGold ?? myTeam.remainingBudget ?? 0;

@@ -12,7 +12,7 @@ import {
   Users,
 } from "lucide-react";
 import { guideBase, guideGame, guideUrl } from "@/lib/guide-links";
-import type { GameTitle } from "@nexus/types";
+import { GAMES, type GameTitle } from "@nexus/types";
 import { NEXUS_DISCORD_INVITE_URL } from "@/lib/constants";
 import { RESOURCE_ARTICLES } from "@/app/resources/articles";
 import { GuideCarousel } from "./_components/GuideCarousel";
@@ -28,13 +28,11 @@ export async function generateMetadata({
   params: Promise<{ game: string }>;
 }): Promise<Metadata> {
   const game = guideGame((await params).game);
-  const label = game === "PUBG" ? "배그" : "롤";
+  const label = GAMES[game].shortLabel;
   return {
     title: `${label} 내전 가이드와 운영 자료 — Nexus`,
     description:
-      game === "PUBG"
-        ? "배그 내전의 계정 연동, 방 개설, 팀 구성, 라운드 진행과 결과 기록 방법을 주제별로 확인하세요."
-        : "Nexus의 방 생성, 팀 구성, 역할 선택, 대진표, Discord 연동 사용법과 실제 내전 운영 자료를 주제별로 확인하세요.",
+      "Nexus의 방 생성, 팀 구성, 역할 선택, 대진표, Discord 연동 사용법과 실제 내전 운영 자료를 주제별로 확인하세요.",
     alternates: { canonical: guideUrl("/guide", game) },
     openGraph: {
       images: DEFAULT_OG_IMAGES,
@@ -46,10 +44,7 @@ export async function generateMetadata({
 }
 
 /**
- * 가이드 홈 카드.
- *
- * 문안이 게임마다 다르다. 롤 설명을 그대로 두면 배그 홈이 "역할 선택부터
- * 대진표까지"를 안내하는데, 배그에는 둘 다 없다.
+ * 가이드 홈 카드. 문안은 게임마다 따로 둔다.
  */
 const CATEGORY_COPY = {
   LOL: {
@@ -60,15 +55,6 @@ const CATEGORY_COPY = {
     records: "내전 전적, 랭킹, 클랜을 다음 내전 준비에 활용하는 방법을 확인합니다.",
     resources: "실제 운영 체크리스트와 기능 개선 기록을 문서별로 찾아볼 수 있습니다.",
     faq: "시작 조건, 팀 편성, 대진표와 Discord 연동에 관한 답변을 모았습니다.",
-  },
-  PUBG: {
-    start: "PUBG 계정 연동부터 플랫폼·경기 모드 고르기, 방 열기까지의 순서입니다.",
-    teams: "4인 스쿼드가 한 팀입니다. 편성 네 가지와 NEXUS 편성 점수를 설명합니다.",
-    match: "킬내기 시간제와 배틀로얄 라운드, 결과를 넣는 두 가지 방법을 안내합니다.",
-    discord: "방을 열면 생기는 카테고리·대기실·스쿼드 채널과 봇 명령어를 정리했습니다.",
-    records: "리더보드와 개인 전적에 무엇이 어떻게 남는지 확인합니다.",
-    resources: "실제 운영 체크리스트와 기능 개선 기록을 문서별로 찾아볼 수 있습니다.",
-    faq: "스배·카배, 계정 선착순 등록, 정원이 4의 배수인 이유를 모았습니다.",
   },
 } as const;
 
@@ -96,26 +82,21 @@ const CATEGORY_PATH: Record<(typeof CATEGORY_ORDER)[number]["key"], string> = {
 const buildCategories = (base: string, game: GameTitle) =>
   CATEGORY_ORDER.map((item) => ({
     href: `${base}/guide/${CATEGORY_PATH[item.key]}`,
-    // 배그 "경기 진행"은 대진표가 아니라 라운드 누적이라 그림도 갈라야 한다.
-    visual:
-      game === "PUBG" && item.visual === "match"
-        ? ("rounds" as const)
-        : item.visual,
+    visual: item.visual,
     title: item.title,
     description: CATEGORY_COPY[game][item.key],
   }));
 
-// 진행 순서도 게임마다 다르다. 배그에는 역할 선택 단계가 없다.
+// 진행 순서도 게임마다 따로 둔다.
 const FLOW = {
   LOL: ["방 만들기", "팀 구성", "역할 선택", "경기 기록"],
-  PUBG: ["계정 연동", "방 만들기", "팀 구성", "라운드 기록"],
 } as const;
 
 type GuideVisual = ReturnType<typeof buildCategories>[number]["visual"];
 
 function VisualShell({ children }: { children: React.ReactNode }) {
   return (
-    <div className="relative flex h-full min-h-52 items-center justify-center overflow-hidden bg-[#111521] pubg:bg-bg-secondary p-6 md:p-8">
+    <div className="relative flex h-full min-h-52 items-center justify-center overflow-hidden bg-[#111521] p-6 md:p-8">
       <div
         aria-hidden="true"
         className="absolute inset-0 opacity-30"
@@ -131,7 +112,7 @@ function GuideCardVisual({ type }: { type: GuideVisual }) {
   if (type === "start") {
     return (
       <VisualShell>
-        <div className="mx-auto h-full w-full rounded-2xl bg-[#1a1f2c] pubg:bg-bg-tertiary p-4 shadow-2xl">
+        <div className="mx-auto h-full w-full rounded-2xl bg-[#1a1f2c] p-4 shadow-2xl">
           <div className="flex items-center justify-between">
             <div className="h-2.5 w-24 rounded-full bg-white/80" />
             <div className="h-2 w-2 rounded-full bg-white/25" />
@@ -146,7 +127,7 @@ function GuideCardVisual({ type }: { type: GuideVisual }) {
           </div>
           <div className="mt-4 flex items-center justify-between rounded-xl bg-white/[0.04] px-4 py-3">
             <div className="flex -space-x-1.5">
-              {Array.from({ length: 5 }).map((_, index) => <span key={index} className="h-6 w-6 rounded-full border-2 border-[#1d2230] pubg:border-bg-tertiary bg-gradient-to-br from-slate-400/80 to-slate-700" />)}
+              {Array.from({ length: 5 }).map((_, index) => <span key={index} className="h-6 w-6 rounded-full border-2 border-[#1d2230] bg-gradient-to-br from-slate-400/80 to-slate-700" />)}
             </div>
             <span className="flex items-center gap-1.5 text-xs font-semibold text-emerald-400"><Check className="h-3.5 w-3.5" /> 준비 완료</span>
           </div>
@@ -196,41 +177,10 @@ function GuideCardVisual({ type }: { type: GuideVisual }) {
     );
   }
 
-  // 배그 경기 진행 — 라운드가 쌓여 리더보드가 되는 그림.
-  // 대진표(4강→결승→트로피)를 쓰면 배그에 없는 개념을 그리게 된다.
-  if (type === "rounds") {
-    return (
-      <VisualShell>
-        <div className="flex h-full w-full max-w-[260px] flex-col justify-center gap-2">
-          {[
-            { label: "R1", width: "w-1/3" },
-            { label: "R2", width: "w-2/3" },
-            { label: "R3", width: "w-full" },
-          ].map((round) => (
-            <div key={round.label} className="flex items-center gap-2">
-              <span className="w-6 text-[10px] font-bold text-white/40">
-                {round.label}
-              </span>
-              <div className="h-4 flex-1 rounded bg-white/[0.07]">
-                <div
-                  className={`h-full rounded bg-accent-primary/45 ${round.width}`}
-                />
-              </div>
-            </div>
-          ))}
-          <div className="mt-2 flex items-center gap-2 border-t border-white/[0.07] pt-2">
-            <Trophy className="h-4 w-4 text-amber-300" />
-            <span className="text-[10px] font-bold text-white/50">누적 포인트</span>
-          </div>
-        </div>
-      </VisualShell>
-    );
-  }
-
   if (type === "discord") {
     return (
       <VisualShell>
-        <div className="grid h-full w-full grid-cols-[1fr_118px] overflow-hidden rounded-2xl bg-[#1a1f2c] pubg:bg-bg-tertiary shadow-2xl">
+        <div className="grid h-full w-full grid-cols-[1fr_118px] overflow-hidden rounded-2xl bg-[#1a1f2c] shadow-2xl">
           <div className="p-4">
             <div className="flex items-center gap-2 text-sm font-bold text-white"><Mic2 className="h-4 w-4 text-emerald-400" /> 내전 대기실</div>
             <div className="mt-3 space-y-1.5">
@@ -248,7 +198,7 @@ function GuideCardVisual({ type }: { type: GuideVisual }) {
             <p className="mt-3 text-[10px] text-white/30">연동 상태</p>
             <p className="mt-1 text-xs font-bold text-emerald-400">연결됨</p>
             <div className="mt-4 flex -space-x-1.5">
-              {Array.from({ length: 4 }).map((_, index) => <span key={index} className="h-6 w-6 rounded-full border-2 border-[#161a24] pubg:border-bg-secondary bg-slate-600" />)}
+              {Array.from({ length: 4 }).map((_, index) => <span key={index} className="h-6 w-6 rounded-full border-2 border-[#161a24] bg-slate-600" />)}
             </div>
             <p className="mt-auto text-[9px] leading-4 text-white/25">음성 채널 자동 이동</p>
           </div>
@@ -261,7 +211,7 @@ function GuideCardVisual({ type }: { type: GuideVisual }) {
     const bars = [38, 62, 48, 76, 58, 88, 70];
     return (
       <VisualShell>
-        <div className="grid h-full w-full grid-cols-[1fr_118px] overflow-hidden rounded-2xl bg-[#1a1f2c] pubg:bg-bg-tertiary shadow-2xl">
+        <div className="grid h-full w-full grid-cols-[1fr_118px] overflow-hidden rounded-2xl bg-[#1a1f2c] shadow-2xl">
           <div className="p-4">
             <div className="flex items-center justify-between">
               <div><p className="text-[10px] text-white/35">최근 경기 흐름</p><p className="mt-1 text-lg font-black text-white">5승 2패</p></div>
@@ -336,16 +286,15 @@ export default async function GuidePage({
           <div className="relative grid gap-10 lg:grid-cols-[1.1fr_0.9fr] lg:items-center lg:gap-14">
             <div>
               <h1 className="text-4xl font-black leading-[1.02] tracking-[-0.055em] text-text-primary sm:text-5xl lg:text-6xl">
-                {game === "PUBG" ? "배그 내전 가이드를" : "필요한 가이드를"}
+                필요한 가이드를
                 <br />
-                <span className="bg-gradient-to-r from-accent-primary via-violet-400 to-cyan-400 pubg:via-accent-gold pubg:to-accent-hover bg-clip-text text-transparent">
+                <span className="bg-gradient-to-r from-accent-primary via-violet-400 to-cyan-400 bg-clip-text text-transparent">
                   페이지별로 빠르게
                 </span>
               </h1>
               <p className="mt-6 max-w-3xl text-sm leading-7 text-text-secondary md:text-lg">
-                {game === "PUBG"
-                  ? "PUBG 계정 연동부터 팀 구성, 라운드 진행, Discord 연동과 실제 운영 자료까지 필요한 주제만 골라 확인하세요."
-                  : "처음 방을 만드는 방법부터 팀 구성, 경기 진행, Discord 연동과 실제 운영 자료까지 필요한 주제만 골라 확인하세요."}
+                처음 방을 만드는 방법부터 팀 구성, 경기 진행, Discord 연동과
+                실제 운영 자료까지 필요한 주제만 골라 확인하세요.
               </p>
               <div className="mt-8 flex flex-wrap gap-3">
                 <Link

@@ -336,7 +336,7 @@ export function StageBackground({ accent }: { accent: string }) {
         </>
       )}
       {type === "grain" && (
-        <div className="pubg-grain-film" style={{ opacity: fx(1) }} />
+        <div className="film-grain" style={{ opacity: fx(1) }} />
       )}
       {type === "particles" && (
         <StageParticles accent={accent} opacity={fx(0.9)} />

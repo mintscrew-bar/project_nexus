@@ -66,10 +66,7 @@ export default function BracketPage() {
         streamerMode: room.streamerMode === true,
         name: (room.name ?? null) as string | null,
         teamMode: room.teamMode as TeamMode,
-        // 배그 킬내기는 승패만이 아니라 킬 수까지 받아야 한다.
-        gameTitle: (room.gameTitle ?? "LOL") as "LOL" | "PUBG",
-        pubgGameMode: (room.pubgGameMode ?? null) as
-          "KILL_MATCH" | "BATTLE_ROYALE" | "FREE_MATCH" | null,
+        gameTitle: (room.gameTitle ?? "LOL") as string,
       };
     },
     staleTime: Infinity,

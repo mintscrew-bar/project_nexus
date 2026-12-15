@@ -19,9 +19,9 @@ import { Button } from "@/components/ui";
  */
 const CASES: Array<[number, string]> = [
   [2, "롤 10명 · 2팀"],
-  [4, "배그 킬내기 16명 · 4팀"],
+  [4, "롤 20명 · 4팀"],
   [8, "롤 40명 · 8팀"],
-  [25, "배그 배틀로얄 100명 · 25팀"],
+  [25, "아주 많은 팀 · 25팀"],
 ];
 
 const COLORS = [

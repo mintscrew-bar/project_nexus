@@ -27,7 +27,7 @@ import { myProfilePath } from "@/lib/profile-routes";
 export function UserMenu() {
   const { user, isAuthenticated, isLoading, logout } = useAuthStore();
   // 사람의 프로필은 하나다. 게임 경로에서는 해당 기록 탭을 처음 열어 줄 뿐,
-  // 메뉴에 롤/배그 프로필을 따로 만들지 않는다.
+  // 메뉴에 게임별 프로필을 따로 만들지 않는다.
   const gameInPath = useNavigationGame();
   const [isOpen, setIsOpen] = useState(false);
   // 헤더에 따로 있던 테마 버튼을 메뉴 안으로 옮겼다(헤더 정리)

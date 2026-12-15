@@ -64,7 +64,6 @@ export default function CustomGameStatsPreviewPage() {
       username: "preview",
       avatar: null,
       riotAccount: null,
-      pubgAccount: null,
       clan: null,
       streamerProfiles: [],
       streamerLinks: [],

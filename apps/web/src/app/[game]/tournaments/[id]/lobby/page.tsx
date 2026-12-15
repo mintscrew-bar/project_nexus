@@ -4,13 +4,10 @@ import { useParams, useRouter } from "next/navigation";
 import { GAME_SFX, playSfx } from "@/lib/sfx";
 import { useGamePrefix } from "@/hooks/useCurrentGame";
 import {
-  DEFAULT_GAME,
-  GAMES,
+  getGame,
   getRoomStagePath,
   getTeamModeStagePath,
   minDraftParticipants,
-  pubgRoomTitle,
-  type GameTitle,
 } from "@nexus/types";
 import { useEffect, useRef, useState, useCallback } from "react";
 import { useLobbyStore } from "@/stores/lobby-store";
@@ -276,8 +273,8 @@ export default function TournamentLobbyPage() {
   /**
    * 호버 프로필 열기를 살짝 미룬다.
    *
-   * 배그 방은 참가자가 64명까지 간다. 마우스가 카드 위를 스쳐 지나갈 때마다
-   * 프로필을 조회하면 한 번 훑는 것만으로 수십 건이 나간다.
+   * 참가자가 많은 방에서 마우스가 카드 위를 스쳐 지나갈 때마다 프로필을
+   * 조회하면 한 번 훑는 것만으로 수십 건이 나간다.
    */
   const openHoverTimer = useRef<NodeJS.Timeout | null>(null);
   const scheduleHoverOpen = useCallback(
@@ -699,14 +696,12 @@ export default function TournamentLobbyPage() {
   const allPlayersAssigned =
     room.teamMode !== "MANUAL_TEAM" ||
     players.every((p: any) => Boolean(p.teamId));
-  // 팀 정원·정원 충족 규칙은 게임을 따라간다. 5로 박아 두면 배그 4인 스쿼드는
-  // 조건이 성립할 수 없어 시작 버튼이 영영 안 켜진다.
-  const roomGame = GAMES[(room.gameTitle as GameTitle) ?? DEFAULT_GAME];
+  // 팀 정원·정원 충족 규칙은 게임을 따라간다(모르는 값이면 기본 게임).
+  const roomGame = getGame(room.gameTitle);
   const requiresFullTeams =
     room.teamMode === "AUTO_BALANCE" ||
     room.teamMode === "MANUAL_TEAM" ||
-    // 배그는 경매·스네이크도 정원이 차야 시작한다 — 덜 찬 채로 편성하면
-    // 스크림이 안 열려 방이 막다른 길에 들어간다(서버도 같은 기준으로 막는다).
+    // 정원이 차야 편성을 시작하는 게임(서버도 같은 기준으로 막는다)
     roomGame.requiresFullRoomForTeams;
   const hasFullRoster =
     !requiresFullTeams || totalPlayers === room.maxParticipants;
@@ -858,7 +853,7 @@ export default function TournamentLobbyPage() {
 
   const autoBalanceReview = isAutoBalanceReviewStage ? (
     <AutoBalanceReview
-      // 배그에는 라인이 없다. 빈 라인 칸과 "선호 라인 충족"을 띄우지 않는다.
+      // 라인이 없는 게임이면 빈 라인 칸과 "선호 라인 충족"을 띄우지 않는다.
       showRoles={roomGame.hasPositions}
       isHost={isCurrentUserHost}
       teams={(room.teams ?? []).map((team: any) => ({
@@ -1150,12 +1145,9 @@ export default function TournamentLobbyPage() {
           </p>
           <p className="mt-0.5 text-xs leading-5 text-text-secondary">
             방 생성 때 선택한 Discord 서버에서 「『
-            {pubgRoomTitle(
-              room.name,
-              room.gameTitle === "PUBG" ? room.pubgPlatform : null,
-            )}
-            』 → ── 대기실 ──」로 입장하세요. 전원이 준비하고 대기실에 있어야
-            시작되며, 팀 확정 후 봇이 팀 채널로 자동 이동시킵니다.
+            {room.name}』 → ── 대기실 ──」로 입장하세요. 전원이 준비하고
+            대기실에 있어야 시작되며, 팀 확정 후 봇이 팀 채널로 자동
+            이동시킵니다.
           </p>
         </div>
       </div>
@@ -1330,7 +1322,7 @@ export default function TournamentLobbyPage() {
 
   return (
     <>
-      <LobbyTour gameTitle={room.gameTitle as GameTitle} />
+      <LobbyTour gameTitle={getGame(room.gameTitle).title} />
       {isCurrentUserHost && (
         <StartBlockedModal
           isOpen={startBlockOpen}

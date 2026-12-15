@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, useCallback } from "react";
-import { GAMES } from "@nexus/types";
+import { knownGameTitle } from "@nexus/types";
 import { boardApi, type Board, type BoardInput } from "@/lib/api-client";
 import {
   Card,
@@ -66,13 +66,15 @@ export function BoardsTab({ addToast }: { addToast: AddToast }) {
   // 삭제 확인 모달
   const [deleteTarget, setDeleteTarget] = useState<Board | null>(null);
 
-  // 고치는 게시판이 꺼진 게임(배그, 2026-12-14 분리)의 것이면 그 게임.
-  // 서버는 꺼진 게임을 입력으로 받지 않아, 게임을 그대로 실어 보내면 이름·숨김만
-  // 바꾸려는 저장도 400 으로 튕긴다. 그래서 고를 수 있게 보여 주기만 하고 보내지 않는다.
+  // 고치는 게시판이 지금 받지 않는 게임의 것이면 그 게임 값(DB 에 남은 옛 게시판).
+  // 서버는 그런 게임을 입력으로 받지 않아, 게임을 그대로 실어 보내면 이름·숨김만
+  // 바꾸려는 저장도 400 으로 튕긴다. 그래서 칸에 보여 주기만 하고, 그대로 두면 보내지 않는다.
   const retiredGame =
-    editing?.gameTitle && !GAMES[editing.gameTitle].enabled
+    editing?.gameTitle && !knownGameTitle(editing.gameTitle)
       ? editing.gameTitle
       : null;
+  // 옛 게임 게시판의 게임을 그대로 두는 중인가(다른 범위를 고르면 false)
+  const [keepRetiredGame, setKeepRetiredGame] = useState(false);
 
   // 서버 조회는 React Query 로 — 효과 안에서 setLoading·setData 를 부르지 않는다
   // (react-hooks/set-state-in-effect). 조건이 바뀌면 키가 바뀌어 새로 불러온다.
@@ -100,8 +102,9 @@ export function BoardsTab({ addToast }: { addToast: AddToast }) {
 
   const openEdit = (board: Board) => {
     setEditing(board);
+    setKeepRetiredGame(!!board.gameTitle && !knownGameTitle(board.gameTitle));
     setForm({
-      gameTitle: board.gameTitle ?? null,
+      gameTitle: knownGameTitle(board.gameTitle),
       name: board.name,
       slug: board.slug,
       fullName: board.fullName ?? "",
@@ -131,11 +134,11 @@ export function BoardsTab({ addToast }: { addToast: AddToast }) {
         color: form.color?.trim() || null,
       };
       if (editing) {
-        // 꺼진 게임을 그대로 둔 저장은 게임을 빼고 보낸다 — 서버는 안 온 칸을 바꾸지 않는다
-        const { gameTitle, ...rest } = payload;
+        // 옛 게임을 그대로 둔 저장은 게임을 빼고 보낸다 — 서버는 안 온 칸을 바꾸지 않는다
+        const { gameTitle: _gameTitle, ...rest } = payload;
         await boardApi.update(
           editing.id,
-          retiredGame && gameTitle === retiredGame ? rest : payload,
+          retiredGame && keepRetiredGame ? rest : payload,
         );
         addToast("게시판이 수정되었습니다.", "success");
       } else {
@@ -301,28 +304,32 @@ export function BoardsTab({ addToast }: { addToast: AddToast }) {
               게시판 게임 범위
             </label>
             <Select
-              value={form.gameTitle ?? "COMMON"}
+              value={
+                retiredGame && keepRetiredGame
+                  ? retiredGame
+                  : (form.gameTitle ?? "COMMON")
+              }
               options={[
                 { value: "COMMON", label: "공통" },
                 { value: "LOL", label: "리그 오브 레전드" },
-                // 꺼진 게임은 그 게임의 기존 게시판을 고칠 때만 보인다(새로 고를 수는 없다).
+                // 옛 게임은 그 게임의 기존 게시판을 고칠 때만 보인다(새로 고를 수는 없다).
                 // 목록에 없으면 칸이 「공통」으로 보여 지금 범위를 잘못 알게 된다.
                 ...(retiredGame
                   ? [
                       {
                         value: retiredGame,
-                        label: `${GAMES[retiredGame].label} (넥서스에서 빠짐)`,
+                        label: `${retiredGame} (지금 받지 않는 게임)`,
                       },
                     ]
                   : []),
               ]}
-              onChange={(value) =>
+              onChange={(value) => {
+                setKeepRetiredGame(value === retiredGame);
                 setForm({
                   ...form,
-                  gameTitle:
-                    value === "COMMON" ? null : (value as "LOL" | "PUBG"),
-                })
-              }
+                  gameTitle: knownGameTitle(value),
+                });
+              }}
             />
           </div>
           <div>

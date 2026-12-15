@@ -18,7 +18,6 @@ import {
   GuideStep,
   InfoCard,
 } from "../_components/GuidePageLayout";
-import { PubgTeamModesGuide } from "../_content/pubg";
 
 /**
  * 가이드는 게임마다 문안이 다르다. canonical 을 게임 경로로 내지 않으면
@@ -31,10 +30,7 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const game = guideGame((await params).game);
   return {
-    title:
-      game === "PUBG"
-        ? "팀 구성 모드 가이드 (배그) — Nexus"
-        : "팀 구성 모드 가이드 — Nexus",
+    title: "팀 구성 모드 가이드 — Nexus",
     description:
       "경매, 스네이크, 자동 밸런스, 자유 팀 선택의 차이와 진행 방법을 비교합니다.",
     alternates: { canonical: guideUrl("/guide/team-modes", game) },
@@ -181,11 +177,6 @@ function LolTeamModesGuidePage() {
   );
 }
 
-export default async function GuidePage({
-  params,
-}: {
-  params: Promise<{ game: string }>;
-}) {
-  const game = guideGame((await params).game);
-  return game === "PUBG" ? <PubgTeamModesGuide /> : <LolTeamModesGuidePage />;
+export default function GuidePage() {
+  return <LolTeamModesGuidePage />;
 }

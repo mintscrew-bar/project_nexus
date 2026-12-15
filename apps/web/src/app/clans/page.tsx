@@ -568,7 +568,7 @@ function ClanExplorer({ knownHasMyClan }: ClanExplorerProps = {}) {
     <section className="flex min-h-0 flex-col gap-3 rounded-xl border border-bg-tertiary bg-bg-secondary p-3 sm:p-4">
       <div className="flex items-baseline gap-2">
         <h1 className="text-lg font-extrabold text-text-primary">
-          {gameTitle === "PUBG" ? "배그 클랜 둘러보기" : "클랜 둘러보기"}
+          클랜 둘러보기
         </h1>
         {!isLoading && (
           <span className="text-xs text-text-muted">

@@ -2,7 +2,12 @@
 
 import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
-import { GAMES, enabledGames, type GameTitle } from "@nexus/types";
+import {
+  GAMES,
+  enabledGames,
+  knownGameTitle,
+  type GameTitle,
+} from "@nexus/types";
 import {
   ExternalLink,
   Loader2,
@@ -224,11 +229,13 @@ export function StreamerSettingsSection() {
     profile: StreamerProfile,
     game: GameTitle,
   ) => {
-    // 꺼진 게임(배그)은 빼고 보낸다 — 예전에 배그를 골라 둔 채널은 목록에 PUBG 가
-    // 남아 있는데, 그대로 실어 보내면 서버가 400 으로 거절해 롤도 켜고 끌 수 없다.
-    const current = (profile.games ?? ["LOL"]).filter(
-      (item) => GAMES[item].enabled,
-    );
+    // 지금 받는 게임만 추려 보낸다 — DB 의 채널 게임 목록에는 지금 받지 않는 게임이
+    // 남아 있을 수 있는데, 그대로 실어 보내면 서버가 400 으로 거절해 롤도 켜고 끌 수 없다.
+    const current = (profile.games ?? ["LOL"])
+      .map((item) => knownGameTitle(item))
+      .filter(
+        (item): item is GameTitle => item !== null && GAMES[item].enabled,
+      );
     const next = current.includes(game)
       ? current.filter((item) => item !== game)
       : [...current, game];

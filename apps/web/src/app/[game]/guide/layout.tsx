@@ -2,9 +2,8 @@ import { DEFAULT_GAME, gameFromSlug, isSectionReady } from "@nexus/types";
 import { GameSectionPending } from "@/components/games/GameSectionPending";
 
 /**
- * 가이드는 지금 전부 롤 문안이다(방 생성·라인·챔피언·대진표).
- * 배그 진행 방식은 라운드 누적 포인트라 같은 글을 쓸 수 없어서,
- * 배그용 문안이 준비될 때까지 `/pubg/guide` 는 안내로 대체한다.
+ * 가이드 문안은 게임마다 따로 쓴다. 문안이 아직 준비되지 않은 게임의 가이드는
+ * 안내로 대체한다.
  */
 export default async function GuideLayout({
   children,

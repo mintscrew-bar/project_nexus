@@ -17,7 +17,6 @@ import { ShopTab } from "@/components/admin/content/ShopTab";
 import { ClansTab } from "@/components/admin/game/ClansTab";
 import { RoomsTab } from "@/components/admin/game/RoomsTab";
 import { MatchesTab } from "@/components/admin/game/MatchesTab";
-import { ScrimsTab } from "@/components/admin/game/ScrimsTab";
 import { StatsTab } from "@/components/admin/StatsTab";
 import {
   AdminGameFilter,
@@ -41,7 +40,6 @@ import {
   Megaphone,
   Radio,
   Bot,
-  Crosshair,
   FlaskConical,
   Bug,
   ClipboardList,
@@ -61,7 +59,6 @@ type Tab =
   | "clans"
   | "rooms"
   | "matches"
-  | "scrims"
   | "chatlogs"
   | "announcements"
   | "streamers"
@@ -79,12 +76,11 @@ interface TabItem {
   label: string;
   icon: React.ReactNode;
   /**
-   * 화면 안에 게임 필터 칩(전체/롤/배그)을 띄우는가.
+   * 화면 안에 게임 필터 칩(전체/게임별)을 띄우는가.
    *
-   * 예전엔 맨 위 공통·롤·배그 탭을 먼저 골라야 사이드바 메뉴가 바뀌었다(메뉴가 사라졌다
-   * 나타나 헷갈렸다). 이제 메뉴는 기능별로 늘 같고, 두 게임 모두에 있는 화면(방·클랜·
-   * 커뮤니티·스트리머·통계)만 화면 안에서 게임으로 거른다. 한 게임 전용 화면(롤 내전·배그
-   * 스크림·경매 리허설)은 이름에 게임을 붙여 둔다.
+   * 메뉴는 기능별로 늘 같고, 게임으로 나뉘는 화면(방·클랜·커뮤니티·스트리머·통계)만
+   * 화면 안에서 게임으로 거른다. 한 게임 전용 화면(롤 내전·경매 리허설)은 이름에
+   * 게임을 붙여 둔다.
    */
   gameFilter?: boolean;
 }
@@ -104,7 +100,6 @@ const MODERATOR_TABS: Tab[] = [
   "reports",
   "community",
   "matches",
-  "scrims",
   "chatlogs",
   "appeals",
 ];
@@ -187,11 +182,6 @@ const TAB_GROUPS: TabGroup[] = [
         gameFilter: true,
         label: "방 관리",
         icon: <Home className="h-4 w-4" />,
-      },
-      {
-        id: "scrims",
-        label: "배그 스크림 기록",
-        icon: <Crosshair className="h-4 w-4" />,
       },
       {
         id: "matches",
@@ -402,9 +392,6 @@ function AdminPageInner() {
           {activeTab === "shop" && <ShopTab addToast={addToast} />}
           {activeTab === "clans" && <ClansTab addToast={addToast} />}
           {activeTab === "rooms" && <RoomsTab addToast={addToast} />}
-          {activeTab === "scrims" && (
-            <ScrimsTab addToast={addToast} isAdmin={isAdmin} />
-          )}
           {activeTab === "matches" && (
             <MatchesTab addToast={addToast} isAdmin={isAdmin} />
           )}
@@ -422,7 +409,7 @@ function AdminPageInner() {
  * 게임 범위를 관리자 화면 전체에 깔아 준다.
  *
  * 탭마다 드롭다운을 두면 탭을 옮길 때마다 다시 고르게 된다. 운영자는 보통
- * "지금은 배그를 본다" 상태로 여러 탭을 오간다.
+ * 한 게임을 고른 채로 여러 탭을 오간다.
  */
 export default function AdminPage() {
   return (

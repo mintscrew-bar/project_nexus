@@ -2,14 +2,14 @@
 
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
-import { GAMES } from "@nexus/types";
+import { getGame } from "@nexus/types";
 import { desktopApi, roomApi } from "@/lib/api-client";
 import { useAuthStore } from "@/stores/auth-store";
 import { useRouter } from "next/navigation";
 import { DesktopRoomCard } from "@/components/desktop-shell/DesktopRoomCard";
 
 const lobbyHref = (room: { id: string; gameTitle?: string | null }) =>
-  `/${GAMES[(room.gameTitle ?? "LOL") as "LOL" | "PUBG"].slug}/tournaments/${room.id}/lobby`;
+  `/${getGame(room.gameTitle).slug}/tournaments/${room.id}/lobby`;
 
 /**
  * 앱 홈 「들어갈 수 있는 내전」(시안 C1 왼쪽 위, 2026-12-10) — 방 카드 네 장(두 줄 두 장씩).

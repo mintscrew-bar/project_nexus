@@ -23,7 +23,6 @@ export function CompactParticipantCard({
   cardRef: _,
 }: any) {
   const riot = p.riotAccount;
-  const pubg = p.pubgAccount;
   const mainRole = riot?.mainRole || null;
   const displayTier = getRoleTier(riot, mainRole);
   const compactRef = useRef<HTMLDivElement>(null);
@@ -72,7 +71,7 @@ export function CompactParticipantCard({
             <Crown className="h-3 w-3 text-accent-gold flex-shrink-0" />
           )}
           <span className="min-w-0 flex-1 truncate text-xs font-medium text-text-primary">
-            {riot ? riot.gameName : pubg ? pubg.playerName : p.username}
+            {riot ? riot.gameName : p.username}
           </span>
           {riot?.tier && (
             <span
@@ -87,15 +86,6 @@ export function CompactParticipantCard({
               />
             </span>
           )}
-          {pubg && (
-            <span className="flex-shrink-0 rounded bg-accent-primary/10 px-1 py-0.5 text-[9px] font-bold text-accent-primary">
-              {pubg.lastMatchShard === "STEAM"
-                ? "스배"
-                : pubg.lastMatchShard === "KAKAO"
-                  ? "카배"
-                  : "미확인"}
-            </span>
-          )}
         </div>
         <div className="flex items-center gap-1">
           {mainRole && (
@@ -104,12 +94,6 @@ export function CompactParticipantCard({
           {riot && (
             <span className="text-[10px] text-text-tertiary truncate">
               {p.username}
-            </span>
-          )}
-          {pubg && (
-            <span className="truncate text-[10px] text-text-tertiary">
-              미검증
-              {pubg.nexusTier ? ` · NEXUS ${pubg.nexusTier}` : ""}
             </span>
           )}
         </div>

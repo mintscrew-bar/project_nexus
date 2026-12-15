@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { ConfirmModal, Modal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
@@ -33,19 +33,14 @@ import {
   type TeamMode,
 } from "@/components/rooms/TeamModeHelp";
 import {
-  DEFAULT_PUBG_GAME_MODE,
   DEFAULT_SERIES_PRESET,
-  isValidPubgRoomSize,
+  getGame,
   normalizeSeriesPreset,
   teamCountForRoom,
   type SeriesPreset,
   type GameTitle,
-  type PubgGameMode,
 } from "@nexus/types";
-import {
-  killMatchSizeOptions,
-  roomSizeOptions,
-} from "@/lib/room-size-options";
+import { roomSizeOptions } from "@/lib/room-size-options";
 import { useOpenCount } from "@/hooks/useOpenCount";
 
 type TeamCaptainSelection = "RANDOM" | "TIER" | "MANUAL" | "VOLUNTEER";
@@ -72,20 +67,15 @@ interface RoomSettingsModalProps {
     captainSelection?: TeamCaptainSelection;
     bracketFormat?: string;
     seriesPreset?: string | null;
-    killMatchDurationMinutes?: number;
-    battleRoyaleRounds?: number;
-    /** 방이 속한 게임. 팀 인원·정원 선택지가 여기서 갈린다. */
-    gameTitle?: GameTitle;
-    /** 배그 방에서만 — 킬내기는 정원 선택지와 팀 수가 아예 다르다. */
-    pubgGameMode?: PubgGameMode | null;
+    /** 방이 속한 게임(DB 값). 팀 인원·정원 선택지가 여기서 갈린다. */
+    gameTitle?: string;
   };
 }
 
 /**
  * 팀 구성 모드 목록.
  *
- * 설명 문안이 게임마다 다르다(배그에는 라인 선택도 대진표도 없다).
- * 모듈 상수로 두면 롤 문안이 배그 화면에 그대로 박힌다.
+ * 설명 문안이 게임마다 다르다. 모듈 상수로 두지 않고 게임별 문안을 받아 만든다.
  */
 const buildTeamModes = (
   guides: Record<TeamMode, { summary: string }>,
@@ -139,31 +129,12 @@ function RoomSettingsModalInner({
   room,
 }: RoomSettingsModalProps) {
   const { updateRoomSettings } = useLobbyStore();
-  // 팀 인원과 정원 선택지는 게임뿐 아니라 배그 모드에 따라서도 갈린다.
-  // 배그는 모든 모드에서 4인 스쿼드를 구성한다.
-  const gameTitle: GameTitle = room.gameTitle ?? "LOL";
+  // 팀 인원과 정원 선택지는 방의 게임을 따른다. 모르는 값이면 기본 게임으로 본다.
+  const gameTitle: GameTitle = getGame(room.gameTitle).title;
   // 팀 구성 설명은 게임마다 다르다. 이 방의 게임 기준으로 고른다.
   const TEAM_MODES = buildTeamModes(teamModeGuides(gameTitle));
-  // 팀 인원·팀 수 계산에는 방의 값을 그대로 쓴다. 없는 모드를 채워 넣으면
-  // 모드가 비어 있는 배그 방의 팀 수가 조용히 달라진다
-  // (모드 없음 → 4인 스쿼드, 킬내기로 채우면 → 정원의 절반이 한 팀).
-  const pubgGameMode: PubgGameMode | null = room.pubgGameMode ?? null;
-  // 정원 선택지만은 모드를 하나 골라야 만들 수 있다. `roomSizeOptions("PUBG")`
-  // 는 모드 전체의 합집합이라 그대로 쓰면 배틀로얄 방에 킬내기 정원
-  // (6·8·14·16)이 섞여 나오고, 고르면 서버가 되돌려보낸다.
-  const playerOptions = useMemo(() => {
-    if (gameTitle !== "PUBG") return roomSizeOptions(gameTitle);
-    const mode = pubgGameMode ?? DEFAULT_PUBG_GAME_MODE;
-    if (mode === "KILL_MATCH") return killMatchSizeOptions();
-    return roomSizeOptions(gameTitle).filter((option) =>
-      isValidPubgRoomSize(option.value, mode),
-    );
-  }, [gameTitle, pubgGameMode]);
-  // 매 렌더 새 객체가 되면 effect deps 에 못 넣는다. 값 두 개로 들고 다닌다.
-  const teamShape = useMemo(
-    () => ({ gameTitle, pubgGameMode }),
-    [gameTitle, pubgGameMode],
-  );
+  // 게임별 정원표는 모듈 상수라 참조가 바뀌지 않는다.
+  const playerOptions = roomSizeOptions(gameTitle);
 
   // Basic settings
   const [name, setName] = useState(room.name);
@@ -225,37 +196,11 @@ function RoomSettingsModalInner({
   const [seriesPreset, setSeriesPreset] = useState<SeriesPreset>(
     normalizeSeriesPreset(
       room.seriesPreset,
-      teamCountForRoom({ ...teamShape, maxParticipants: room.maxParticipants }),
+      teamCountForRoom({ gameTitle, maxParticipants: room.maxParticipants }),
     ),
   );
 
   const [isSubmitting, setIsSubmitting] = useState(false);
-  /**
-   * 진행시간·총 경기 수는 **문자열로** 들고 있는다.
-   *
-   * 숫자로 두고 `Number(값)` 을 그대로 받으면 칸을 비우는 순간 0이 되고,
-   * 그 0이 저장까지 흘러간다. 숫자를 고치려면 한 번은 비워야 하므로
-   * 빈 칸을 허용하고 저장할 때 막는다.
-   */
-  const [killMatchDurationMinutes, setKillMatchDurationMinutes] = useState(
-    String(room.killMatchDurationMinutes ?? 60),
-  );
-  const [battleRoyaleRounds, setBattleRoyaleRounds] = useState(
-    String(room.battleRoyaleRounds ?? 3),
-  );
-  const isKillMatchRoom = pubgGameMode === "KILL_MATCH";
-  const pubgNumberInput = isKillMatchRoom
-    ? killMatchDurationMinutes
-    : battleRoyaleRounds;
-  const pubgNumberRange = isKillMatchRoom
-    ? { min: 10, max: 360, label: "진행시간은 10~360분" }
-    : { min: 1, max: 20, label: "총 경기 수는 1~20판" };
-  const parsedPubgNumber = Number(pubgNumberInput);
-  const pubgNumberValid =
-    pubgNumberInput.trim() !== "" &&
-    Number.isInteger(parsedPubgNumber) &&
-    parsedPubgNumber >= pubgNumberRange.min &&
-    parsedPubgNumber <= pubgNumberRange.max;
   const [error, setError] = useState<string | null>(null);
   const [isCloseConfirmOpen, setIsCloseConfirmOpen] = useState(false);
   const selectedPlayerOption = playerOptions.find(
@@ -287,11 +232,9 @@ function RoomSettingsModalInner({
     useDoubleElim !== (room.bracketFormat === "DOUBLE_ELIMINATION") ||
     seriesPreset !== normalizeSeriesPreset(
       room.seriesPreset,
-      teamCountForRoom({ ...teamShape, maxParticipants: room.maxParticipants }),
+      teamCountForRoom({ gameTitle, maxParticipants: room.maxParticipants }),
     ) ||
-    password.length > 0 ||
-    killMatchDurationMinutes !== String(room.killMatchDurationMinutes ?? 60) ||
-    battleRoyaleRounds !== String(room.battleRoyaleRounds ?? 3);
+    password.length > 0;
 
   const requestClose = () => {
     if (isSubmitting) return;
@@ -309,22 +252,13 @@ function RoomSettingsModalInner({
   const handleParticipantChange = (value: number) => {
     setMaxParticipants(value);
     setSeriesPreset(
-      normalizeSeriesPreset(seriesPreset, teamCountForRoom({ ...teamShape, maxParticipants: value })),
+      normalizeSeriesPreset(seriesPreset, teamCountForRoom({ gameTitle, maxParticipants: value })),
     );
   };
 
   const handleSave = async () => {
     if (!name.trim()) {
       setError("방 제목을 입력해주세요.");
-      return;
-    }
-    // 빈 칸을 그대로 둘 수 있게 했으므로 저장에서 막는다.
-    if (gameTitle === "PUBG" && !pubgNumberValid) {
-      setError(
-        pubgNumberInput.trim() === ""
-          ? `${isKillMatchRoom ? "진행시간" : "총 경기 수"}을 입력해야 저장할 수 있습니다.`
-          : `${pubgNumberRange.label} 사이의 정수로 입력해주세요.`,
-      );
       return;
     }
     setIsSubmitting(true);
@@ -336,11 +270,9 @@ function RoomSettingsModalInner({
         teamMode,
         allowSpectators,
         closeOnHostLeave,
-        // 토글이 안 보이는 방(배그·비스트리머)은 값을 보내지 않는다
+        // 토글이 안 보이는 방(비스트리머)은 값을 보내지 않는다
         ...(showStreamerMode ? { streamerMode } : {}),
         startingPoints,
-        killMatchDurationMinutes: Number(killMatchDurationMinutes),
-        battleRoyaleRounds: Number(battleRoyaleRounds),
         minBidIncrement,
         bidTimeLimit,
         pickTimeLimit,
@@ -477,32 +409,6 @@ function RoomSettingsModalInner({
             value={seriesPreset}
             onChange={setSeriesPreset}
           />
-        )}
-
-        {gameTitle === "PUBG" && (
-          <label className="block text-sm text-text-primary">
-            {pubgGameMode === "KILL_MATCH" ? "진행시간 (분)" : "총 경기 수"}
-            <input
-              type="number"
-              className="input mt-2"
-              min={pubgNumberRange.min}
-              max={pubgNumberRange.max}
-              value={pubgNumberInput}
-              aria-invalid={!pubgNumberValid}
-              onChange={(event) =>
-                isKillMatchRoom
-                  ? setKillMatchDurationMinutes(event.target.value)
-                  : setBattleRoyaleRounds(event.target.value)
-              }
-            />
-            {!pubgNumberValid && (
-              <span className="mt-2 block text-sm text-accent-danger">
-                {pubgNumberInput.trim() === ""
-                  ? "값을 입력해야 저장할 수 있습니다."
-                  : `${pubgNumberRange.label} 사이의 정수로 입력해주세요.`}
-              </span>
-            )}
-          </label>
         )}
 
         {/* 팀 구성 방식 */}

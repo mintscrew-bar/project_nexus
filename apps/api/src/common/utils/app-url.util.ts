@@ -1,4 +1,4 @@
-import { DEFAULT_GAME, GAMES, type GameTitle } from "@nexus/types";
+import { getGame } from "@nexus/types";
 
 /**
  * 게임별 화면 URL 을 만든다.
@@ -9,16 +9,17 @@ import { DEFAULT_GAME, GAMES, type GameTitle } from "@nexus/types";
  *
  * gameTitle 을 넘기지 않으면 기본 게임(롤)으로 떨어진다 — `Room.gameTitle` 의
  * 스키마 기본값과 같다. 방 정보를 들고 있다면 반드시 넘길 것.
+ * DB 에 남은 값이 지금 받는 게임이 아니어도 기본 게임 경로로 떨어진다.
  */
-export function gameSlug(gameTitle?: GameTitle | null): string {
-  return GAMES[gameTitle ?? DEFAULT_GAME].slug;
+export function gameSlug(gameTitle?: string | null): string {
+  return getGame(gameTitle).slug;
 }
 
 /** 앱 절대 URL. `appUrl` 은 보통 ConfigService 의 APP_URL. */
 export function gameUrl(
   appUrl: string,
   path: string,
-  gameTitle?: GameTitle | null,
+  gameTitle?: string | null,
 ): string {
   const base = appUrl.replace(/\/+$/, "");
   const rest = path.replace(/^\/+/, "");
@@ -29,7 +30,7 @@ export function gameUrl(
 export function roomLobbyUrl(
   appUrl: string,
   roomId: string,
-  gameTitle?: GameTitle | null,
+  gameTitle?: string | null,
 ): string {
   return gameUrl(appUrl, `tournaments/${roomId}/lobby`, gameTitle);
 }
@@ -38,7 +39,7 @@ export function roomLobbyUrl(
 export function roomBracketUrl(
   appUrl: string,
   roomId: string,
-  gameTitle?: GameTitle | null,
+  gameTitle?: string | null,
 ): string {
   return gameUrl(appUrl, `tournaments/${roomId}/bracket`, gameTitle);
 }

@@ -12,7 +12,7 @@ export const RECENT_RECORDS = 30;
 export function useRecordsProfile(userId?: string) {
   return useQuery({
     queryKey: ["hoverProfile", userId, "LOL"],
-    queryFn: userId ? () => userApi.getHoverProfile(userId, "LOL") : skipToken,
+    queryFn: userId ? () => userApi.getHoverProfile(userId) : skipToken,
     staleTime: 10 * 60 * 1000,
   });
 }

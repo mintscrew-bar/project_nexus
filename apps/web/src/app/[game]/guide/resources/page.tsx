@@ -19,8 +19,7 @@ export default async function GuideResourcesPage({
 }: {
   params: Promise<{ game: string }>;
 }) {
-  // 링크는 지금 보고 있는 게임을 따라간다. `/lol` 로 박아 두면 배그 가이드에서
-  // 문서를 누르는 순간 롤 화면으로 튕기고 배그 테마까지 벗겨진다.
+  // 링크는 지금 보고 있는 게임을 따라간다.
   const base = guideBase(guideGame((await params).game));
   return (
     <GuidePageLayout

@@ -17,7 +17,7 @@ export function RiotAccountChecker({ children }: { children: React.ReactNode }) 
   // 다른 계정으로 바뀌면 다시 확인한다(효과 없이 — useResetOn)
   const [checked, setChecked] = useResetOn(false, user?.id);
 
-  // Riot 계정 안내는 롤 화면에서만 표시한다. 배그와 공통 화면은 제외한다.
+  // Riot 계정 안내는 롤 화면에서만 표시한다. 공통 화면은 제외한다.
   const shouldSkip = gameFromSlug(pathname.split('/')[1]) !== 'LOL';
 
   useEffect(() => {

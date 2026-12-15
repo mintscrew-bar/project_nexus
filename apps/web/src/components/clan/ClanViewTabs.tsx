@@ -17,7 +17,7 @@ export function ClanViewTabs({
   className,
 }: {
   active: "home" | "explore";
-  gameTitle: "LOL" | "PUBG";
+  gameTitle: string;
   /** 탭 줄 오른쪽에 붙일 것(선택) */
   right?: ReactNode;
   className?: string;

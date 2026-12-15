@@ -13,7 +13,6 @@ import { Users } from "lucide-react";
 import { useAuthStore } from "@/stores/auth-store";
 import { useFriendStore } from "@/stores/friend-store";
 import { NEXUS_DISCORD_INVITE_URL } from "@/lib/constants";
-import { GameSwitcher } from "@/components/layout/GameSwitcher";
 import { BgmToggle } from "@/components/bgm/BgmToggle";
 import { DesktopLcuStatus } from "./DesktopLcuStatus";
 import { NotificationBell } from "@/components/NotificationBell";
@@ -41,9 +40,7 @@ export function Header() {
       label: item.label,
     })),
     /*
-     * 클랜은 게임별로 갈린다(롤 클랜 ≠ 배그 클랜). 경로에 프리픽스는 없지만
-     * 쿼리로 게임을 실어 보낸다 — 전에는 `/clans` 만 보내 놓고 화면이 그걸
-     * 롤로 해석해서, 배그를 보던 사람이 눌러도 롤 클랜이 떴다.
+     * 클랜은 게임별로 갈린다. 경로에 프리픽스는 없지만 쿼리로 게임을 실어 보낸다.
      */
     { href: scopedSectionPath("clans", currentGame), label: "클랜" },
     // 스트리머 목록 + 방송 도구를 합친 「방송」(2026-12-10). 스트리머 개인 페이지에서도 켜진다
@@ -124,7 +121,6 @@ export function Header() {
         <Link href="/" className="flex items-center" aria-label="NEXUS 홈">
           <Logo className="h-8 w-auto" textClassName="hidden sm:inline" />
         </Link>
-        <GameSwitcher className="hidden sm:flex" />
       </div>
 
       {/* Center: Navigation (kept compact until wide desktop to avoid crowding) */}

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
-import { GAMES } from "@nexus/types";
+import { getGame } from "@nexus/types";
 import { streamerApi, type StreamerListItem } from "@/lib/api-client";
 import { getDesktopBridge } from "@/lib/desktop";
 import { CarouselFrame, useCarousel } from "./carousel";
@@ -47,7 +47,7 @@ export function LiveStreamers() {
   const open = (st: StreamerListItem) => {
     if (st.activeRoom) {
       router.push(
-        `/${GAMES[st.activeRoom.gameTitle ?? "LOL"].slug}/tournaments/${st.activeRoom.id}/lobby`,
+        `/${getGame(st.activeRoom.gameTitle).slug}/tournaments/${st.activeRoom.id}/lobby`,
       );
       return;
     }

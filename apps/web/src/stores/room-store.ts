@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import type { GameTitle } from "@nexus/types";
 import { roomApi } from "@/lib/api-client";
 import {
   connectRoomSocket,
@@ -23,9 +24,8 @@ interface Room {
     | "ROLE_SELECTION"
     | "TEAM_SELECTION";
   teamMode: "AUCTION" | "SNAKE_DRAFT" | "AUTO_BALANCE" | "MANUAL_TEAM";
-  gameTitle?: "LOL" | "PUBG";
-  pubgPlatform?: "STEAM" | "KAKAO";
-  pubgGameMode?: "KILL_MATCH" | "BATTLE_ROYALE" | "FREE_MATCH";
+  /** DB 에서 온 값 — 지금 받지 않는 게임일 수도 있다(getGame 으로 읽는다) */
+  gameTitle?: string;
   createdAt: string;
   participants?: any[];
 }
@@ -49,13 +49,7 @@ interface LeaveRoomResponse {
 }
 
 interface RoomCreationData {
-  battleRoyaleRounds?: number;
-  killMatchDurationMinutes?: number;
-  gameTitle?: "LOL" | "PUBG";
-  /** 배그 방에서만 — 스팀(스배) / 카카오(카배) */
-  pubgPlatform?: "STEAM" | "KAKAO";
-  /** 배그 방에서만 — 킬내기 / 배틀로얄 / 자유 매치 */
-  pubgGameMode?: "KILL_MATCH" | "BATTLE_ROYALE" | "FREE_MATCH";
+  gameTitle?: GameTitle;
   name: string;
   maxParticipants: number;
   teamMode: "AUCTION" | "SNAKE_DRAFT" | "AUTO_BALANCE" | "MANUAL_TEAM";
@@ -90,7 +84,7 @@ interface RoomStoreState {
 
   // REST API methods
   fetchRooms: (params?: {
-    gameTitle?: "LOL" | "PUBG";
+    gameTitle?: GameTitle;
     status?: string;
     teamMode?: string;
     search?: string;

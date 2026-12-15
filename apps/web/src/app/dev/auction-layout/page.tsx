@@ -134,7 +134,6 @@ function useSeedHoverProfile() {
           })),
         ),
       },
-      pubgAccount: null,
       clan: null,
       streamerProfiles: [],
       streamerLinks: [],

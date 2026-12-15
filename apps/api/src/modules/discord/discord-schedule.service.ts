@@ -6,7 +6,6 @@ import { DiscordBotService } from "./discord-bot.service";
 import { DiscordVoiceService } from "./discord-voice.service";
 import { roomLobbyUrl } from "../../common/utils/app-url.util";
 import { roomDisplayName } from "../../common/utils/room-title.util";
-import type { GameTitle } from "@nexus/types";
 import { teamCountForRoom, teamSizeForRoom } from "@nexus/types";
 
 /** 시작 1시간 전 리마인드를 보내는 구간 */
@@ -216,7 +215,7 @@ export class DiscordScheduleService {
     maxParticipants: number;
     host: { authProviders: { providerId: string }[] };
     participants: { id: string }[];
-    gameTitle: GameTitle;
+    gameTitle: string;
   }): Promise<void> {
     const hostDiscordId = room.host.authProviders[0]?.providerId;
     if (!hostDiscordId) return;
@@ -258,7 +257,7 @@ export class DiscordScheduleService {
     maxParticipants: number;
     discordCategoryId: string | null;
     // 팀 음성채널 수·정원이 게임마다 다르다
-    gameTitle: GameTitle;
+    gameTitle: string;
   }): Promise<void> {
     await this.prisma.room.update({
       where: { id: room.id },
@@ -309,7 +308,7 @@ export class DiscordScheduleService {
     id: string;
     name: string;
     discordGuildId: string | null;
-    gameTitle: GameTitle;
+    gameTitle: string;
   }): Promise<void> {
     await this.prisma.room.update({
       where: { id: room.id },

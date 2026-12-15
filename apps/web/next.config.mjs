@@ -234,8 +234,7 @@ const nextConfig = {
       },
       {
         // 게임별 주소에서도 기존 개인 화면의 캐시·프레임 정책을 유지한다.
-        source:
-          "/:game(lol|pubg)/:path(profile|role-selection|draft|auction)(.*)",
+        source: "/:game(lol)/:path(profile|role-selection|draft|auction)(.*)",
         headers: [
           ...denyFramingHeaders,
           {
@@ -246,13 +245,13 @@ const nextConfig = {
         ],
       },
       {
-        source: "/:game(lol|pubg)/tournaments/:id/lobby(.*)",
+        source: "/:game(lol)/tournaments/:id/lobby(.*)",
         headers: denyFramingHeaders,
       },
     ];
   },
   async redirects() {
-    // 게임별 화면이 `/lol/*` 아래로 옮겨졌다(배그 확장). 옮기기 전 링크가
+    // 게임별 화면이 `/lol/*` 아래로 옮겨졌다. 옮기기 전 링크가
     // 검색 색인·디스코드 공지·북마크에 이미 퍼져 있어 리다이렉트 없이 배포하면
     // 그 링크가 전부 404 가 된다. 게임을 특정할 수 없는 옛 경로는 기본 게임(롤)으로 보낸다.
     const MOVED_TO_GAME = [
@@ -287,7 +286,7 @@ const nextConfig = {
         destination: "/users/:id?game=lol",
         permanent: false,
       },
-      // 배그(2026-12-14 분리)는 넘기지 않는다 — `/pubg/...` 는 리다이렉트 없이 404.
+      // 지금 받는 게임의 주소만 넘긴다 — 그 밖의 게임 주소는 리다이렉트 없이 404.
       {
         source: "/:game(lol)/profile/:id",
         destination: "/users/:id?game=:game",

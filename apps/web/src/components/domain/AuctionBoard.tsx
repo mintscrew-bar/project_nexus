@@ -97,11 +97,10 @@ interface AuctionBoardProps {
   onVoteItemSkip?: () => void | Promise<void>;
   isVotingItemSkip?: boolean;
   /**
-   * 한 팀의 정원. 롤 5인 / 배그 4인 스쿼드.
+   * 한 팀의 정원(게임마다 다르다).
    *
-   * 5로 박아 두면 배그 팀 카드에 빈 자리가 하나 더 보이고, 4명이 차도
-   * 만석으로 표시되지 않으며, 예비금을 없는 자리 몫까지 남겨 서버가
-   * 허용하는 입찰을 화면이 막는다.
+   * 박아 두면 정원이 다른 게임에서 빈 자리가 잘못 보이고, 예비금을 없는
+   * 자리 몫까지 남겨 서버가 허용하는 입찰을 화면이 막는다.
    */
   teamSize?: number;
 }

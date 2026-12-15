@@ -17,7 +17,6 @@ import {
   GuideStep,
   InfoCard,
 } from "../_components/GuidePageLayout";
-import { PubgDiscordGuide } from "../_content/pubg";
 
 /**
  * 가이드는 게임마다 문안이 다르다. canonical 을 게임 경로로 내지 않으면
@@ -30,10 +29,7 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const game = guideGame((await params).game);
   return {
-    title:
-      game === "PUBG"
-        ? "Discord 연동 가이드 (배그) — Nexus"
-        : "Discord 연동 가이드 — Nexus",
+    title: "Discord 연동 가이드 — Nexus",
     description:
       "Nexus Discord 봇 추가, 서버 승인, 음성 채널 이동과 주요 명령어를 안내합니다.",
     alternates: { canonical: guideUrl("/guide/discord", game) },
@@ -268,11 +264,6 @@ function LolDiscordGuidePage() {
   );
 }
 
-export default async function GuidePage({
-  params,
-}: {
-  params: Promise<{ game: string }>;
-}) {
-  const game = guideGame((await params).game);
-  return game === "PUBG" ? <PubgDiscordGuide /> : <LolDiscordGuidePage />;
+export default function GuidePage() {
+  return <LolDiscordGuidePage />;
 }

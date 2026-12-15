@@ -154,7 +154,7 @@ interface AutoBalanceReviewProps {
   /**
    * 라인(포지션) 관련 표시를 띄울지.
    *
-   * 배그에는 라인 개념이 없다. 그대로 두면 빈 라인 칸과 "선호 라인 충족 0/0"이
+   * 라인 개념이 없는 게임에서 그대로 두면 빈 라인 칸과 "선호 라인 충족 0/0"이
    * 뜨는데, 없는 개념을 0으로 보여주면 뭔가 잘못된 것처럼 읽힌다.
    */
   showRoles?: boolean;
@@ -735,7 +735,7 @@ export function AutoBalanceReview({
                               : ""
                       }`}
                     >
-                      {/* 라인은 롤에만 있는 개념이다. 배그에서는 빈 칸도 두지 않는다. */}
+                      {/* 라인이 없는 게임에서는 빈 칸도 두지 않는다. */}
                       {showRoles && (
                         <span className="flex w-9 flex-shrink-0 flex-col items-center gap-0.5">
                           {member.assignedRole ? (

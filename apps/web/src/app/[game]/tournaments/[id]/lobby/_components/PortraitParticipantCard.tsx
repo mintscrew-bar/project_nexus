@@ -29,7 +29,7 @@ import { PositionIcon } from "./icons";
  * - lg: 10명 이하 — 5열, 초상화 크게
  * - md: 20명 이하 — 10열(넓은 화면), 2줄
  * - sm: 40명 이하 — 10열, 4줄. 티어만 남기고 라인 아이콘은 뺀다
- * - xs: 그보다 큰 방(배그 64~100명) — 초상화 대신 작은 아바타 한 줄짜리
+ * - xs: 그보다 큰 방 — 초상화 대신 작은 아바타 한 줄짜리
  */
 export type PortraitCardSize = "lg" | "md" | "sm" | "xs";
 
@@ -145,15 +145,10 @@ export function PortraitParticipantCard({
   const avatarFx = findCosmetic(avatarFrameCode)?.avatarEffect;
   const cardRef = useRef<HTMLDivElement>(null);
   const riot = p.riotAccount;
-  const pubg = p.pubgAccount;
   const mainRole = riot?.mainRole || null;
   const subRole = riot?.subRole || null;
   const displayTier = getRoleTier(riot, mainRole);
-  const displayName = riot
-    ? riot.gameName
-    : pubg
-      ? pubg.playerName
-      : p.username;
+  const displayName = riot ? riot.gameName : p.username;
   const avatarSrc = p.avatar || "/images/placeholders/non-avatar-256.png";
 
   const handleMouseEnter = () => {
@@ -368,15 +363,6 @@ export function PortraitParticipantCard({
                       size="sm"
                       showIcon={false}
                     />
-                  </span>
-                )}
-                {pubg && (
-                  <span className="flex-shrink-0 rounded bg-accent-primary/10 px-1 py-0.5 text-[9px] font-bold text-accent-primary">
-                    {pubg.lastMatchShard === "STEAM"
-                      ? "스배"
-                      : pubg.lastMatchShard === "KAKAO"
-                        ? "카배"
-                        : "미확인"}
                   </span>
                 )}
                 {/* 라인 아이콘은 sm(40명 방)에선 자리가 없어 뺀다 — 호버 카드에서 보인다 */}

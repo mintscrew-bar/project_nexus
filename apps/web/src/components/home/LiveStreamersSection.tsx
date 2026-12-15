@@ -147,7 +147,7 @@ function LiveStreamerTile({ streamer }: { streamer: StreamerListItem }) {
         <ExternalLink className="h-2.5 w-2.5" />
       </a>
 
-      {/* 방 대기실로 보낸다 — /tournaments/{id} 자체엔 페이지가 없어 404 였다(lobby·bracket·scrim 만 있음) */}
+      {/* 방 대기실로 보낸다 — /tournaments/{id} 자체엔 페이지가 없어 404 였다(lobby·bracket 만 있음) */}
       {streamer.activeRoom && (
         <Link
           href={roomPath(streamer.activeRoom)}

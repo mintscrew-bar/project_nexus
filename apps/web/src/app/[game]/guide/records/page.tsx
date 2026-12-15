@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 import { BarChart3, Shield, Trophy } from "lucide-react";
 import { guideGame, guideUrl } from "@/lib/guide-links";
 import { Bullet, BulletList, GuideFigure, GuidePageLayout, GuideSection, InfoCard } from "../_components/GuidePageLayout";
-import { PubgRecordsGuide } from "../_content/pubg";
 
 /**
  * 가이드는 게임마다 문안이 다르다. canonical 을 게임 경로로 내지 않으면
@@ -15,7 +14,7 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const game = guideGame((await params).game);
   return {
-    title: game === "PUBG" ? "기록과 커뮤니티 가이드 (배그) — Nexus" : "기록과 커뮤니티 가이드 — Nexus",
+    title: "기록과 커뮤니티 가이드 — Nexus",
     description: "내전 전적, 랭킹, 클랜 기능을 다음 경기 준비에 활용하는 방법을 안내합니다.",
     alternates: { canonical: guideUrl("/guide/records", game) },
   };
@@ -110,11 +109,6 @@ function LolRecordsGuidePage() {
   );
 }
 
-export default async function GuidePage({
-  params,
-}: {
-  params: Promise<{ game: string }>;
-}) {
-  const game = guideGame((await params).game);
-  return game === "PUBG" ? <PubgRecordsGuide /> : <LolRecordsGuidePage />;
+export default function GuidePage() {
+  return <LolRecordsGuidePage />;
 }

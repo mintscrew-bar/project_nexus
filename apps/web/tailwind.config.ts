@@ -1,4 +1,3 @@
-import plugin from "tailwindcss/plugin";
 import type { Config } from "tailwindcss";
 
 const config: Config = {
@@ -33,8 +32,7 @@ const config: Config = {
           purple: "rgb(var(--color-accent-purple) / <alpha-value>)",
           info: "rgb(var(--color-accent-info) / <alpha-value>)",
           gold: "rgb(var(--color-accent-gold) / <alpha-value>)",
-          /* accent 면 위에 올리는 글자색. 테마가 정한다 — 롤은 흰색,
-             배그는 노랑 위라 검정이다. */
+          /* accent 면 위에 올리는 글자색. 테마가 정한다. */
           on: "rgb(var(--color-accent-on) / <alpha-value>)",
           success: "rgb(var(--color-accent-success) / <alpha-value>)",
           danger: "rgb(var(--color-accent-danger) / <alpha-value>)",
@@ -55,12 +53,8 @@ const config: Config = {
         },
       },
       /*
-       * 게임마다 갈리는 **형태** 토큰.
-       *
-       * 색은 `.game-pubg` 가 이미 갈아끼우는데 모서리·서체는 컴포넌트마다
-       * `rounded-2xl` 로 박혀 있어서, 배그 화면도 롤과 똑같이 둥글었다.
-       * 색을 빼고 보면 두 홈이 구분되지 않는다. 반지름을 토큰으로 돌려
-       * 테마가 형태까지 정하게 한다.
+       * **형태** 토큰. 모서리 반지름을 컴포넌트마다 박지 않고 토큰으로 돌려
+       * 테마가 형태까지 정하게 한다(globals.css 의 `--radius-*`).
        */
       borderRadius: {
         /** 큰 패널·카드 */
@@ -71,7 +65,7 @@ const config: Config = {
         chip: "var(--radius-chip)",
       },
       fontFamily: {
-        /** 숫자를 읽는 자리(전적·포인트·인원). 배그는 등폭으로 갈린다. */
+        /** 숫자를 읽는 자리(전적·포인트·인원). 테마가 서체를 정한다. */
         figure: "var(--font-figure)",
         // Pretendard 는 src/styles/pretendard.css 에서 자체 호스팅한다.
         // 라틴 글리프도 Pretendard 가 모두 가지고 있어 한 서체로 통일한다.
@@ -176,15 +170,7 @@ const config: Config = {
       },
     },
   },
-  plugins: [
-    // `pubg:` 변형 — 배그 테마(`.game-pubg`) 아래에서만 적용된다.
-    // 토큰을 거치지 않고 색이 박힌 곳(보라·남색 장식 등)을 롤 화면은 그대로 두고
-    // 배그에서만 덮어쓸 때 쓴다: `text-violet-400 pubg:text-accent-primary`.
-    // `.game-pubg` 는 래퍼와 body 양쪽에 붙어 포털 모달까지 덮는다.
-    plugin(({ addVariant }) => {
-      addVariant("pubg", ".game-pubg &");
-    }),
-  ],
+  plugins: [],
 };
 
 export default config;

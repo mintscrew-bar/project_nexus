@@ -62,7 +62,7 @@ export interface FriendStatus {
   // Room info — populated by presence socket when available
   currentRoomId?: string | null;
   /** 친구가 있는 방의 게임. 로비 경로가 게임별로 갈려 필요하다. */
-  currentRoomGameTitle?: "LOL" | "PUBG" | null;
+  currentRoomGameTitle?: string | null;
   currentRoomName?: string | null;
   currentRoomIsPrivate?: boolean;
   /** 친구의 넥서스 앱이 알린 롤 활동(밴픽 중·게임 중) — since 는 시작 시각(ISO) */

@@ -31,7 +31,6 @@ import {
   acquireBodyScrollLock,
   releaseBodyScrollLock,
 } from "@/lib/body-scroll-lock";
-import { GameSwitcher } from "@/components/layout/GameSwitcher";
 import { gamePath, useNavigationGame } from "@/hooks/useCurrentGame";
 import { myProfilePath } from "@/lib/profile-routes";
 import { scopedSectionPath } from "@/lib/scoped-section-routes";
@@ -209,7 +208,6 @@ export function MobileMenu({ className }: MobileMenuProps) {
       >
         {/* Header */}
         <div className="flex items-center justify-between p-4 border-b border-bg-tertiary flex-shrink-0">
-          <GameSwitcher className="mr-auto" />
           <Link
             href="/?home=overview"
             className="flex items-center gap-2"

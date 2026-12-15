@@ -183,30 +183,13 @@ export function PlayersList({
                     <p className="text-xs font-medium text-text-primary truncate">
                       <UserName userId={player.id}>{player.username}</UserName>
                     </p>
-                    {/* 배그는 인게임 닉네임으로 서로를 알아본다. */}
-                    {player.pubgName && (
-                      <p className="truncate text-[10px] text-text-tertiary">
-                        {player.pubgName}
-                      </p>
-                    )}
                     <div className="flex items-center gap-1">
-                      {/*
-                        배그에는 라이엇 티어가 없다. 서버가 tier 를 비워 보내고
-                        NEXUS 편성 등급을 대신 싣는다. 롤 배지를 그대로 그리면
-                        전원 "UNRANKED" 가 된다.
-                      */}
-                      {player.tier ? (
+                      {player.tier && (
                         <TierBadge
                           tier={player.tier}
                           size="sm"
                           showIcon={false}
                         />
-                      ) : (
-                        <span className="rounded bg-bg-elevated px-1 text-[10px] font-bold text-text-secondary">
-                          {player.nexusTier
-                            ? `${player.nexusTier}티어`
-                            : "등급 산정 전"}
-                        </span>
                       )}
                       {player.mmr !== undefined && (
                         <span className="text-[10px] font-mono text-text-muted">

@@ -14,19 +14,14 @@ import {
 
 describe("게임 정의", () => {
   it("정의된 게임은 slug가 서로 겹치지 않는다", () => {
-    // slug가 겹치면 /lol · /pubg 라우팅이 엉킨다.
+    // slug가 겹치면 게임별 라우팅이 엉킨다.
     const slugs = GAME_TITLES.map((title) => GAMES[title].slug);
     expect(new Set(slugs).size).toBe(slugs.length);
   });
 
   it("정원은 팀 인원으로 나누어떨어져야 한다", () => {
     // 나머지가 남으면 인원이 모여도 팀을 못 짠다.
-    //
-    // 배그는 예외다 — 모드마다 팀 인원이 달라(킬내기는 정원÷2) 게임 단위
-    // `roomSizes` 는 모드별 값의 합집합일 뿐이다. 실제 불변식은 모드별로
-    // `pubg-room.spec.ts` 에서 "팀 정원 × 팀 수 = 방 정원"으로 검증한다.
     for (const title of GAME_TITLES) {
-      if (title === "PUBG") continue;
       const game = GAMES[title];
       for (const size of game.roomSizes) {
         expect(size % game.teamSize).toBe(0);
@@ -40,15 +35,27 @@ describe("게임 정의", () => {
     }
   });
 
-  it("포지션이 없는 게임은 역할 선택 단계를 거치지 않는다", () => {
-    // 자동 밸런스는 포지션 유무와 무관하다 — 배그는 NEXUS 편성 점수로 돈다.
-    // 갈리는 건 편성 뒤에 역할 선택 화면을 여는지다.
-    expect(GAMES.PUBG.hasPositions).toBe(false);
+  it("롤은 포지션이 있어 편성 뒤에 역할 선택 단계를 거친다", () => {
     expect(GAMES.LOL.hasPositions).toBe(true);
+  });
+
+  it("지금 받는 게임은 롤 하나다", () => {
+    expect([...GAME_TITLES]).toEqual(["LOL"]);
   });
 
   it("기본 게임은 활성 상태여야 한다", () => {
     expect(getGame(DEFAULT_GAME).enabled).toBe(true);
+  });
+
+  // DB 의 GameTitle enum 에는 넥서스가 더는 받지 않는 값이 남아 있다(지난 방 통계,
+  // 정리되지 않은 클랜·게시판). 그런 행을 읽은 코드가 터지면 안 된다.
+  it("모르는 게임 값과 빈 값은 기본 게임으로 본다", () => {
+    for (const value of ["PUBG", "VALORANT", "", null, undefined]) {
+      expect(getGame(value).title).toBe(DEFAULT_GAME);
+    }
+    expect(teamSizeForGame("PUBG")).toBe(5);
+    expect(teamCountForRoomSize(20, "PUBG")).toBe(4);
+    expect(isValidRoomSize(10, "PUBG")).toBe(true);
   });
 });
 
@@ -58,19 +65,12 @@ describe("teamCountForRoomSize", () => {
     expect(teamCountForRoomSize(20)).toBe(4);
     expect(teamCountForRoomSize(40)).toBe(8);
   });
-
-  it("배그는 4인 스쿼드로 센다", () => {
-    expect(teamCountForRoomSize(16, "PUBG")).toBe(4);
-    expect(teamCountForRoomSize(64, "PUBG")).toBe(16);
-  });
 });
 
 describe("isValidRoomSize", () => {
   it("게임마다 고를 수 있는 정원이 다르다", () => {
     expect(isValidRoomSize(10, "LOL")).toBe(true);
     expect(isValidRoomSize(16, "LOL")).toBe(false);
-    expect(isValidRoomSize(16, "PUBG")).toBe(true);
-    expect(isValidRoomSize(10, "PUBG")).toBe(false);
   });
 });
 
@@ -79,12 +79,9 @@ describe("gameFromSlug", () => {
     expect(gameFromSlug("lol")).toBe("LOL");
   });
 
-  it("꺼진 게임(배그, 2026-12-14 분리)의 슬러그는 모르는 값처럼 null", () => {
-    expect(gameFromSlug("pubg")).toBeNull();
-  });
-
   it("모르는 값이면 null — 라우팅에서 404로 떨어뜨릴 수 있어야 한다", () => {
     expect(gameFromSlug("valorant")).toBeNull();
+    expect(gameFromSlug("pubg")).toBeNull();
     expect(gameFromSlug("")).toBeNull();
     expect(gameFromSlug(undefined)).toBeNull();
   });
@@ -93,7 +90,6 @@ describe("gameFromSlug", () => {
 describe("enabledGames", () => {
   it("노출하기로 한 게임만 나온다", () => {
     const titles = enabledGames().map((game) => game.title);
-    // 배그는 2026-12-14 넥서스에서 빠져(별도 서비스) 꺼졌다 — 롤만 노출한다.
     expect(titles).toEqual(["LOL"]);
   });
 
@@ -105,27 +101,22 @@ describe("enabledGames", () => {
 });
 
 describe("팀 인원 일반화", () => {
-  it("게임별 팀 인원 — 롤 5인, 배그 4인", () => {
+  it("게임별 팀 인원 — 롤 5인", () => {
     expect(teamSizeForGame("LOL")).toBe(5);
-    expect(teamSizeForGame("PUBG")).toBe(4);
     expect(teamSizeForGame()).toBe(teamSizeForGame(DEFAULT_GAME));
   });
 
   it("실제 참가 인원으로 팀 수를 낸다", () => {
     expect(teamCountForParticipants(10, "LOL")).toBe(2);
     expect(teamCountForParticipants(40, "LOL")).toBe(8);
-    expect(teamCountForParticipants(16, "PUBG")).toBe(4);
-    expect(teamCountForParticipants(64, "PUBG")).toBe(16);
   });
 
   it("정원이 덜 찬 테스트 로비에서도 최소 2팀은 나온다", () => {
     expect(teamCountForParticipants(4, "LOL")).toBe(2);
-    expect(teamCountForParticipants(4, "PUBG")).toBe(2);
     expect(teamCountForParticipants(0, "LOL")).toBe(2);
   });
 
   it("드래프트 최소 인원은 2팀 정원", () => {
     expect(minDraftParticipants("LOL")).toBe(10);
-    expect(minDraftParticipants("PUBG")).toBe(8);
   });
 });

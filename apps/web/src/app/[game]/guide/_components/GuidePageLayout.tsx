@@ -11,8 +11,7 @@ export function GuidePageLayout({
   description,
   children,
   /**
-   * "가이드 홈"이 돌아갈 경로. 게임마다 가이드가 갈려서, 고정하면
-   * 배그 가이드를 읽다가 롤 가이드 홈으로 튕긴다.
+   * "가이드 홈"이 돌아갈 경로. 게임마다 가이드가 갈려서 보고 있는 게임의 홈을 받는다.
    */
   homeHref = `${GUIDE_BASE}/guide`,
 }: {

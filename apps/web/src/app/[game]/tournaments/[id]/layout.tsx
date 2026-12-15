@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { GAMES } from "@nexus/types";
+import { GAMES, knownGameTitle } from "@nexus/types";
 import { absoluteUrl } from "@/lib/seo";
 
 // 서버에서 API를 직접 호출하므로 NEXT_PUBLIC_API_URL 사용 (sitemap.ts와 동일 패턴)
@@ -11,9 +11,10 @@ const SHARE_IMAGE = absoluteUrl("/images/nexus2.png");
 type RoomShareInfo = {
   id: string;
   name: string;
-  /** 서버가 붙인 표시 제목 — 배그 방이면 `[스배]` 같은 플랫폼 태그가 들어 있다 */
+  /** 서버가 붙인 표시 제목 */
   displayName?: string;
-  gameTitle?: "LOL" | "PUBG";
+  /** DB 에서 온 값 — 지금 받지 않는 게임일 수도 있다 */
+  gameTitle?: string;
   teamMode: "AUCTION" | "SNAKE_DRAFT" | "AUTO_BALANCE" | "MANUAL_TEAM";
   status: string;
   isPrivate: boolean;
@@ -64,10 +65,9 @@ export async function generateMetadata({
 
     const label = modeLabel(room.teamMode);
     const headcount = `${room.participantCount}/${room.maxParticipants}명`;
-    // 공유 카드에는 배지를 그릴 수 없어 제목에 플랫폼 태그가 담겨 온다.
     const roomName = room.displayName ?? room.name;
-    const gameLabel =
-      (room.gameTitle && GAMES[room.gameTitle]?.label) ?? "롤";
+    const knownGame = knownGameTitle(room.gameTitle);
+    const gameLabel = knownGame ? GAMES[knownGame].label : "롤";
     const title = `${roomName} · ${label}`;
     const description = `${headcount} · ${label}${
       room.hostName ? ` · 방장 ${room.hostName}` : ""

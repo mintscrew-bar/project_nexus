@@ -13,7 +13,7 @@ import { GAMES, enabledGames, gameFromSlug } from "@nexus/types";
  * 단계에서 404 로 끊는다. 아래 `notFound()` 는 이중 방어로 남겨 둔다.
  */
 export function generateStaticParams() {
-  // 꺼진 게임(배그, 2026-12-14 분리)은 목록에서 빼서 `/pubg/...` 를 404 로 끊는다.
+  // 꺼진 게임은 목록에서 빼서 그 게임의 주소를 404 로 끊는다.
   return enabledGames().map((game) => ({ game: game.slug }));
 }
 
@@ -22,8 +22,8 @@ export const dynamicParams = false;
 /**
  * 게임별 화면의 공통 진입점.
  *
- * `/lol/...` `/pubg/...` 처럼 경로 첫 칸이 게임이다. 링크에 게임이 담겨야
- * 공유했을 때 받는 사람도 같은 화면을 보고, 검색엔진도 두 게임을 별개 페이지로
+ * `/lol/...` 처럼 경로 첫 칸이 게임이다. 링크에 게임이 담겨야
+ * 공유했을 때 받는 사람도 같은 화면을 보고, 검색엔진도 게임별 화면을 별개 페이지로
  * 색인한다. 클랜·커뮤니티처럼 게임과 무관한 화면은 이 아래에 두지 않는다.
  */
 export default async function GameLayout({
@@ -42,8 +42,8 @@ export default async function GameLayout({
 
   const game = GAMES[title];
 
-  // 꺼진 게임. 배그는 2026-12-14 넥서스에서 빠졌다 — "준비 중" 안내는 다시 열
-  // 게임에만 맞는 문구라, 꺼진 게임은 모르는 게임과 똑같이 없는 페이지로 둔다.
+  // 꺼진 게임. "준비 중" 안내는 다시 열 게임에만 맞는 문구라, 꺼진 게임은
+  // 모르는 게임과 똑같이 없는 페이지로 둔다.
   // (generateStaticParams 에서 이미 빠지므로 여기는 이중 방어다.)
   if (!game.enabled) notFound();
 

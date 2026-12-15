@@ -1,10 +1,10 @@
-import { GAMES, getPubgGameMode, type GameTitle } from "@nexus/types";
+import type { GameTitle } from "@nexus/types";
 
 /** 방 정원 선택지 한 칸 */
 export interface RoomSizeOption {
   value: number;
   label: string;
-  /** 정원 카드에 붙는 설명 (예: "5 vs 5", "4팀 · 4인 스쿼드") */
+  /** 정원 카드에 붙는 설명 (예: "5 vs 5", "4팀 토너먼트") */
   description: string;
   teams: number;
   /** 이 정원에서 경기가 어떻게 굴러가는지 */
@@ -60,45 +60,9 @@ const LOL_OPTIONS: RoomSizeOption[] = [
   },
 ];
 
-/**
- * 배그는 4인 스쿼드가 기본이고, 정원이 커져도 대진 방식이 갈리지 않는다
- * (팀이 몇이든 한 매치에 다 들어가 순위·킬로 점수를 매긴다).
- * 그래서 정원 표를 손으로 적지 않고 게임 설정에서 만든다.
- */
-function generatedOptions(game: GameTitle): RoomSizeOption[] {
-  const def = GAMES[game];
-  return def.roomSizes.map((value) => {
-    const teams = Math.floor(value / def.teamSize);
-    return {
-      value,
-      label: `${value}명`,
-      description: `${teams}팀 · ${def.teamSize}인 스쿼드`,
-      teams,
-      format: "순위·킬 리더보드",
-      supportsDE: false,
-    };
-  });
-}
-
-/**
- * 킬내기 정원 선택지.
- *
- * 4인 스쿼드 단위로 팀 수를 늘린다.
- */
-export function killMatchSizeOptions(): RoomSizeOption[] {
-  return getPubgGameMode("KILL_MATCH").roomSizes.map((value) => {
-    return {
-      value,
-      label: `${value}명`,
-      description: `${value / 4}팀 · 4인 스쿼드`,
-      teams: value / 4,
-      format: "시간제 · 킬 · 사망 · 치킨 누적",
-      supportsDE: false,
-    };
-  });
-}
-
 /** 게임별 정원 선택지 */
+const OPTIONS: Record<GameTitle, RoomSizeOption[]> = { LOL: LOL_OPTIONS };
+
 export function roomSizeOptions(game: GameTitle): RoomSizeOption[] {
-  return game === "LOL" ? LOL_OPTIONS : generatedOptions(game);
+  return OPTIONS[game];
 }

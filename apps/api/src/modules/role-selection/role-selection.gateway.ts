@@ -23,7 +23,6 @@ import { resolveBroadcastRoomId } from "../broadcast/broadcast-resolve.util";
 import { Role } from "@nexus/database";
 import {
   DEFAULT_GAME,
-  GAMES,
   afterTeamsPath,
   getGame,
   getRoomStagePath,
@@ -412,7 +411,7 @@ export class RoleSelectionGateway
         where: { id: roomId },
         select: { gameTitle: true, teamMode: true },
       });
-      const gameSlug = GAMES[navRoom?.gameTitle ?? DEFAULT_GAME].slug;
+      const gameSlug = getGame(navRoom?.gameTitle).slug;
       //
       // afterTeamsPath 가 아니다. 그건 "팀 편성 다음 화면"이라 롤에서는 역할 선택
       // 자신을 가리킨다. 그 값을 보내면 클라이언트가 같은 주소로 이동하면서

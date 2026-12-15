@@ -1,5 +1,6 @@
 "use client";
 
+import { GAMES, getGame, knownGameTitle } from "@nexus/types";
 import { UserAvatarDecoration } from "@/components/cosmetics/UserAvatarDecoration";
 import { UserName } from "@/components/cosmetics/UserName";
 import { useQuery } from "@tanstack/react-query";
@@ -73,7 +74,7 @@ type ModalState =
       roomName: string;
       isPrivate: boolean;
       // 로비 경로가 게임별로 갈린다. 프레즌스가 게임을 안 실어 보내면 기본 게임으로 떨어진다.
-      gameTitle?: "LOL" | "PUBG";
+      gameTitle?: string;
     };
 
 interface CtxState {
@@ -1083,7 +1084,7 @@ export function JoinRoomModal({
   roomId: string;
   roomName: string;
   isPrivate: boolean;
-  gameTitle?: "LOL" | "PUBG";
+  gameTitle?: string;
   onClose: () => void;
 }) {
   const router = useRouter();
@@ -1254,12 +1255,13 @@ function PendingList({ currentUserId }: { currentUserId: string }) {
   const [busyId, setBusyId] = useState<string | null>(null);
 
   // 클랜은 게임마다 따로라 어느 게임 클랜인지 앞에 붙인다.
-  const clanLabel = (clan: {
-    name: string;
-    tag: string;
-    gameTitle?: "LOL" | "PUBG";
-  }) =>
-    `${clan.gameTitle === "PUBG" ? "[배그] " : clan.gameTitle === "LOL" ? "[롤] " : ""}[${clan.tag}] ${clan.name}`;
+  // 지금 받지 않는 게임의 클랜(DB 에 남은 행)에는 붙이지 않는다.
+  const gameTag = (gameTitle?: string) => {
+    const known = knownGameTitle(gameTitle);
+    return known ? `[${GAMES[known].shortLabel}] ` : "";
+  };
+  const clanLabel = (clan: { name: string; tag: string; gameTitle?: string }) =>
+    `${gameTag(clan.gameTitle)}[${clan.tag}] ${clan.name}`;
 
   const handleClanInvite = async (id: string, accept: boolean) => {
     setBusyId(id);
@@ -1302,7 +1304,7 @@ function PendingList({ currentUserId }: { currentUserId: string }) {
   };
 
   // 내전 초대 참가 — 입장은 로비 화면이 한다(초대가 있으면 비밀번호 면제).
-  const handleRoomInviteJoin = (roomId: string, gameTitle: "LOL" | "PUBG") => {
+  const handleRoomInviteJoin = (roomId: string, gameTitle: string) => {
     takeRoomInvite(roomId);
     router.push(roomPath({ id: roomId, gameTitle }));
   };
@@ -1442,7 +1444,7 @@ function PendingList({ currentUserId }: { currentUserId: string }) {
             <ClanRow
               key={invite.roomId}
               user={invite.inviter}
-              clanText={`${invite.gameTitle === "PUBG" ? "[배그]" : "[롤]"} 『${invite.roomName}』 ${invite.playerCount}/${invite.maxParticipants}명`}
+              clanText={`[${getGame(invite.gameTitle).shortLabel}] 『${invite.roomName}』 ${invite.playerCount}/${invite.maxParticipants}명`}
               action={acceptRejectButtons(
                 invite.roomId,
                 (accept) =>

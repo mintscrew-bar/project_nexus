@@ -35,7 +35,6 @@ export type DashboardTarget =
   | "rooms"
   | "clans"
   | "matches"
-  | "scrims"
   | "streamers"
   | "stats";
 
@@ -46,7 +45,6 @@ interface AdminStats {
   totalRooms: number;
   activeRooms: number;
   totalMatches: number;
-  totalScrims?: number;
   pendingReports: number;
   pendingUserReports?: number;
   pendingPostReports?: number;
@@ -66,7 +64,7 @@ interface AdminStats {
   } | null;
 }
 
-// 켜진 게임만 — 배그는 2026-12-14 넥서스에서 빠져, 배그로 묻는 통계는 API 가 400 으로 거절한다.
+// 켜진 게임만 — 꺼진 게임으로 묻는 통계는 API 가 400 으로 거절한다.
 const GAME_KEYS: GameTitle[] = enabledGames().map((game) => game.title);
 
 /** 최근 n일 합계와 그 앞 n일 합계 — 기록이 없으면 null */
@@ -91,7 +89,7 @@ function splitSum(
  * 추이(그래프·코호트·방 깔때기)는 「통계」 탭으로 옮겼다. 여기서는
  * 1) 처리 대기(신고·이의신청·결과 미수집·스트리머 승인)를 한눈에 보고 바로 그 화면으로 가고,
  * 2) 핵심 숫자 카드에 마우스를 올리면 게임별 내역·지난주 대비가 뜨며 누르면 관련 화면으로 간다.
- * 게임별 숫자는 롤·배그를 각각 물어 나란히 보여 준다(맨 위 게임 탭은 없앴다).
+ * 게임별 숫자는 게임마다 따로 물어 보여 준다(맨 위 게임 탭은 없앴다).
  */
 export function DashboardTab({
   addToast,
@@ -112,7 +110,7 @@ export function DashboardTab({
     };
   };
 
-  // 서버 조회는 React Query 로. 전체·롤·배그 통계, 시스템 상태, 지난 2주 일별 기록,
+  // 서버 조회는 React Query 로. 전체·롤 통계, 시스템 상태, 지난 2주 일별 기록,
   // 이의신청 대기 수를 따로 묻는다(한쪽이 실패해도 다른 쪽은 보인다).
   const statsQuery = useQuery({
     queryKey: ["admin-dashboard-stats", "ALL"],
@@ -122,13 +120,6 @@ export function DashboardTab({
     queryKey: ["admin-dashboard-stats", "LOL"],
     queryFn: () =>
       adminApi.getStats({ gameTitle: "LOL" }) as Promise<AdminStats>,
-  });
-  // 꺼진 게임은 묻지 않는다(배그 분리 1단계). 코드는 2단계에서 지운다.
-  const pubgQuery = useQuery({
-    queryKey: ["admin-dashboard-stats", "PUBG"],
-    queryFn: () =>
-      adminApi.getStats({ gameTitle: "PUBG" }) as Promise<AdminStats>,
-    enabled: GAMES.PUBG.enabled,
   });
   const statusQuery = useQuery({
     queryKey: ["admin-system-status"],
@@ -146,12 +137,6 @@ export function DashboardTab({
     queryFn: () =>
       adminApi.getStatsSeries("LOL", 14) as Promise<AdminDailyStat[]>,
   });
-  const pubgSeries = useQuery({
-    queryKey: ["admin-stats-series", "PUBG", 14],
-    queryFn: () =>
-      adminApi.getStatsSeries("PUBG", 14) as Promise<AdminDailyStat[]>,
-    enabled: GAMES.PUBG.enabled,
-  });
   const appealsQuery = useQuery({
     queryKey: ["admin-dashboard-pending-appeals"],
     queryFn: async () =>
@@ -163,11 +148,9 @@ export function DashboardTab({
   const stats = statsQuery.data ?? null;
   const perGame: Record<GameTitle, AdminStats["game"]> = {
     LOL: lolQuery.data?.game ?? null,
-    PUBG: pubgQuery.data?.game ?? null,
   };
   const perGameClans: Record<GameTitle, number | null> = {
     LOL: lolQuery.data?.totalClans ?? null,
-    PUBG: pubgQuery.data?.totalClans ?? null,
   };
   const systemStatus = statusQuery.data ?? null;
   // 시스템 상태를 못 받은 시각 — 마지막 확인 시각으로 보여 준다
@@ -179,8 +162,6 @@ export function DashboardTab({
   const fetchDashboardStats = () => {
     void statsQuery.refetch();
     void lolQuery.refetch();
-    // refetch 는 enabled:false 여도 요청을 보낸다
-    if (GAMES.PUBG.enabled) void pubgQuery.refetch();
     void statusQuery.refetch();
     void appealsQuery.refetch();
   };
@@ -228,16 +209,12 @@ export function DashboardTab({
       key: `attention-${g}`,
       label: `${label(g)} ${perGame[g]?.needsAttentionLabel ?? "확인 필요"}`,
       count: perGame[g]?.needsAttention ?? null,
-      target: (g === "PUBG" ? "scrims" : "matches") as DashboardTarget,
+      target: "matches" as DashboardTarget,
     })),
     {
       key: "streamers",
       label: "스트리머 승인 대기",
-      count:
-        perGame.LOL || perGame.PUBG
-          ? (perGame.LOL?.pendingStreamers ?? 0) +
-            (perGame.PUBG?.pendingStreamers ?? 0)
-          : null,
+      count: perGame.LOL ? (perGame.LOL.pendingStreamers ?? 0) : null,
       detail: GAME_KEYS.map(
         (g) => `${label(g)} ${perGame[g]?.pendingStreamers ?? "-"}`,
       ).join(" · "),
@@ -256,14 +233,8 @@ export function DashboardTab({
       : null;
   const startedSplit = {
     LOL: splitSum(lolSeries.data, "roomsStarted", 7),
-    PUBG: splitSum(pubgSeries.data, "roomsStarted", 7),
   };
-  const sumBoth = (a: number | null, b: number | null) =>
-    a === null && b === null ? null : (a ?? 0) + (b ?? 0);
-  const newRooms7 =
-    perGame.LOL || perGame.PUBG
-      ? (perGame.LOL?.newRooms7d ?? 0) + (perGame.PUBG?.newRooms7d ?? 0)
-      : null;
+  const newRooms7 = perGame.LOL ? (perGame.LOL.newRooms7d ?? 0) : null;
 
   const serviceRows = [
     {
@@ -427,8 +398,8 @@ export function DashboardTab({
             value={newRooms7 ?? "-"}
             sub={`전체 ${stats.totalRooms.toLocaleString()}개`}
             delta={makeDelta(
-              sumBoth(startedSplit.LOL[0], startedSplit.PUBG[0]),
-              sumBoth(startedSplit.LOL[1], startedSplit.PUBG[1]),
+              startedSplit.LOL[0],
+              startedSplit.LOL[1],
               "시작한 방, 지난주 대비",
             )}
             details={GAME_KEYS.flatMap((g) => [
@@ -444,8 +415,8 @@ export function DashboardTab({
           <StatCard
             icon={<Sword className="h-5 w-5" />}
             label="경기 기록"
-            value={stats.totalMatches + (stats.totalScrims ?? 0)}
-            sub={`롤 내전 ${stats.totalMatches.toLocaleString()} · 배그 스크림 ${(stats.totalScrims ?? 0).toLocaleString()}`}
+            value={stats.totalMatches}
+            sub={`롤 내전 ${stats.totalMatches.toLocaleString()}`}
             details={GAME_KEYS.map((g) => ({
               label: `${label(g)} 최근 7일`,
               value: n(perGame[g]?.records7d),

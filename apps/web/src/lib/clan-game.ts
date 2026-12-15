@@ -1,10 +1,11 @@
 "use client";
 
 import { useSearchParams } from "next/navigation";
+import { gameFromSlug, type GameTitle } from "@nexus/types";
 import { lastGameOrDefault } from "@/lib/last-game";
 import { useIsClient } from "@/hooks/useIsClient";
 
-export type ClanGameTitle = "LOL" | "PUBG";
+export type ClanGameTitle = GameTitle;
 
 /** Resolve the selected clan game on routes that are not game-prefixed. */
 export function clanGameFromLocation(): ClanGameTitle {
@@ -14,21 +15,16 @@ export function clanGameFromLocation(): ClanGameTitle {
   const queryGame = new URLSearchParams(window.location.search)
     .get("game")
     ?.toLowerCase();
-  const selectedGame = queryGame || pathGame;
 
-  // 배그는 2026-12-14 넥서스에서 빠졌다 — `?game=pubg` 여도 롤 클랜을 본다
-  if (selectedGame === "lol") return "LOL";
-  return lastGameOrDefault();
+  // 주소에 아는 게임이 있으면 그 게임, 없으면(모르는 값 포함) 마지막으로 보던 게임
+  return gameFromSlug(queryGame || pathGame) ?? lastGameOrDefault();
 }
 
 /**
  * 클랜 화면이 볼 게임.
  *
- * 클랜은 게임별로 완전히 갈린다(롤 클랜 ≠ 배그 클랜). 그런데 `/clans` 는
- * 게임 프리픽스가 없는 경로라 쿼리가 없으면 알 수가 없다. 전에는 그 자리에서
- * `"LOL"` 로 못박아 두어, 배그만 하는 사람이 헤더의 "클랜" 을 눌러도 늘 롤
- * 클랜 목록이 떴다 — 헤더는 `/clans` 를 "게임과 무관한 화면" 으로 분류해
- * 프리픽스를 안 붙이고, 화면은 그걸 롤로 해석했다.
+ * 클랜은 게임별로 갈린다. 그런데 `/clans` 는 게임 프리픽스가 없는 경로라
+ * 쿼리가 없으면 어느 게임인지 알 수가 없다.
  *
  * 쿼리가 있으면 그걸 따르고, 없으면 **마지막으로 보던 게임**을 쓴다.
  *
@@ -37,13 +33,11 @@ export function clanGameFromLocation(): ClanGameTitle {
  */
 export function useClanGame(): ClanGameTitle {
   const searchParams = useSearchParams();
-  const param = searchParams.get("game")?.toLowerCase();
+  const fromQuery = gameFromSlug(searchParams.get("game")?.toLowerCase());
 
   // 하이드레이션이 끝난 뒤에만 저장소를 읽는다(효과에서 setState 하지 않고 그릴 때 읽기)
   const isClient = useIsClient();
-  const remembered: ClanGameTitle =
-    isClient && lastGameOrDefault() === "PUBG" ? "PUBG" : "LOL";
+  const remembered: ClanGameTitle = isClient ? lastGameOrDefault() : "LOL";
 
-  if (param === "lol") return "LOL";
-  return remembered;
+  return fromQuery ?? remembered;
 }

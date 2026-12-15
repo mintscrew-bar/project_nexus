@@ -1,5 +1,6 @@
 "use client";
 
+import { getGame } from "@nexus/types";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Swords, X } from "lucide-react";
@@ -38,7 +39,7 @@ export function RoomInvitePopup() {
 
   if (!invite) return null;
 
-  const gameLabel = invite.gameTitle === "PUBG" ? "배그" : "롤";
+  const gameLabel = getGame(invite.gameTitle).shortLabel;
 
   const handleJoin = () => {
     // 입장은 로비 화면이 한다. 초대가 있으면 비밀번호를 묻지 않는다.

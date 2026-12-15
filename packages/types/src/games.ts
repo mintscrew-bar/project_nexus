@@ -1,15 +1,21 @@
 /**
  * 게임별로 달라지는 값을 한 곳에 모은다.
  *
- * 롤 전용으로 만들어진 코드에 배그를 얹으면서, "5인 1팀"·"라인 5개" 같은 가정이
- * 여기저기 흩어져 있으면 게임을 하나 더 붙일 때마다 같은 곳을 다시 찾아야 한다.
- * 게임에 따라 갈리는 판단은 전부 이 표를 거치게 한다.
+ * "5인 1팀"·"라인 5개" 같은 가정이 여기저기 흩어져 있으면 게임을 하나 더 붙일 때마다
+ * 같은 곳을 다시 찾아야 한다. 게임에 따라 갈리는 판단은 전부 이 표를 거치게 한다.
+ * 지금 받는 게임은 롤 하나다.
  */
 
-/** 사이트가 지원하는 게임. Prisma의 `GameTitle` enum과 값이 일치해야 한다. */
-export type GameTitle = "LOL" | "PUBG";
+/**
+ * 사이트가 지원하는 게임.
+ *
+ * Prisma 의 `GameTitle` enum 에는 지금 받지 않는 값도 남아 있다(지난 방 통계 등).
+ * 그래서 DB 에서 온 게임 값은 이 타입보다 넓을 수 있고, 아래 함수들은 모르는 값을
+ * 기본 게임으로 본다.
+ */
+export type GameTitle = "LOL";
 
-export const GAME_TITLES: readonly GameTitle[] = ["LOL", "PUBG"] as const;
+export const GAME_TITLES: readonly GameTitle[] = ["LOL"] as const;
 
 /** 팀 편성 방식. Prisma의 `TeamMode` enum과 값이 일치해야 한다. */
 export type GameTeamMode =
@@ -20,7 +26,7 @@ export type GameTeamMode =
 
 /** 경기가 끝난 뒤 승부를 가리는 방식 */
 /**
- * 게임별로 갈리는 화면 구획. URL 두 번째 칸과 같다(`/pubg/ranking`).
+ * 게임별로 갈리는 화면 구획. URL 두 번째 칸과 같다(`/lol/ranking`).
  * 게임이 늘어도 화면 목록은 같아서, 다른 점은 "이 게임에서 여는가"뿐이다.
  */
 export type GameSection =
@@ -32,9 +38,7 @@ export type GameSection =
 
 export type GameResultShape =
   /** 팀 대 팀 승패 → 대진표 */
-  | "BRACKET"
-  /** 여러 팀이 한 매치에 들어가 순위·킬로 포인트 → 리더보드 */
-  | "POINT_LEADERBOARD";
+  "BRACKET";
 
 export interface GameDefinition {
   title: GameTitle;
@@ -55,9 +59,6 @@ export interface GameDefinition {
   /**
    * 팀 편성(경매·스네이크)을 시작하려면 정원이 다 차야 하는가.
    *
-   * 배그는 결과 수집이 "전 팀이 4인 스쿼드"를 전제한다. 정원이 덜 찬 채로
-   * 편성하면 팀이 실제 인원 기준으로 만들어져(`teamCountForRoster`) 스크림
-   * 생성에서 막히는데, 그때는 편성이 이미 끝나 되돌릴 수도 없다.
    * 롤은 정원이 덜 차도 대진표를 만들 수 있어 테스트 로비를 허용한다.
    */
   requiresFullRoomForTeams: boolean;
@@ -66,9 +67,8 @@ export interface GameDefinition {
   /**
    * 이 게임에서 아직 열지 않은 화면.
    *
-   * 게임을 열되 화면은 순차로 여는 중간 상태가 필요하다. 여기 없는 화면을
-   * 그대로 렌더하면 `/pubg/ranking` 이 롤 티어·KDA 표를 보여주고,
-   * 검색엔진은 같은 내용을 두 URL 로 색인한다.
+   * 게임을 열되 화면은 순차로 여는 중간 상태가 필요하다. 준비되지 않은 화면을
+   * 다른 게임의 내용으로 채워 내보내면 검색엔진이 같은 내용을 두 URL 로 색인한다.
    */
   comingSoonSections: readonly GameSection[];
 }
@@ -89,45 +89,40 @@ const LOL: GameDefinition = {
   comingSoonSections: [],
 };
 
-const PUBG: GameDefinition = {
-  title: "PUBG",
-  slug: "pubg",
-  label: "배틀그라운드",
-  shortLabel: "배그",
-  teamSize: 4,
-  // 모드별 정원은 `pubg.ts` 의 모드 정의가 정한다. 여기는 배그 전체에서
-  // 나올 수 있는 값의 합집합이다 — 킬내기 8~16, 배틀로얄 32~100.
-  // 전부 4의 배수다. 인게임 스쿼드가 4인이라 나머지가 남으면 안 된다.
-  roomSizes: [8, 12, 16, 32, 40, 48, 64, 80, 100],
-  hasPositions: false,
-  // 자동 밸런스는 라인별 점수가 아니라 NEXUS 편성 점수로 돈다(뱀 순서 분배).
-  teamModes: ["AUCTION", "SNAKE_DRAFT", "AUTO_BALANCE", "MANUAL_TEAM"],
-  resultShape: "POINT_LEADERBOARD",
-  // 스크림이 전 팀 4인 스쿼드를 요구한다. 정원 미달로 편성하면 편성만 끝난
-  // 채 스크림을 못 열어 방이 막다른 길에 들어간다.
-  requiresFullRoomForTeams: true,
-  // 2026-12-14 배그는 넥서스에서 빠져 별도 서비스(project_pubg)로 갔다. 꺼진 게임의
-  // 화면(`/pubg/...`)은 404 다. 정의 자체는 2단계에서 지운다.
-  enabled: false,
-  // 화면을 전부 열었다. 랭킹은 기록이 쌓이기 전까지 빈 상태로 보이는데,
-  // "준비 중"이라고 막아두는 것보다 "첫 내전을 열어보세요"가 정직하다.
-  comingSoonSections: [],
-};
-
-export const GAMES: Record<GameTitle, GameDefinition> = { LOL, PUBG };
+export const GAMES: Record<GameTitle, GameDefinition> = { LOL };
 
 /** 기본 게임. 게임을 특정할 수 없는 경로에서 이 값으로 떨어진다. */
 export const DEFAULT_GAME: GameTitle = "LOL";
 
-export function getGame(title: GameTitle): GameDefinition {
-  return GAMES[title];
+/**
+ * 게임 값 → 게임 정의.
+ *
+ * DB·주소에서 온 값은 이 표에 없을 수 있다(넥서스에서 빠진 게임의 남은 행 등).
+ * 그런 값과 빈 값은 기본 게임으로 본다 — 호출한 쪽이 터지지 않는다.
+ */
+export function getGame(title?: string | null): GameDefinition {
+  const known = title
+    ? (GAMES as Record<string, GameDefinition | undefined>)[title]
+    : undefined;
+  return known ?? GAMES[DEFAULT_GAME];
+}
+
+/**
+ * DB 에서 온 게임 값이 지금 받는 게임이면 그 값, 아니면 null.
+ *
+ * `getGame` 은 모르는 값을 기본 게임으로 돌리지만, "이 행은 지금 받는 게임의 것인가"를
+ * 따져야 하는 곳(남은 옛 게임의 게시판·스트리머 게임 목록 등)은 이걸 쓴다.
+ */
+export function knownGameTitle(value?: string | null): GameTitle | null {
+  return value && (GAME_TITLES as readonly string[]).includes(value)
+    ? (value as GameTitle)
+    : null;
 }
 
 /**
  * URL 프리픽스(`lol`)로 게임을 찾는다. 모르는 값이면 null.
  *
- * 꺼진 게임(`enabled: false`)도 null 이다 — 배그는 2026-12-14 넥서스에서 빠졌고,
- * 옛 링크(`/pubg/...`, `?game=pubg`)가 배그 화면·배그 테마·배그 게시판 요청을
+ * 꺼진 게임(`enabled: false`)도 null 이다 — 꺼진 게임의 옛 링크가 그 게임의 화면·테마를
  * 고르지 않고 모르는 게임과 똑같이 404·기본 게임으로 떨어져야 한다.
  */
 export function gameFromSlug(slug: string | undefined | null): GameTitle | null {
@@ -139,14 +134,13 @@ export function gameFromSlug(slug: string | undefined | null): GameTitle | null 
 }
 
 /**
- * 주소에 **명시된** 게임. 경로 첫 칸(`/pubg/tournaments`) → 게임 계정 관리
- * (`/settings/game-accounts/pubg`) → `?game=pubg` 순으로 본다. 어느 것도 없으면 null.
+ * 주소에 **명시된** 게임. 경로 첫 칸(`/lol/tournaments`) → 게임 계정 관리
+ * (`/settings/game-accounts/lol`) → `?game=lol` 순으로 본다. 어느 것도 없으면 null.
  *
  * 마지막으로 본 게임이나 기본 게임으로 **추정하지 않는다.** 테마처럼 "지금 이 화면이
- * 어느 게임인가"만 따라야 하는 곳에 쓰려는 것이다 — 추정까지 섞으면 배그를 마지막으로 본
- * 사람이 중립인 종합 홈에 와도 배그 테마가 된다.
+ * 어느 게임인가"만 따라야 하는 곳에 쓰려는 것이다.
  *
- * @param gameParam `?game=` 쿼리 값(`lol`·`pubg`)
+ * @param gameParam `?game=` 쿼리 값(`lol`)
  */
 export function explicitGameFromLocation(
   pathname: string,
@@ -170,22 +164,62 @@ export function enabledGames(): GameDefinition[] {
 /** 방 정원 → 팀 수 */
 export function teamCountForRoomSize(
   maxParticipants: number,
-  game: GameTitle = DEFAULT_GAME,
+  game?: string | null,
 ): number {
-  return Math.floor(maxParticipants / GAMES[game].teamSize);
+  return Math.floor(maxParticipants / getGame(game).teamSize);
 }
 
 /** 이 게임에서 고를 수 있는 정원인지 */
 export function isValidRoomSize(
   maxParticipants: number,
-  game: GameTitle = DEFAULT_GAME,
+  game?: string | null,
 ): boolean {
-  return GAMES[game].roomSizes.includes(maxParticipants);
+  return getGame(game).roomSizes.includes(maxParticipants);
 }
 
 /** 한 팀의 인원 */
-export function teamSizeForGame(game: GameTitle = DEFAULT_GAME): number {
-  return GAMES[game].teamSize;
+export function teamSizeForGame(game?: string | null): number {
+  return getGame(game).teamSize;
+}
+
+/** 팀 인원·팀 수를 정하는 데 필요한 방 정보 */
+export interface RoomTeamShape {
+  /** DB 에서 온 값. 없거나 모르는 값이면 기본 게임으로 본다. */
+  gameTitle?: string | null;
+  maxParticipants?: number | null;
+}
+
+/** 이 방의 한 팀 인원 */
+export function teamSizeForRoom(room: RoomTeamShape): number {
+  return getGame(room.gameTitle).teamSize;
+}
+
+/**
+ * 정원 기준 팀 수.
+ *
+ * 방 설정·수동 팀 슬롯·디스코드 음성채널처럼 "이 방은 몇 팀짜리인가"를
+ * 묻는 자리에서 쓴다.
+ */
+export function teamCountForRoom(room: RoomTeamShape): number {
+  return Math.floor(
+    (room.maxParticipants ?? 0) / getGame(room.gameTitle).teamSize,
+  );
+}
+
+/**
+ * 실제 참가 인원 기준 팀 수.
+ *
+ * 경매·스네이크는 정원이 덜 찬 상태에서도 돌릴 수 있어야 해서 지금 있는
+ * 사람 수로 나눈다. 정원으로 나누면 빈 팀이 생긴다.
+ */
+export function teamCountForRoster(
+  room: RoomTeamShape,
+  participantCount: number,
+): number {
+  return Math.max(
+    2,
+    Math.floor(participantCount / getGame(room.gameTitle).teamSize),
+  );
 }
 
 /**
@@ -196,14 +230,14 @@ export function teamSizeForGame(game: GameTitle = DEFAULT_GAME): number {
  */
 export function teamCountForParticipants(
   participantCount: number,
-  game: GameTitle = DEFAULT_GAME,
+  game?: string | null,
 ): number {
-  return Math.max(2, Math.floor(participantCount / GAMES[game].teamSize));
+  return Math.max(2, Math.floor(participantCount / getGame(game).teamSize));
 }
 
 /** 팀 편성(경매·스네이크)을 시작할 수 있는 최소 인원 = 2팀 */
-export function minDraftParticipants(game: GameTitle = DEFAULT_GAME): number {
-  return GAMES[game].teamSize * 2;
+export function minDraftParticipants(game?: string | null): number {
+  return getGame(game).teamSize * 2;
 }
 
 /** 이 게임에서 해당 화면을 열었는지 */

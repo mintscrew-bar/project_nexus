@@ -67,7 +67,7 @@ export function CustomGameStatsCard({
 }) {
   const { data: profile, isLoading } = useQuery({
     queryKey: ["hoverProfile", userId, "LOL"],
-    queryFn: () => userApi.getHoverProfile(userId, "LOL"),
+    queryFn: () => userApi.getHoverProfile(userId),
     staleTime: 10 * 60 * 1000,
     enabled: Boolean(userId),
   });

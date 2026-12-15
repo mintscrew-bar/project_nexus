@@ -2,6 +2,7 @@ import {
   DEFAULT_GAME,
   GAMES,
   gameFromSlug,
+  knownGameTitle,
   type GameTitle,
 } from "@nexus/types";
 
@@ -34,12 +35,9 @@ export function readLastGame(): GameTitle | null {
     const raw = window.localStorage.getItem(KEY);
     if (!raw) return null;
     // 슬러그가 아니라 GameTitle 을 저장하지만, 옛 값이 섞여도 걸러낸다.
-    const title =
-      raw === "LOL" || raw === "PUBG"
-        ? (raw as GameTitle)
-        : gameFromSlug(raw.toLowerCase());
-    // 꺼진 게임(배그, 2026-12-14 분리)이 남아 있으면 고른 적 없는 것으로 본다.
-    // 그대로 돌려주면 `/pubg/...` 로 보내져 404 를 만난다.
+    // 지금은 없는 게임을 골라 둔 기록이 남아 있으면 고른 적 없는 것으로 본다 —
+    // 그대로 돌려주면 없는 화면으로 보내져 404 를 만난다.
+    const title = knownGameTitle(raw) ?? gameFromSlug(raw.toLowerCase());
     return title && GAMES[title].enabled ? title : null;
   } catch {
     return null;

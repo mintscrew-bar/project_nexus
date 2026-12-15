@@ -190,12 +190,4 @@ export interface AdminUserDetail {
     lastSeenAt: string | null;
     revokedAt: string | null;
   }[];
-  pubgAccounts: {
-    id: string;
-    playerName: string;
-    isPrimary: boolean;
-    pubgTier: string | null;
-    nexusTier: string | null;
-    verificationStatus: string;
-  }[];
 }

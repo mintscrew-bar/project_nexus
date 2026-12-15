@@ -33,8 +33,8 @@ export function ClansTab({ addToast }: { addToast: AddToast }) {
   /*
    * 게임이 바뀌면 첫 페이지로 돌아간다(효과 없이 — useResetOn).
    *
-   * 페이지 번호는 게임마다 다른 목록에 매겨진 값이다. 롤 5페이지를 보다가
-   * 배그로 바꾸면 배그에 5페이지가 없어 빈 화면이 된다.
+   * 페이지 번호는 게임마다 다른 목록에 매겨진 값이다. 한 게임의 5페이지를 보다가
+   * 범위를 바꾸면 그 범위에 5페이지가 없어 빈 화면이 된다.
    */
   const [page, setPage] = useResetOn(1, gameParam);
   const [search, setSearch] = useState("");
