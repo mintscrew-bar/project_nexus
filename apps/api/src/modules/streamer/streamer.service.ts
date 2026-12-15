@@ -65,7 +65,7 @@ export interface StreamerListItem extends StreamerChannelItem {
     id: string;
     name: string;
     status: string;
-    // 방 링크가 게임별 경로라(`/pubg/tournaments/...`) 방마다 게임을 실어야 한다
+    // 방 링크가 게임별 경로라(`/lol/tournaments/...`) 방마다 게임을 실어야 한다
     gameTitle: GameTitle;
   } | null;
   /** 요청한 유저가 팔로우 중인지. 비로그인 요청이면 항상 false. */

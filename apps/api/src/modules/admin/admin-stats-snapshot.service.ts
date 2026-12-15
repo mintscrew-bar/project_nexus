@@ -115,13 +115,15 @@ export class AdminStatsSnapshotService implements OnApplicationBootstrap {
     });
     const hasRoomData = !!firstOutcome && firstOutcome.endedAt < end;
 
-    const roomsFor = async (gameTitle?: "LOL" | "PUBG") => {
+    // RoomOutcome 에는 넥서스에서 빠진 게임의 지난 방 기록이 남아 있다. 게임을 안 가르고
+    // 세면 그 방이 전체 줄에 섞이므로, 전체 줄도 지금 받는 게임(롤)만 센다.
+    const rooms = async () => {
       if (!hasRoomData)
         return { roomsEnded: null, roomsStarted: null } as const;
       const where = {
         endedAt: { gte: start, lt: end },
         hostIsBot: false,
-        ...(gameTitle ? { gameTitle } : {}),
+        gameTitle: "LOL" as const,
       };
       const [ended, started] = await Promise.all([
         this.prisma.roomOutcome.count({ where }),
@@ -135,18 +137,8 @@ export class AdminStatsSnapshotService implements OnApplicationBootstrap {
       this.prisma.match.count({
         where: { isInternal: true, completedAt: { gte: start, lt: end } },
       });
-    const pubgRecords = () =>
-      this.prisma.scrim.count({
-        where: { createdAt: { gte: start, lt: end } },
-      });
 
-    const [all, lol, pubg, lolN, pubgN] = await Promise.all([
-      roomsFor(),
-      roomsFor("LOL"),
-      roomsFor("PUBG"),
-      lolRecords(),
-      pubgRecords(),
-    ]);
+    const [lol, lolN] = await Promise.all([rooms(), lolRecords()]);
 
     const rows = [
       {
@@ -156,11 +148,10 @@ export class AdminStatsSnapshotService implements OnApplicationBootstrap {
         active1d,
         active7d,
         active30d,
-        ...all,
-        records: lolN + pubgN,
+        ...lol,
+        records: lolN,
       },
       { scope: "LOL", ...lol, records: lolN },
-      { scope: "PUBG", ...pubg, records: pubgN },
     ];
 
     for (const row of rows) {
@@ -216,9 +207,8 @@ export class AdminStatsSnapshotService implements OnApplicationBootstrap {
   /**
    * 유입 경로별 가입과 그 뒤의 진행.
    *
-   * - `linked`: 라이엇 또는 PUBG 계정을 연동한 가입자
-   * - `played`: **롤** 내전을 끝까지 치러 로스터 스냅샷이 남은 가입자. 배그 스크림은
-   *   결과가 유저가 아니라 팀 이름으로 쌓여서 유저 단위로는 셀 수 없다.
+   * - `linked`: 라이엇 계정을 연동한 가입자
+   * - `played`: 내전을 끝까지 치러 로스터 스냅샷이 남은 가입자
    *
    * `source` 가 null 이면 이 기능 이전 가입자이거나 쿠키를 막은 사람이다. 섞어 버리면
    * 유입 경로 성과가 희석되므로 따로 보여 준다.
@@ -244,10 +234,7 @@ export class AdminStatsSnapshotService implements OnApplicationBootstrap {
           this.prisma.user.count({
             where: {
               ...where,
-              OR: [
-                { riotAccounts: { some: {} } },
-                { pubgAccounts: { some: {} } },
-              ],
+              riotAccounts: { some: {} },
             },
           }),
           this.prisma.user.count({
@@ -270,7 +257,7 @@ export class AdminStatsSnapshotService implements OnApplicationBootstrap {
   }
 
   /** 기간 안의 시계열. 오래된 날부터. */
-  async getSeries(scope: "ALL" | "LOL" | "PUBG", days: number) {
+  async getSeries(scope: "ALL" | "LOL", days: number) {
     const clamped = Math.min(Math.max(days, 1), 365);
     const from = addDays(kstDateOf(new Date()), -clamped);
     return this.prisma.adminDailyStat.findMany({

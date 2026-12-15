@@ -28,7 +28,6 @@ import { RoomGateway } from "../room/room.gateway";
 import { RoomService } from "../room/room.service";
 import {
   AdminGameQueryDto,
-  AdminScrimsQueryDto,
   AdminPageQueryDto,
   AdminReportsQueryDto,
   AdminChatLogsQueryDto,
@@ -231,47 +230,6 @@ export class AdminController {
       req.user.sub,
       body.memo.trim(),
     );
-  }
-
-  // ── 스크림 기록 (배그) ─────────────────────────────────────────────────────
-  // 배그 내전 결과는 `Match` 가 아니라 `Scrim` 에 쌓인다(라운드·포인트 구조).
-  @Get("scrims")
-  @Roles(UserRole.ADMIN, UserRole.MODERATOR)
-  getScrims(@Query() query: AdminScrimsQueryDto) {
-    return this.adminService.getScrims({
-      page: query.page,
-      limit: query.limit,
-      status: query.status,
-      search: query.search,
-    });
-  }
-
-  @Get("scrims/:id")
-  @Roles(UserRole.ADMIN, UserRole.MODERATOR)
-  getScrimDetail(@Param("id") scrimId: string) {
-    return this.adminService.getScrimDetail(scrimId);
-  }
-
-  @Post("scrims/:id/rounds/:roundId/reset")
-  @Roles(UserRole.ADMIN)
-  resetScrimRound(
-    @Param("id") scrimId: string,
-    @Param("roundId") roundId: string,
-    @Request() req: any,
-  ) {
-    return this.adminService.resetScrimRound(scrimId, roundId, req.user.sub);
-  }
-
-  @Post("scrims/:id/retry-collection")
-  @Roles(UserRole.ADMIN)
-  retryScrimCollection(@Param("id") scrimId: string, @Request() req: any) {
-    return this.adminService.retryScrimCollection(scrimId, req.user.sub);
-  }
-
-  @Post("scrims/:id/cancel")
-  @Roles(UserRole.ADMIN)
-  cancelScrim(@Param("id") scrimId: string, @Request() req: any) {
-    return this.adminService.cancelScrim(scrimId, req.user.sub);
   }
 
   // ── Users ────────────────────────────────────────────────────────────────

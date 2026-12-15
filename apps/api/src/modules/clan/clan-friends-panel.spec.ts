@@ -34,15 +34,15 @@ describe("ClanService.getManagedJoinRequests", () => {
     const { prisma, service } = setup(
       [
         { clanId: "lol-clan", role: ClanRole.OWNER },
-        { clanId: "pubg-clan", role: ClanRole.OFFICER },
+        { clanId: "other-clan", role: ClanRole.OFFICER },
       ],
-      { "pubg-clan": true },
+      { "other-clan": true },
     );
 
     await service.getManagedJoinRequests("user-1");
 
     const where = prisma.clanInvitation.findMany.mock.calls[0][0].where;
-    expect(where.clanId.in).toEqual(["lol-clan", "pubg-clan"]);
+    expect(where.clanId.in).toEqual(["lol-clan", "other-clan"]);
     expect(where.type).toBe("JOIN_REQUEST");
     expect(where.status).toBe("PENDING");
   });
@@ -51,9 +51,9 @@ describe("ClanService.getManagedJoinRequests", () => {
     const { prisma, service } = setup(
       [
         { clanId: "lol-clan", role: ClanRole.OWNER },
-        { clanId: "pubg-clan", role: ClanRole.OFFICER },
+        { clanId: "other-clan", role: ClanRole.OFFICER },
       ],
-      { "pubg-clan": false },
+      { "other-clan": false },
     );
 
     await service.getManagedJoinRequests("user-1");

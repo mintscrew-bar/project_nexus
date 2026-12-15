@@ -13,7 +13,6 @@ describe("UserService.getHoverProfile — 내전 평균 지표", () => {
           avatar: null,
           profileBanner: null,
           riotAccounts: [],
-          pubgAccounts: [],
           clanMemberships: [],
           streamerProfiles: [],
           streamerLinks: [],

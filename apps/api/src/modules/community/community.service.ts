@@ -174,13 +174,11 @@ export class CommunityService {
       boardId,
       user?.role ?? UserRole.USER,
     );
-    // 꺼진 게임(배그, 2026-12-14 분리)의 게시판은 남아 있어도 쓰지 못한다. 게임을
-    // 안 보내면 아래 대조를 건너뛰므로 게시판의 게임으로 따로 막는다. 글이 생기면
-    // 3단계 정리가 그 게시판을 지우지 못한다.
+    // 지금 받지 않는 게임의 게시판은 DB 에 남아 있어도 쓰지 못한다(넥서스에서 빠진
+    // 게임의 게시판 행이 남아 있을 수 있다). 게임을 안 보내면 아래 대조를 건너뛰므로
+    // 게시판의 게임으로 따로 막는다.
     if (board.gameTitle && !isActiveGameTitle(board.gameTitle)) {
-      throw new BadRequestException(
-        "배틀그라운드는 넥서스에서 빠졌어요. 이 게시판에는 글을 쓸 수 없어요.",
-      );
+      throw new BadRequestException("이 게시판에는 글을 쓸 수 없어요.");
     }
     // 작성 화면이 알려 준 게임과 게시판의 게임이 다르면 거부한다.
     // 공통 게시판(gameTitle null, 예: 공지)은 어느 게임에서나 쓸 수 있다.

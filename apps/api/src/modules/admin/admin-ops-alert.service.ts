@@ -9,33 +9,21 @@ import { MAX_COLLECT_ATTEMPTS } from "../match/match-collect.constants";
 const REPEAT_SUPPRESS_MS = 6 * 60 * 60_000;
 /** 롤은 한두 건은 흔한 실패라 이 건수부터 알린다 */
 export const LOL_STALLED_THRESHOLD = 3;
-/** 배그는 진행 중 방의 오류라 한 건이어도 알린다 — 방이 멈춘다 */
-export const PUBG_ERROR_THRESHOLD = 1;
 
 export type OpsIssue = {
-  kind: "LOL_STALLED" | "PUBG_ERROR";
+  kind: "LOL_STALLED";
   count: number;
   summary: string;
 };
 
 /** 세어 온 건수에서 보낼 알림을 정한다 (순수 함수) */
-export function decideOpsIssues(counts: {
-  lolStalled: number;
-  pubgErrors: number;
-}): OpsIssue[] {
+export function decideOpsIssues(counts: { lolStalled: number }): OpsIssue[] {
   const issues: OpsIssue[] = [];
   if (counts.lolStalled >= LOL_STALLED_THRESHOLD) {
     issues.push({
       kind: "LOL_STALLED",
       count: counts.lolStalled,
       summary: `Riot 전적 수집을 ${MAX_COLLECT_ATTEMPTS}회 시도하고 포기한 내전이 ${counts.lolStalled}건 있습니다. Riot 쪽 문제가 풀렸다면 관리자 > 내전 기록에서 수집 재시도를 누르세요.`,
-    });
-  }
-  if (counts.pubgErrors >= PUBG_ERROR_THRESHOLD) {
-    issues.push({
-      kind: "PUBG_ERROR",
-      count: counts.pubgErrors,
-      summary: `진행 중인 스크림 ${counts.pubgErrors}건에서 자동 수집 오류가 났습니다. 관리자 > 스크림 기록에서 확인하세요.`,
     });
   }
   return issues;
@@ -68,27 +56,19 @@ export class AdminOpsAlertService {
   }
 
   async check() {
-    const [lolStalled, pubgErrors] = await Promise.all([
-      this.prisma.match.count({
-        where: {
-          isInternal: true,
-          status: "COMPLETED",
-          dataCollected: false,
-          collectAttempts: { gte: MAX_COLLECT_ATTEMPTS },
-          // 수집이 원천적으로 불가능한 경기(코드 없는 사설방)는 재시도해도 소용없어 뺀다.
-          OR: [
-            { tournamentCode: { not: null } },
-            { riotMatchId: { not: null } },
-          ],
-        },
-      }),
-      this.prisma.scrim.count({
-        where: { status: "IN_PROGRESS", collectionError: { not: null } },
-      }),
-    ]);
+    const lolStalled = await this.prisma.match.count({
+      where: {
+        isInternal: true,
+        status: "COMPLETED",
+        dataCollected: false,
+        collectAttempts: { gte: MAX_COLLECT_ATTEMPTS },
+        // 수집이 원천적으로 불가능한 경기(코드 없는 사설방)는 재시도해도 소용없어 뺀다.
+        OR: [{ tournamentCode: { not: null } }, { riotMatchId: { not: null } }],
+      },
+    });
 
     const sent: OpsIssue[] = [];
-    for (const issue of decideOpsIssues({ lolStalled, pubgErrors })) {
+    for (const issue of decideOpsIssues({ lolStalled })) {
       // 락을 풀지 않고 TTL 로 두면 "6시간에 한 번" 문이 된다.
       const gate = await this.redis.acquireLock(
         `admin:ops-alert:${issue.kind}`,
@@ -103,6 +83,6 @@ export class AdminOpsAlertService {
         await this.redis.releaseLock(`admin:ops-alert:${issue.kind}`, gate);
       }
     }
-    return { lolStalled, pubgErrors, sent: sent.map((i) => i.kind) };
+    return { lolStalled, sent: sent.map((i) => i.kind) };
   }
 }

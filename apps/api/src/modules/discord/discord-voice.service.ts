@@ -379,18 +379,13 @@ export class DiscordVoiceService {
     /**
      * 채널 정원을 정하는 값.
      *
-     * 넘기지 않으면 롤 기준(팀 5인)으로 둔다. 배그는 팀 인원이 모드마다 달라
-     * (배틀로얄 4인 스쿼드, 킬내기 3~8인) 고정값을 쓰면 8대8 깐부킬내기에서
-     * 8명이 5인 채널에 못 들어간다.
+     * 넘기지 않으면 롤 기준(팀 5인)으로 둔다.
      */
     shape?: {
       teamSize?: number;
       maxParticipants?: number;
       /**
-       * 한 팀이 인게임에서 갈라지는 스쿼드 수.
-       *
-       * 깐부킬내기 8대8은 한 팀이 4인 스쿼드 둘로 들어가므로 채널도 팀당
-       * 두 개가 필요하다. 팀당 하나(8인)로 만들면 인게임 파티와 어긋난다.
+       * 한 팀이 쓰는 음성 채널 수. 넘기지 않으면 팀당 하나다.
        */
       squadsPerTeam?: number;
     },
@@ -626,9 +621,7 @@ export class DiscordVoiceService {
   /**
    * 팀원을 음성 채널로 옮긴다.
    *
-   * `channelIds` 를 여럿 주면 인원을 순서대로 나눠 담는다 —
-   * 깐부킬내기 8대8은 한 팀이 인게임에서 4인 스쿼드 둘로 갈라져 들어가므로
-   * 음성도 스쿼드마다 따로 모여야 한다.
+   * `channelIds` 를 여럿 주면 인원을 순서대로 나눠 담는다.
    */
   async moveTeamToChannel(
     teamId: string,
@@ -667,7 +660,7 @@ export class DiscordVoiceService {
     const guildId = await this.resolveChannelGuildId(channelIds[0]);
 
     // 한 명씩 차례로 옮기되 사이에 일부러 쉬지 않는다.
-    // 예전에는 사람마다 300ms씩 쉬어 5대5에서 약 4초, 100명 배그에서 약 50초가
+    // 예전에는 사람마다 300ms씩 쉬어 5대5에서 약 4초, 인원이 많은 방은 수십 초가
     // 걸렸다. 같은 서버의 이동 요청은 discord.js 가 한 줄로 세워 보내고,
     // 디스코드가 알려 주는 남은 횟수가 0이 되면 스스로 기다린다(429 도 재시도).
     for (const [index, member] of team.members.entries()) {
@@ -859,11 +852,10 @@ export class DiscordVoiceService {
     shape?: {
       teamSize?: number;
       /**
-       * 한 팀이 인게임에서 갈라지는 스쿼드 수.
+       * 한 팀이 쓰는 음성 채널 수.
        *
-       * 생성(`createRoomChannels`)과 같은 값이어야 한다. 여기서만 1로 보면
-       * 깐부킬내기(팀당 채널 2개)에서 채널 수를 팀 수로 착각해
-       * 멀쩡한 팀 채널을 지운다.
+       * 생성(`createRoomChannels`)과 같은 값이어야 한다. 팀당 채널이 둘인 방을
+       * 여기서만 1로 보면 채널 수를 팀 수로 착각해 멀쩡한 팀 채널을 지운다.
        */
       squadsPerTeam?: number;
     },
@@ -900,8 +892,8 @@ export class DiscordVoiceService {
           );
         },
       );
-    // 채널은 팀당 스쿼드 수만큼 있다. 채널 개수를 그대로 팀 수로 쓰면
-    // 깐부킬내기(팀당 2채널)에서 2팀짜리 방을 4팀으로 착각한다.
+    // 채널은 팀당 여럿일 수 있다. 채널 개수를 그대로 팀 수로 쓰면
+    // 팀당 2채널인 방에서 2팀짜리 방을 4팀으로 착각한다.
     const squadsPerTeam = Math.max(1, shape?.squadsPerTeam ?? 1);
     const teamSize = Math.max(1, shape?.teamSize ?? 5);
     // 채널 정원은 생성 때와 같은 기준을 쓴다 (스쿼드 크기 + 인터뷰용 여유 자리).
@@ -911,7 +903,7 @@ export class DiscordVoiceService {
      * 지금 있는 채널이 팀당 몇 개로 만들어졌는가.
      *
      * 넘어온 `squadsPerTeam` 은 **바뀐 뒤** 값이라 기존 채널을 세는 데 쓰면
-     * 안 된다. 킬내기 정원을 8→16 으로 올리면 팀당 스쿼드가 1→2 로 바뀌는데,
+     * 안 된다. 팀당 채널 수가 1→2 로 바뀌는 설정 변경이면,
      * 새 값으로 기존 채널을 세면 2팀을 1팀으로 읽고 엉뚱한 채널을 만든다.
      * 이름 접미사(" A" · " B")가 만들어질 때의 배치를 그대로 담고 있다.
      */

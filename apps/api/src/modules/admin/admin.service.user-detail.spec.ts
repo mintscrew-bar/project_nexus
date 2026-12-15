@@ -39,7 +39,6 @@ function make(overrides: Record<string, unknown> = {}) {
         revokedAt: null,
       },
     ],
-    pubgAccounts: [],
     clanMemberships: [
       {
         role: "MEMBER",

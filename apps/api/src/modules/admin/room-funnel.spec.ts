@@ -116,7 +116,7 @@ describe("computeRoomFunnel", () => {
     expect(f.avgPeakInNotStarted).toBe(5);
   });
 
-  it("'거의 찬 방' 기준은 정원의 80% 올림이다 (배그 100명 방은 80명)", () => {
+  it("'거의 찬 방' 기준은 정원의 80% 올림이다 (100명 방은 80명)", () => {
     const f = computeRoomFunnel([
       row({ maxParticipants: 100, peakHumanCount: 79 }),
       row({ maxParticipants: 100, peakHumanCount: 80 }),

@@ -60,7 +60,7 @@ describe("DiscordVoiceService", () => {
       ]);
     });
 
-    it("깐부킬내기는 한 팀의 채널 두 개를 함께 넘긴다", async () => {
+    it("팀당 채널이 둘이면 한 팀의 채널 두 개를 함께 넘긴다", async () => {
       // 8대8은 인게임에서 4인 스쿼드 둘로 갈라져 들어간다.
       // 팀당 채널 하나(8인)로 몰면 인게임 파티와 어긋난다.
       const createdAt = new Date("2026-09-07T00:00:00.000Z");
@@ -337,7 +337,7 @@ describe("DiscordVoiceService.getRoomAnnounceTargets", () => {
   describe("updateRoomChannels — 스쿼드 분할", () => {
     const createdAt = new Date("2026-09-08T00:00:00.000Z");
 
-    /** 팀당 스쿼드 2개인 깐부킬내기 방(2팀 = 채널 4개) */
+    /** 팀당 채널이 2개인 방(2팀 = 채널 4개) */
     const splitSquadChannels = [
       { id: "row-1", channelId: "v1", teamName: "Team 1 A", createdAt },
       {
@@ -452,7 +452,7 @@ describe("DiscordVoiceService.getRoomAnnounceTargets", () => {
     });
 
     it("팀당 채널 수가 바뀌면 팀 채널을 다시 만든다", async () => {
-      // 킬내기 8명(4대4·팀당 1채널) → 16명(8대8·팀당 2채널).
+      // 8명(4대4·팀당 1채널) → 16명(8대8·팀당 2채널).
       // 새 스쿼드 수로 옛 채널을 세면 2팀을 1팀으로 읽고, 접미사 없는 채널과
       // 있는 채널이 섞인 채로 남는다. 배치가 바뀌면 갈아엎어야 한다.
       const single = [
@@ -664,7 +664,7 @@ describe("DiscordVoiceService 인원 분배 속도·순서", () => {
   });
 
   it("서버 ID는 팀마다 한 번만 찾는다", async () => {
-    // 사람마다 찾으면 100명 배그에서 같은 조회가 100번 나간다.
+    // 사람마다 찾으면 인원이 많은 방에서 같은 조회가 사람 수만큼 나간다.
     const prisma = makePrisma();
     const service = new DiscordVoiceService(
       { get: jest.fn() } as any,

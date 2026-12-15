@@ -3,7 +3,7 @@ import { makeAdminService } from "./__tests__/make-admin-service";
 /**
  * 관리자 화면의 게임 구분.
  *
- * 롤·배그는 방도 클랜도 완전히 다른 집단이라 섞어 보면 운영 판단이 틀린다.
+ * 게임마다 방도 클랜도 다른 집단이라 게임으로 좁혀 볼 수 있다.
  * 다만 **모든 지표를 나눌 수 있는 건 아니다.** 유저·신고는 게임과 무관하고,
  * `Match` 에는 게임 컬럼이 아예 없다(방이 지워지면 스냅샷만 남는데 거기에도
  * 없다). 그래서 "무엇이 좁혀졌는가" 를 응답이 스스로 밝혀야 화면이 합계를
@@ -28,10 +28,6 @@ function makeService(overrides: Record<string, any> = {}) {
       count: jest.fn().mockResolvedValue(0),
       findMany: jest.fn().mockResolvedValue([]),
     },
-    scrim: {
-      count: jest.fn().mockResolvedValue(0),
-      findMany: jest.fn().mockResolvedValue([]),
-    },
     ...overrides,
   };
   const service = makeAdminService({ prisma });
@@ -41,14 +37,14 @@ function makeService(overrides: Record<string, any> = {}) {
 describe("AdminService 게임 구분", () => {
   it("클랜 목록을 게임으로 좁힌다", async () => {
     const { service, prisma } = makeService();
-    await service.getClans({ page: 1, limit: 20, gameTitle: "PUBG" as any });
+    await service.getClans({ page: 1, limit: 20, gameTitle: "LOL" as any });
 
     expect(prisma.clan.findMany.mock.calls[0][0].where).toEqual({
-      gameTitle: "PUBG",
+      gameTitle: "LOL",
     });
   });
 
-  it("게임을 안 주면 클랜 전체를 본다 — 관리자는 둘 다 봐야 할 때가 있다", async () => {
+  it("게임을 안 주면 클랜 전체를 본다", async () => {
     const { service, prisma } = makeService();
     await service.getClans({ page: 1, limit: 20 });
 
@@ -76,26 +72,26 @@ describe("AdminService 게임 구분", () => {
       page: 1,
       limit: 20,
       status: "WAITING",
-      gameTitle: "PUBG" as any,
+      gameTitle: "LOL" as any,
     });
 
     expect(prisma.room.findMany.mock.calls[0][0].where).toEqual({
       status: "WAITING",
-      gameTitle: "PUBG",
+      gameTitle: "LOL",
     });
   });
 
   describe("대시보드 통계", () => {
     it("나눌 수 있는 지표만 게임으로 좁힌다", async () => {
       const { service, prisma } = makeService();
-      await service.getStats({ gameTitle: "PUBG" as any });
+      await service.getStats({ gameTitle: "LOL" as any });
 
       // 방·클랜은 게임 컬럼이 있다
       expect(prisma.room.count).toHaveBeenCalledWith({
-        where: expect.objectContaining({ gameTitle: "PUBG" }),
+        where: expect.objectContaining({ gameTitle: "LOL" }),
       });
       expect(prisma.clan.count).toHaveBeenCalledWith({
-        where: { gameTitle: "PUBG" },
+        where: { gameTitle: "LOL" },
       });
       // 유저·신고·매치는 게임을 가릴 수 없으므로 전체를 센다
       expect(prisma.match.count).toHaveBeenCalledWith();
@@ -134,46 +130,13 @@ describe("AdminService 게임 구분", () => {
     });
   });
 
-  describe("스크림 목록 (배그)", () => {
-    it("방 이름으로 찾는다 — 운영자가 아는 건 스크림 id 가 아니다", async () => {
-      const { service, prisma } = makeService();
-      await service.getScrims({ page: 1, limit: 20, search: "금요일" });
-
-      expect(prisma.scrim.findMany.mock.calls[0][0].where).toEqual({
-        room: { name: { contains: "금요일", mode: "insensitive" } },
-      });
-    });
-
-    it("완료된 라운드 수를 세어 붙인다", async () => {
-      const { service } = makeService({
-        scrim: {
-          count: jest.fn().mockResolvedValue(1),
-          findMany: jest.fn().mockResolvedValue([
-            {
-              id: "s1",
-              rounds: [
-                { id: "r1", roundNumber: 1, status: "COMPLETED" },
-                { id: "r2", roundNumber: 2, status: "COMPLETED" },
-                { id: "r3", roundNumber: 3, status: "PENDING" },
-              ],
-            },
-          ]),
-        },
-      });
-
-      const result = await service.getScrims({ page: 1, limit: 20 });
-
-      expect(result.scrims[0].completedRounds).toBe(2);
-    });
-  });
-
   it("게시글은 게시판의 게임으로 좁힌다 — 글에는 게임 컬럼이 없다", async () => {
     const { service, prisma } = makeService();
-    await service.getPosts({ page: 1, limit: 20, gameTitle: "PUBG" as any });
+    await service.getPosts({ page: 1, limit: 20, gameTitle: "LOL" as any });
 
     expect(prisma.post.findMany.mock.calls[0][0].where).toEqual({
       isDeleted: false,
-      board: { gameTitle: "PUBG" },
+      board: { gameTitle: "LOL" },
     });
   });
 
@@ -186,17 +149,7 @@ describe("AdminService 게임 구분", () => {
     });
   });
 
-  it("게임을 고르면 그 게임 전용 지표를 채운다 — 배그는 스크림, 롤은 내전 기록", async () => {
-    const pubg = makeService({
-      scrim: { count: jest.fn().mockResolvedValue(4), findMany: jest.fn() },
-    });
-    const pubgStats: any = await pubg.service.getStats({
-      gameTitle: "PUBG" as any,
-    });
-    expect(pubgStats.game.totalRecords).toBe(4);
-    expect(pubgStats.game.needsAttentionLabel).toBe("진행 중 스크림");
-    expect(pubg.prisma.match.count).toHaveBeenCalledTimes(1); // 공통 totalMatches 한 번뿐
-
+  it("게임을 고르면 그 게임 전용 지표를 채운다 — 롤은 내전 기록", async () => {
     const lol = makeService({
       match: { count: jest.fn().mockResolvedValue(9) },
     });

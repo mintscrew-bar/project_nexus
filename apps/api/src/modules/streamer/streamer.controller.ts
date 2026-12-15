@@ -30,6 +30,7 @@ import {
 import { StreamerPageService } from "./streamer-page.service";
 import { ChzzkOAuthService } from "./chzzk-oauth.service";
 import { GameScopeQueryDto } from "@/common/dto/game-scope.dto";
+import { isActiveGameTitle } from "@/common/dto/active-game-title";
 import { StartStreamerOAuthDto } from "../user/dto/upsert-streamer-profile.dto";
 
 @Controller("streamers")
@@ -189,8 +190,7 @@ export class StreamerController {
     return this.streamerService.listForAdmin({
       verified,
       search,
-      gameTitle:
-        gameTitle === "LOL" || gameTitle === "PUBG" ? gameTitle : undefined,
+      gameTitle: isActiveGameTitle(gameTitle) ? gameTitle : undefined,
     });
   }
 

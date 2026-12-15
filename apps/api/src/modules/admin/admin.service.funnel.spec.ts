@@ -24,10 +24,10 @@ const row = () => ({
 describe("AdminService.getRoomFunnel", () => {
   it("게임과 기간으로 좁혀 읽는다", async () => {
     const { service, prisma } = makeService([]);
-    await service.getRoomFunnel({ gameTitle: "PUBG" as any, days: 7 });
+    await service.getRoomFunnel({ gameTitle: "LOL" as any, days: 7 });
 
     const where = prisma.roomOutcome.findMany.mock.calls[0][0].where;
-    expect(where.gameTitle).toBe("PUBG");
+    expect(where.gameTitle).toBe("LOL");
     const days = (Date.now() - where.endedAt.gte.getTime()) / 86_400_000;
     expect(days).toBeCloseTo(7, 1);
   });

@@ -1,6 +1,5 @@
 import { MessageFlags } from "discord.js";
 import { DiscordBotService } from "./discord-bot.service";
-import { RETIRED_GAME_NOTICE } from "./bot-command-format";
 
 describe("DiscordBotService room notification", () => {
   const config = {
@@ -691,15 +690,8 @@ describe("DiscordBotService 교차 서버 공지 사본", () => {
   });
 });
 
-/**
- * 배그 방을 디스코드에서 여는 경로.
- *
- * `/nexus schedule` 이 롤 전용이라 봇으로는 배그 방을 못 열고 있었다.
- * 게임·경기 모드·플랫폼을 받아 그대로 넘기는지, 그리고 게임에 맞는 기본 정원을
- * 고르는지를 본다 — 롤 기본값 10명을 배그에 그대로 쓰면 정원 오류로 튕긴다.
- */
-// 배그를 고르는 경우는 1단계(2026-12-14)부터 「배그 명령 거절」 묶음이 맡는다.
-describe("DiscordBotService 배그 예약 개설", () => {
+/** `/nexus schedule` 로 방을 예약 개설하는 경로 */
+describe("DiscordBotService 예약 개설", () => {
   const config = {
     get: jest.fn((key: string) =>
       key === "APP_URL" ? "https://labs-nexus.com" : "",
@@ -745,24 +737,21 @@ describe("DiscordBotService 배그 예약 개설", () => {
     );
     createRoom = jest
       .fn()
-      .mockResolvedValue({ id: "room-1", gameTitle: "PUBG" });
+      .mockResolvedValue({ id: "room-1", gameTitle: "LOL" });
     service.setRoomJoiner({ joinRoom: jest.fn(), createRoom } as any);
   });
 
   const schedule = (interaction: any) =>
     (service as any).handleScheduleCommand(interaction);
 
-  it("게임을 안 고르면 롤이고 배그 필드는 넘기지 않는다", async () => {
+  it("정원을 안 고르면 롤 10명 방을 만든다", async () => {
     await schedule(makeInteraction({ time: "21:00", mode: "AUCTION" }));
     const dto = createRoom.mock.calls[0][1];
     expect(dto.gameTitle).toBe("LOL");
-    expect(dto.pubgGameMode).toBeUndefined();
-    expect(dto.pubgPlatform).toBeUndefined();
     expect(dto.maxParticipants).toBe(10);
   });
 
-  // 40명은 롤(8팀)과 배그 양쪽 선택지에 다 있다 — 배그 옵션으로 오해해 막으면 안 된다
-  it("게임 없이 40명을 고르면 롤 40명 방을 만든다", async () => {
+  it("40명을 고르면 롤 40명 방을 만든다", async () => {
     await schedule(
       makeInteraction({ time: "21:00", mode: "AUCTION", size: 40 }),
     );
@@ -810,7 +799,6 @@ describe("DiscordBotService 진행 패널", () => {
   const liveRoom = {
     name: "금요일 내전",
     gameTitle: "LOL",
-    pubgPlatform: null,
     status: "IN_PROGRESS",
     maxParticipants: 10,
     teamMode: "AUCTION",
@@ -938,107 +926,4 @@ describe("DiscordBotService 진행 패널", () => {
     expect(where.OR[1].status).toBe("COMPLETED");
     expect(edit).toHaveBeenCalledTimes(1);
   });
-});
-
-/**
- * 배그 분리 1단계(2026-12-14) — 디스코드가 캐시한 옛 명령 옵션으로 배그를 골라도
- * 방을 만들거나 배그 순위를 읽지 않고 안내로 답한다. 2단계에서 옵션이 사라진다.
- */
-describe("DiscordBotService 배그 명령 거절", () => {
-  const options: Record<string, string> = {
-    game: "PUBG",
-    pubgmode: "KILL_MATCH",
-    platform: "STEAM",
-    mode: "AUCTION",
-    time: "21:00",
-  };
-
-  function build(given: Record<string, string | number> = options) {
-    const prisma = {
-      authProvider: { findFirst: jest.fn() },
-      user: { findFirst: jest.fn(), findUnique: jest.fn() },
-      room: { create: jest.fn() },
-    };
-    const service = new DiscordBotService(
-      { get: jest.fn().mockReturnValue("") } as any,
-      prisma as any,
-      { emit: jest.fn() } as any,
-      { get: jest.fn(), set: jest.fn(), del: jest.fn() } as any,
-      { ensureRecruitEmojis: jest.fn() } as any,
-    );
-    const interaction = {
-      guildId: "guild-1",
-      user: { id: "discord-user-1" },
-      options: {
-        getString: jest.fn((name: string) =>
-          typeof given[name] === "string" ? given[name] : null,
-        ),
-        getUser: jest.fn().mockReturnValue(null),
-        getInteger: jest.fn((name: string) =>
-          typeof given[name] === "number" ? given[name] : null,
-        ),
-        getBoolean: jest.fn().mockReturnValue(null),
-      },
-      deferReply: jest.fn().mockResolvedValue(undefined),
-      editReply: jest.fn().mockResolvedValue(undefined),
-      reply: jest.fn().mockResolvedValue(undefined),
-    };
-    return { service, prisma, interaction };
-  }
-
-  /** 응답(reply 또는 editReply)으로 나간 내용 전부 */
-  function replied(interaction: ReturnType<typeof build>["interaction"]) {
-    return JSON.stringify([
-      ...interaction.reply.mock.calls,
-      ...interaction.editReply.mock.calls,
-    ]);
-  }
-
-  it.each(["handleStatsCommand", "handleLeaderboardCommand"])(
-    "%s 는 배그를 고르면 안내로 답하고 아무것도 읽지 않는다",
-    async (handler) => {
-      const { service, prisma, interaction } = build();
-
-      await (service as any)[handler](interaction);
-
-      expect(replied(interaction)).toContain(RETIRED_GAME_NOTICE);
-      expect(prisma.user.findFirst).not.toHaveBeenCalled();
-      expect(prisma.user.findUnique).not.toHaveBeenCalled();
-    },
-  );
-
-  it("개설 명령은 배그를 고르면 안내로 답하고 방을 만들지 않는다", async () => {
-    const { service, prisma, interaction } = build();
-
-    await (service as any).handleScheduleCommand(interaction);
-
-    expect(replied(interaction)).toContain(RETIRED_GAME_NOTICE);
-    expect(prisma.authProvider.findFirst).not.toHaveBeenCalled();
-    expect(prisma.room.create).not.toHaveBeenCalled();
-  });
-
-  // 게임을 안 고르면 롤로 보는데, 배그 전용 옵션만 넣은 호출은 배그 방을 열려던 것이다.
-  // 조용히 무시하고 롤 방을 만들면 엉뚱한 모집 공지가 올라간다.
-  it.each([
-    ["배그 모드만", { pubgmode: "KILL_MATCH" }],
-    ["배그 플랫폼만", { platform: "STEAM" }],
-    ["배그 전용 정원(32명)만", { size: 32 }],
-  ])(
-    "개설 명령은 게임 없이 %s 넣어도 안내로 답하고 방을 만들지 않는다",
-    async (_name, extra) => {
-      const { service, prisma, interaction } = build({
-        mode: "AUCTION",
-        time: "21:00",
-        ...extra,
-      });
-      const createRoom = jest.fn();
-      service.setRoomJoiner({ joinRoom: jest.fn(), createRoom } as any);
-
-      await (service as any).handleScheduleCommand(interaction);
-
-      expect(replied(interaction)).toContain(RETIRED_GAME_NOTICE);
-      expect(prisma.authProvider.findFirst).not.toHaveBeenCalled();
-      expect(createRoom).not.toHaveBeenCalled();
-    },
-  );
 });

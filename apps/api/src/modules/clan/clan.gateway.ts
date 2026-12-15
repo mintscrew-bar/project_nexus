@@ -83,7 +83,7 @@ export class ClanGateway
       client.userId = payload.sub;
       client.username = payload.username;
 
-      // 속한 모든 클랜 방에 자동 입장한다. 롤 클랜과 배그 클랜에 동시에 속할 수 있다.
+      // 속한 모든 클랜 방에 자동 입장한다. 게임마다 클랜이 따로라 여럿일 수 있다.
       const clanIds = await this.clanService.getUserClanIds(payload.sub);
       for (const clanId of clanIds) {
         client.join(`clan:${clanId}`);
@@ -109,7 +109,7 @@ export class ClanGateway
     @ConnectedSocket() client: AuthenticatedSocket,
     @MessageBody(wsPayload({ clanId: f.id() })) data: { clanId: string },
   ) {
-    // 이 클랜의 멤버인지 클랜 ID 로 확인한다(게임 기준 조회는 배그 클랜을 놓친다)
+    // 이 클랜의 멤버인지 클랜 ID 로 확인한다(게임 기준 조회는 다른 게임의 클랜을 놓친다)
     if (
       !client.userId ||
       !(await this.clanService.isClanMember(client.userId, data.clanId))

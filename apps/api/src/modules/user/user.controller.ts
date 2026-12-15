@@ -14,9 +14,7 @@ import {
   BadRequestException,
   HttpCode,
   HttpStatus,
-  Query,
 } from "@nestjs/common";
-import { GameTitle } from "@nexus/database";
 import { FileInterceptor } from "@nestjs/platform-express";
 import { Throttle } from "@nestjs/throttler";
 import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard";
@@ -262,15 +260,8 @@ export class UserController {
   // ========================================
 
   @Get(":id/hover-profile")
-  async getHoverProfile(
-    @Param("id") id: string,
-    // 보고 있는 화면의 게임. 배그 로비에서 솔로랭크 티어가 뜨면 안 된다.
-    @Query("game") game?: string,
-  ) {
-    return this.userService.getHoverProfile(
-      id,
-      game === "PUBG" ? GameTitle.PUBG : GameTitle.LOL,
-    );
+  async getHoverProfile(@Param("id") id: string) {
+    return this.userService.getHoverProfile(id);
   }
 
   /** 프로필 능력치 — 맞라이너 대비 다섯 지표(라인별 점수와 같은 기준) */

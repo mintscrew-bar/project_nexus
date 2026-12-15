@@ -61,34 +61,21 @@ export interface RoomProgressSeries {
   tournamentCode?: string | null;
 }
 
-/** 배그 스크림 진행 상황. 순위는 이미 정렬돼서 온다(ScrimService 기준). */
-export interface RoomProgressScrim {
-  status: string;
-  totalRounds: number;
-  completedRounds: number;
-  /** 킬내기(시간제)면 true. 라운드 수 대신 종료 시각으로 진행을 보여준다. */
-  timed: boolean;
-  cutoffAt: Date | null;
-  standings: { teamName: string; totalPoints: number; totalKills: number }[];
-}
-
 export interface RoomProgressSnapshot {
   roomName: string;
   hostName: string;
-  gameTitle: "LOL" | "PUBG";
   teamMode: string;
   isPrivate: boolean;
   status: RoomProgressStatus;
-  /** 종료 시각. 배그 스크림 확정은 completedAt 을 안 남겨서 updatedAt 으로 대신한다. */
+  /** 종료 시각 */
   finishedAt: Date | null;
   teams: RoomProgressTeam[];
   series: RoomProgressSeries[];
-  scrim: RoomProgressScrim | null;
 }
 
 export interface RoomProgressLinks {
   lobbyUrl: string;
-  /** 롤은 대진표, 배그는 스크림(리더보드) 페이지 */
+  /** 대진표 페이지 */
   resultUrl: string;
   /** 원 서버 공지에만 단다. 사본 서버 멤버는 원 서버 음성채널에 못 들어간다. */
   voiceUrl?: string | null;
@@ -111,12 +98,10 @@ const COLOR = {
   closed: 0x6b7280, // 해산
 } as const;
 
-/** 팀을 이만큼 넘게 편성하면 명단 대신 개수만 쓴다(배그 25스쿼드 방 대비). */
+/** 팀을 이만큼 넘게 편성하면 명단 대신 개수만 쓴다. */
 const TEAM_ROSTER_LIMIT = 8;
 /** 대진 줄 상한. 8팀 더블 일리미네이션이 14경기라 그걸 넘겨 잡는다. */
 const SERIES_LINE_LIMIT = 16;
-/** 배그 순위 줄 상한 */
-const STANDINGS_LIMIT = 5;
 
 const clip = (value: string, max: number) =>
   value.length > max ? `${value.slice(0, max - 1)}…` : value;
@@ -198,33 +183,20 @@ const MODE_LABEL: Record<string, string> = {
 
 /** 헤더 아래 한 줄. 지금 어느 단계인지가 패널에서 가장 먼저 읽혀야 한다. */
 function statusLine(snapshot: RoomProgressSnapshot): string {
-  const { status, teamMode, gameTitle, scrim } = snapshot;
-  const unit = gameTitle === "PUBG" ? "스쿼드" : "팀";
+  const { status, teamMode } = snapshot;
   switch (status) {
     case "TEAM_SELECTION":
-      return `🧩 **${unit} 선택 중**`;
+      return "🧩 **팀 선택 중**";
     case "DRAFT":
       if (teamMode === "AUCTION") return "💰 **경매 진행 중**";
       if (teamMode === "SNAKE_DRAFT") return "🐍 **스네이크 드래프트 진행 중**";
       if (teamMode === "AUTO_BALANCE") return "⚖️ **자동 밸런스 편성 확인 중**";
-      return `🧩 **${unit} 확정 중**`;
+      return "🧩 **팀 확정 중**";
     case "DRAFT_COMPLETED":
-      return gameTitle === "PUBG"
-        ? "✅ **스쿼드 구성 완료** · 경기 준비 중"
-        : "✅ **팀 구성 완료** · 대진 준비 중";
+      return "✅ **팀 구성 완료** · 대진 준비 중";
     case "ROLE_SELECTION":
       return "🎯 **역할 선택 중**";
     case "IN_PROGRESS":
-      if (scrim?.timed) {
-        if (scrim.status === "PENDING") return "⏳ **킬내기 시작 대기**";
-        return scrim.cutoffAt
-          ? `⚔️ **킬내기 진행 중** · <t:${unix(scrim.cutoffAt)}:R> 종료`
-          : "⚔️ **킬내기 진행 중**";
-      }
-      if (scrim) {
-        const current = Math.min(scrim.completedRounds + 1, scrim.totalRounds);
-        return `⚔️ **${current}라운드 진행 중** · 총 ${scrim.totalRounds}판`;
-      }
       return "⚔️ **경기 진행 중**";
     case "COMPLETED":
       return "🏆 **내전 종료**";
@@ -242,12 +214,11 @@ function accentFor(status: RoomProgressStatus): number {
 
 /** 팀 명단. 팀장은 왕관으로 앞에 세운다. */
 function teamsBlock(snapshot: RoomProgressSnapshot): string | null {
-  const { teams, gameTitle } = snapshot;
+  const { teams } = snapshot;
   if (teams.length === 0) return null;
-  const unit = gameTitle === "PUBG" ? "스쿼드" : "팀";
 
   if (teams.length > TEAM_ROSTER_LIMIT) {
-    return `**${unit}** ${teams.length}개 편성\n-# 명단은 웹에서 확인하세요`;
+    return `**팀** ${teams.length}개 편성\n-# 명단은 웹에서 확인하세요`;
   }
 
   const lines = teams.map((team) => {
@@ -259,7 +230,7 @@ function teamsBlock(snapshot: RoomProgressSnapshot): string | null {
       people.length > 0 ? people.join(" · ") : "_아직 없음_"
     }`;
   });
-  return [`**${unit} 명단**`, ...lines].join("\n");
+  return ["**팀 명단**", ...lines].join("\n");
 }
 
 /** 롤 대진과 스코어 */
@@ -303,35 +274,9 @@ function seriesBlock(snapshot: RoomProgressSnapshot): string | null {
   return ["**대진**", ...lines].join("\n");
 }
 
-/** 배그 순위 */
-function standingsBlock(snapshot: RoomProgressSnapshot): string | null {
-  const { scrim } = snapshot;
-  if (!scrim || scrim.standings.length === 0) return null;
-  // 한 판도 끝나기 전 순위는 전원 0점이라 보여줄 의미가 없다.
-  if (scrim.completedRounds === 0) return null;
-
-  const title = scrim.timed
-    ? `**순위** · ${scrim.completedRounds}판 집계`
-    : `**순위** · ${scrim.completedRounds} / ${scrim.totalRounds}판`;
-  const lines = scrim.standings
-    .slice(0, STANDINGS_LIMIT)
-    .map(
-      (row, index) =>
-        `\`${index + 1}\` ${clip(row.teamName, 24)} — **${row.totalPoints}**점 · 킬 ${row.totalKills}`,
-    );
-  return [title, ...lines].join("\n");
-}
-
 /** 종료 카드의 우승 줄 */
 function championBlock(snapshot: RoomProgressSnapshot): string | null {
   if (snapshot.status !== "COMPLETED") return null;
-
-  if (snapshot.gameTitle === "PUBG") {
-    const top = snapshot.scrim?.standings[0];
-    return top
-      ? `🏆 **1위 ${clip(top.teamName, 24)}** — ${top.totalPoints}점 · 킬 ${top.totalKills}`
-      : null;
-  }
 
   const championId = lolChampionId(snapshot.series);
   const team = snapshot.teams.find((item) => item.id === championId);
@@ -370,18 +315,12 @@ export function buildRoomProgressPanel(
     );
   }
 
-  // 팀이 정해지기 전에는 대진표·리더보드가 비어 있다. 그때는 로비로 보낸다.
-  const hasResultPage = snapshot.series.length > 0 || snapshot.scrim !== null;
+  // 팀이 정해지기 전에는 대진표가 비어 있다. 그때는 로비로 보낸다.
+  const hasResultPage = snapshot.series.length > 0;
   const headerButton = new ButtonBuilder()
     .setStyle(ButtonStyle.Link)
     .setURL(hasResultPage ? links.resultUrl : links.lobbyUrl)
-    .setLabel(
-      !hasResultPage
-        ? "로비 보기"
-        : snapshot.gameTitle === "PUBG"
-          ? "리더보드 보기"
-          : "대진표 보기",
-    );
+    .setLabel(hasResultPage ? "대진표 보기" : "로비 보기");
 
   container.addSectionComponents(
     new SectionBuilder()
@@ -393,9 +332,7 @@ export function buildRoomProgressPanel(
 
   const blocks = [
     championBlock(snapshot),
-    snapshot.gameTitle === "PUBG"
-      ? standingsBlock(snapshot)
-      : seriesBlock(snapshot),
+    seriesBlock(snapshot),
     snapshot.status === "COMPLETED" ? null : teamsBlock(snapshot),
   ].filter((block): block is string => Boolean(block));
 

@@ -21,8 +21,7 @@ import { IsActiveGameTitle } from "../../../common/dto/active-game-title";
 /**
  * 게임 필터.
  *
- * 롤·배그는 방도 클랜도 완전히 다른 집단이라 섞어 보면 운영 판단이 틀린다.
- * 비우면 전체를 본다 — 관리자는 "둘 다" 를 봐야 할 때가 있다.
+ * 게임마다 방도 클랜도 다른 집단이라 좁혀 볼 수 있게 한다. 비우면 전체를 본다.
  */
 export class AdminGameQueryDto {
   @IsOptional()
@@ -220,31 +219,6 @@ export class AdminRecomputeStatsQueryDto {
   puuid?: string;
 }
 
-// 배그 스크림 목록 조회.
-// 롤 내전(`Match`)과 달리 라운드·포인트 구조라 별도 모델(`Scrim`)이다.
-export class AdminScrimsQueryDto {
-  @IsOptional()
-  @IsInt({ message: "page는 정수여야 합니다." })
-  @Min(1, { message: "page는 1 이상이어야 합니다." })
-  page: number = 1;
-
-  @IsOptional()
-  @IsInt({ message: "limit는 정수여야 합니다." })
-  @Min(1, { message: "limit는 1 이상이어야 합니다." })
-  @Max(100, { message: "limit는 100 이하여야 합니다." })
-  limit: number = 20;
-
-  @IsOptional()
-  @IsIn(["PENDING", "IN_PROGRESS", "COMPLETED", "CANCELLED"], {
-    message: "유효한 스크림 상태를 선택해주세요.",
-  })
-  status?: string;
-
-  @IsOptional()
-  @IsString()
-  search?: string;
-}
-
 /** 방 깔때기 조회 — 게임과 기간(일) */
 export class AdminRoomFunnelQueryDto extends AdminGameQueryDto {
   @IsOptional()
@@ -260,7 +234,7 @@ export class AdminStatsSeriesQueryDto {
   @IsIn(["ALL", "LOL"], {
     message: "scope는 ALL, LOL 중 하나여야 합니다.",
   })
-  scope: "ALL" | "LOL" | "PUBG" = "ALL";
+  scope: "ALL" | "LOL" = "ALL";
 
   @IsOptional()
   @IsInt({ message: "days는 정수여야 합니다." })

@@ -12,7 +12,6 @@ function make(opts: { firstOutcomeAt?: Date | null; existing?: number } = {}) {
         ),
     },
     match: { count: jest.fn().mockResolvedValue(3) },
-    scrim: { count: jest.fn().mockResolvedValue(1) },
     adminDailyStat: {
       count: jest.fn().mockResolvedValue(opts.existing ?? 0),
       upsert: jest.fn().mockResolvedValue({}),
@@ -37,7 +36,7 @@ const rowOf = (prisma: any, scope: string) =>
     .find((arg: any) => arg.where.date_scope.scope === scope);
 
 describe("AdminStatsSnapshotService.captureDay", () => {
-  it("범위 세 줄(ALL·LOL·PUBG)을 같은 날짜로 기록한다", async () => {
+  it("범위 두 줄(ALL·LOL)을 같은 날짜로 기록한다", async () => {
     const { service, prisma } = make({
       firstOutcomeAt: new Date("2026-09-01"),
     });
@@ -46,7 +45,7 @@ describe("AdminStatsSnapshotService.captureDay", () => {
     const scopes = prisma.adminDailyStat.upsert.mock.calls.map(
       (c: any[]) => c[0].where.date_scope.scope,
     );
-    expect(scopes.sort()).toEqual(["ALL", "LOL", "PUBG"]);
+    expect(scopes.sort()).toEqual(["ALL", "LOL"]);
     expect(rowOf(prisma, "ALL").where.date_scope.date).toEqual(DAY);
   });
 
@@ -68,7 +67,26 @@ describe("AdminStatsSnapshotService.captureDay", () => {
     });
     await service.captureDay(DAY, { live: true });
     expect(rowOf(prisma, "LOL").create.totalUsers).toBeUndefined();
-    expect(rowOf(prisma, "PUBG").create.active1d).toBeUndefined();
+    expect(rowOf(prisma, "LOL").create.active1d).toBeUndefined();
+  });
+
+  // RoomOutcome 에는 지난 배그 방 기록(gameTitle = PUBG)이 남아 있다. 게임을 안 가르고
+  // 세면 전체 줄에 그 방이 섞여, 전체와 롤 줄이 어긋난다.
+  it("방 지표는 전체 줄도 롤 방만 센다 — 남은 지난 게임 기록을 섞지 않는다", async () => {
+    const { service, prisma } = make({
+      firstOutcomeAt: new Date("2026-09-01"),
+    });
+    // 롤 방만 세면 4, 게임을 안 가르면(지난 기록 포함) 9 가 나오는 DB
+    prisma.roomOutcome.count.mockImplementation(({ where }: any) =>
+      Promise.resolve(where.gameTitle === "LOL" ? 4 : 9),
+    );
+    await service.captureDay(DAY, { live: true });
+
+    expect(rowOf(prisma, "ALL").create.roomsEnded).toBe(4);
+    expect(rowOf(prisma, "LOL").create.roomsEnded).toBe(4);
+    // 기록 수는 끝난 롤 내전 수 그대로다
+    expect(rowOf(prisma, "ALL").create.records).toBe(3);
+    expect(rowOf(prisma, "LOL").create.records).toBe(3);
   });
 
   it("RoomOutcome 이 쌓이기 전 날의 방 지표는 0 이 아니라 null 이다", async () => {
@@ -155,8 +173,8 @@ describe("AdminStatsSnapshotService 실행", () => {
     });
     const res = await service.backfill(3);
     expect(res.days).toBe(3);
-    // 하루 3줄 × 3일
-    expect(prisma.adminDailyStat.upsert).toHaveBeenCalledTimes(9);
+    // 하루 2줄(전체·롤) × 3일
+    expect(prisma.adminDailyStat.upsert).toHaveBeenCalledTimes(6);
   });
 });
 

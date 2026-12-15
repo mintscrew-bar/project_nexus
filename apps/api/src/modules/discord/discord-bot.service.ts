@@ -11,7 +11,6 @@ import {
   GatewayIntentBits,
   REST,
   Routes,
-  SlashCommandBuilder,
   Interaction,
   VoiceChannel,
   EmbedBuilder,
@@ -54,22 +53,17 @@ import {
   buildRoomDissolvedPanel,
   buildRoomProgressPanel,
   type PanelPayload,
-  type RoomProgressScrim,
   type RoomProgressSnapshot,
   type RoomProgressStatus,
 } from "./room-progress-panel";
 import { roomDisplayName } from "../../common/utils/room-title.util";
 import {
-  DEFAULT_PUBG_GAME_MODE,
+  DEFAULT_GAME,
   GAMES,
-  PUBG_PLATFORM_LABELS,
-  getPubgGameMode,
-  pubgGameModes,
   teamSizeForRoom,
   type GameTitle,
-  type PubgGameMode,
-  type PubgPlatform,
 } from "@nexus/types";
+import { buildSlashCommands } from "./slash-commands";
 import { RankingService } from "../ranking/ranking.service";
 import { AttendanceService } from "../medal/attendance.service";
 import { MedalService } from "../medal/medal.service";
@@ -79,8 +73,6 @@ import {
   formatCommendations,
   formatLolLeaderboardLine,
   formatNextBonus,
-  retiredGameNotice,
-  retiredScheduleNotice,
   formatScore,
   formatWinRate,
   joinButtonLabel,
@@ -674,9 +666,7 @@ export class DiscordBotService implements OnModuleInit, OnModuleDestroy {
       select: {
         id: true,
         name: true,
-        // 배그 방 제목에 스배/카배 태그를 붙이려면 함께 읽어야 한다
         gameTitle: true,
-        pubgPlatform: true,
         status: true,
         maxParticipants: true,
         createdAt: true,
@@ -1075,257 +1065,7 @@ export class DiscordBotService implements OnModuleInit, OnModuleDestroy {
   }
 
   private async registerCommands() {
-    const commands = [
-      new SlashCommandBuilder()
-        .setName("nexus")
-        .setDescription("Nexus 내전 토너먼트 명령어")
-        .addSubcommand((sub) =>
-          sub.setName("help").setDescription("모든 명령어 도움말 보기"),
-        )
-        .addSubcommand((sub) =>
-          sub.setName("link").setDescription("Discord 계정을 Nexus에 연동"),
-        )
-        .addSubcommand((sub) =>
-          sub
-            .setName("profile")
-            .setDescription("내 프로필 또는 다른 유저 프로필 보기")
-            .addUserOption((option) =>
-              option
-                .setName("user")
-                .setDescription("프로필을 볼 유저 (선택사항)")
-                .setRequired(false),
-            ),
-        )
-        .addSubcommand((sub) =>
-          sub
-            .setName("rooms")
-            .setDescription("현재 활성화된 내전 방 목록 보기"),
-        )
-        .addSubcommand((sub) =>
-          sub.setName("team").setDescription("현재 참가 중인 팀 정보 보기"),
-        )
-        .addSubcommand((sub) =>
-          sub.setName("auction").setDescription("현재 경매 상태 확인"),
-        )
-        .addSubcommand((sub) =>
-          sub.setName("match").setDescription("현재 진행 중인 매치 정보 보기"),
-        )
-        .addSubcommand((sub) =>
-          sub
-            .setName("bracket")
-            .setDescription("참가 중인 방의 대진표(브래킷) 보기"),
-        )
-        .addSubcommand((sub) =>
-          sub
-            .setName("stats")
-            .setDescription("내 내전 기록 보기 — 랭킹 점수·순위·KDA·칭찬")
-            .addStringOption((opt) =>
-              opt
-                .setName("game")
-                .setDescription("어떤 게임 기록인지 (기본: 롤)")
-                .setRequired(false)
-                .addChoices(
-                  { name: "리그 오브 레전드", value: "LOL" },
-                  { name: "배틀그라운드", value: "PUBG" },
-                ),
-            )
-            .addUserOption((opt) =>
-              opt
-                .setName("user")
-                .setDescription("기록을 볼 유저 (비우면 나)")
-                .setRequired(false),
-            ),
-        )
-        .addSubcommand((sub) =>
-          sub
-            .setName("leaderboard")
-            .setDescription("내전 랭킹 상위 10명 보기")
-            .addStringOption((opt) =>
-              opt
-                .setName("game")
-                .setDescription("어떤 게임 랭킹인지 (기본: 롤)")
-                .setRequired(false)
-                .addChoices(
-                  { name: "리그 오브 레전드", value: "LOL" },
-                  { name: "배틀그라운드", value: "PUBG" },
-                ),
-            ),
-        )
-        .addSubcommand((sub) =>
-          sub
-            .setName("setup")
-            .setDescription(
-              "서버 설정 — 처음 설정하거나, 문제 있는 부분을 찾아 고치기 (관리자)",
-            ),
-        )
-        .addSubcommand((sub) =>
-          sub
-            .setName("attendance")
-            .setDescription("오늘 출석하고 메달 받기 (연속 출석 보너스)"),
-        )
-        .addSubcommand((sub) =>
-          sub.setName("medal").setDescription("내 메달 잔액과 출석 현황 보기"),
-        )
-        .addSubcommand((sub) =>
-          sub.setName("clan").setDescription("내가 속한 클랜 정보 보기"),
-        )
-        .addSubcommand((sub) =>
-          sub
-            .setName("rules")
-            .setDescription("서버 규칙 작성 모달을 열고 봇 메시지로 게시"),
-        )
-        .addSubcommand((sub) =>
-          sub
-            .setName("verify")
-            .setDescription("Nexus 서버 기본 역할을 받고 채널 접근 권한 열기"),
-        )
-        .addSubcommand((sub) =>
-          sub
-            .setName("setuproles")
-            .setDescription("티어/주라인/부라인/기본 역할을 자동 생성"),
-        )
-        .addSubcommand((sub) =>
-          sub
-            .setName("setupverifypanel")
-            .setDescription("현재 채널에 인증 패널(버튼+모달) 게시"),
-        )
-        .addSubcommand((sub) =>
-          sub
-            .setName("setannounce")
-            .setDescription("내전 모집 공지를 받을 채널 지정")
-            .addChannelOption((opt) =>
-              opt
-                .setName("channel")
-                .setDescription("공지를 받을 텍스트 채널 (비우면 현재 채널)")
-                .addChannelTypes(ChannelType.GuildText)
-                .setRequired(false),
-            )
-            .addRoleOption((opt) =>
-              opt
-                .setName("role")
-                .setDescription("모집 공지에 멘션할 역할 (선택)")
-                .setRequired(false),
-            )
-            .addBooleanOption((opt) =>
-              opt
-                .setName("crossguild")
-                .setDescription(
-                  "다른 서버에서 열린 내전 공지도 받을지 (기본: 받음)",
-                )
-                .setRequired(false),
-            ),
-        )
-        .addSubcommand((sub) =>
-          sub
-            .setName("schedule")
-            .setDescription("내전을 예약 개설하고 모집 공지를 올린다")
-            .addStringOption((opt) =>
-              opt
-                .setName("time")
-                .setDescription(
-                  "예: 21:00 / 9시 / 내일 20:30 / 9월 3일 21시 / 2시간 뒤",
-                )
-                .setRequired(true),
-            )
-            .addStringOption((opt) =>
-              opt
-                .setName("mode")
-                .setDescription("팀 구성 방식")
-                .setRequired(true)
-                .addChoices(
-                  { name: "경매 드래프트", value: "AUCTION" },
-                  { name: "스네이크 드래프트", value: "SNAKE_DRAFT" },
-                  { name: "자동 밸런스", value: "AUTO_BALANCE" },
-                  { name: "자유 팀 선택", value: "MANUAL_TEAM" },
-                ),
-            )
-            .addStringOption((opt) =>
-              opt
-                .setName("game")
-                .setDescription("어떤 게임의 내전인지 (기본: 롤)")
-                .setRequired(false)
-                .addChoices(
-                  { name: "리그 오브 레전드", value: "LOL" },
-                  { name: "배틀그라운드", value: "PUBG" },
-                ),
-            )
-            .addStringOption((opt) =>
-              opt
-                .setName("pubgmode")
-                .setDescription("배그 경기 모드 (배그일 때 필수)")
-                .setRequired(false)
-                // 목록은 코드에서 만든다 — 열 수 없는 모드를 봇에만 남기면
-                // 고를 수는 있는데 서버가 되돌려보낸다.
-                .addChoices(
-                  ...pubgGameModes().map((mode) => ({
-                    name: mode.label,
-                    value: mode.mode,
-                  })),
-                ),
-            )
-            .addStringOption((opt) =>
-              opt
-                .setName("platform")
-                .setDescription("배그 플랫폼 (배그일 때 필수)")
-                .setRequired(false)
-                .addChoices(
-                  { name: "스팀 배그 (스배)", value: "STEAM" },
-                  { name: "카카오 배그 (카배)", value: "KAKAO" },
-                ),
-            )
-            .addIntegerOption((opt) =>
-              opt
-                .setName("size")
-                .setDescription("정원 (게임·모드에 맞는 값을 고르세요)")
-                .setRequired(false)
-                // 디스코드 선택지는 조건부로 바꿀 수 없어 세 게임·모드를 한
-                // 목록에 담고, 맞지 않는 조합은 서버가 걸러 이유를 돌려준다.
-                .addChoices(
-                  { name: "[롤] 10명 (5v5)", value: 10 },
-                  { name: "[롤] 15명 (3팀)", value: 15 },
-                  { name: "[롤] 20명 (4팀)", value: 20 },
-                  { name: "[롤] 30명 (6팀)", value: 30 },
-                  { name: "[롤] 40명 (8팀)", value: 40 },
-                  { name: "[배그 킬내기] 6명 (3대3)", value: 6 },
-                  { name: "[배그 킬내기] 8명 (4대4)", value: 8 },
-                  { name: "[배그 킬내기] 14명 (7대7 깐부)", value: 14 },
-                  { name: "[배그 킬내기] 16명 (8대8 깐부)", value: 16 },
-                  { name: "[배그 배틀로얄] 32명 (8팀)", value: 32 },
-                  { name: "[배그 배틀로얄] 40명 (10팀)", value: 40 },
-                  { name: "[배그 배틀로얄] 48명 (12팀)", value: 48 },
-                  { name: "[배그 배틀로얄] 64명 (16팀)", value: 64 },
-                  { name: "[배그 배틀로얄] 80명 (20팀)", value: 80 },
-                  { name: "[배그 배틀로얄] 100명 (25팀)", value: 100 },
-                ),
-            )
-            .addStringOption((opt) =>
-              opt
-                .setName("name")
-                .setDescription("방 이름 (비우면 예정 시각으로 자동 생성)")
-                .setMaxLength(50)
-                .setRequired(false),
-            ),
-        )
-        .addSubcommand((sub) =>
-          sub
-            .setName("linkclan")
-            .setDescription("이 서버를 내 클랜과 연결 (관리자)")
-            .addStringOption((opt) =>
-              opt
-                .setName("clan")
-                .setDescription(
-                  "클랜 태그 또는 이름 (비우면 연결 가능한 클랜 목록)",
-                )
-                .setMaxLength(50)
-                .setRequired(false),
-            ),
-        )
-        .addSubcommand((sub) =>
-          sub
-            .setName("serverstats")
-            .setDescription("최근 30일 이 서버의 내전 기록 요약"),
-        ),
-    ].map((cmd) => cmd.toJSON());
+    const commands = buildSlashCommands();
 
     const guildId = this.configService.get("DISCORD_GUILD_ID");
     const applicationId =
@@ -1923,7 +1663,7 @@ export class DiscordBotService implements OnModuleInit, OnModuleDestroy {
     const embed = new EmbedBuilder()
       .setColor(Colors.Blue)
       .setTitle("🎮 Nexus 명령어 도움말")
-      .setDescription("롤·배그 내전을 열고 기록하는 Nexus의 Discord 봇입니다.")
+      .setDescription("롤 내전을 열고 기록하는 Nexus의 Discord 봇입니다.")
       .addFields(
         {
           name: "📋 기본 명령어",
@@ -1931,13 +1671,13 @@ export class DiscordBotService implements OnModuleInit, OnModuleDestroy {
             "`/nexus help` - 이 도움말 보기",
             "`/nexus link` - Discord 계정 연동",
             "`/nexus profile [@유저]` - 프로필 보기",
-            "`/nexus stats [game] [@유저]` - 내전 기록 (점수·순위·KDA·칭찬)",
+            "`/nexus stats [@유저]` - 내전 기록 (점수·순위·KDA·칭찬)",
           ].join("\n"),
         },
         {
           name: "🏅 랭킹 & 클랜",
           value: [
-            "`/nexus leaderboard [game]` - 내전 랭킹 상위 10명",
+            "`/nexus leaderboard` - 내전 랭킹 상위 10명",
             "`/nexus clan` - 내 클랜 정보",
             "`/nexus serverstats` - 최근 30일 이 서버 내전 기록",
           ].join("\n"),
@@ -1954,7 +1694,6 @@ export class DiscordBotService implements OnModuleInit, OnModuleDestroy {
           value: [
             "`/nexus rooms` - 활성 방 목록 (모집 중인 방은 바로 참가)",
             "`/nexus schedule <시간> <모드>` - 내전 예약 개설",
-            "  └ 배그는 `game:배틀그라운드` + `pubgmode` + `platform` 을 함께",
             "`/nexus team` - 현재 팀 정보",
             "`/nexus setup` - 서버 설정·문제 고치기 (관리자)",
             "`/nexus rules` - 서버 규칙 게시 (관리자)",
@@ -2134,10 +1873,7 @@ export class DiscordBotService implements OnModuleInit, OnModuleDestroy {
       select: {
         id: true,
         name: true,
-        // 방 목록에 스배/카배와 배그 모드를 표시하려면 함께 읽어야 한다
         gameTitle: true,
-        pubgPlatform: true,
-        pubgGameMode: true,
         status: true,
         teamMode: true,
         isPrivate: true,
@@ -2193,19 +1929,12 @@ export class DiscordBotService implements OnModuleInit, OnModuleDestroy {
               : "자유 팀 선택";
       const lockIcon = room.isPrivate ? "🔒" : "🔓";
 
-      // 배그는 "팀 편성 방식"과 "경기 모드"가 별개다. 둘 다 보여야
-      // 킬내기인지 배틀로얄인지 목록에서 구분된다.
-      const gameModeText =
-        room.gameTitle === "PUBG" && room.pubgGameMode
-          ? `${getPubgGameMode(room.pubgGameMode).label} · `
-          : "";
-
       embed.addFields({
         name: `${statusEmoji} ${roomDisplayName(room)} ${lockIcon}`,
         value: [
           `**호스트:** ${room.host.username}`,
           `**인원:** ${room._count.participants}/${room.maxParticipants}`,
-          `**모드:** ${gameModeText}${modeText}`,
+          `**모드:** ${modeText}`,
           `**상태:** ${ROOM_STATUS_KR[room.status] ?? room.status}`,
         ].join("\n"),
         inline: true,
@@ -2319,7 +2048,7 @@ export class DiscordBotService implements OnModuleInit, OnModuleDestroy {
     });
 
     embed.addFields({
-      // 팀 인원은 게임마다 다르다(롤 5, 배그 4) — 숫자를 박지 않는다
+      // 팀 인원은 게임마다 다르다 — 숫자를 박지 않는다
       name: `👥 팀원 (${team.members.length}/${teamSizeForRoom(team.room)})`,
       value: memberLines.join("\n") || "팀원 없음",
       inline: false,
@@ -2696,19 +2425,12 @@ export class DiscordBotService implements OnModuleInit, OnModuleDestroy {
   }
 
   /**
-   * `/nexus stats [game] [@유저]` — 웹 랭킹과 같은 값으로 내전 기록을 보인다.
+   * `/nexus stats [@유저]` — 웹 랭킹과 같은 값으로 내전 기록을 보인다.
    *
    * 예전 명령은 아무도 남기지 않는 별점(UserRating) 평균과, 내전이 아닌 경기까지 센
    * 승률을 보여 줬다. 지금은 랭킹 점수·순위·승패·KDA·MVP·칭찬을 쓴다.
    */
   private async handleStatsCommand(interaction: ChatInputCommandInteraction) {
-    // 배그는 넥서스에서 빠졌다 — 옛 옵션으로 와도 계정·순위를 읽지 않고 안내만 한다
-    const retired = retiredGameNotice(interaction.options.getString("game"));
-    if (retired) {
-      await interaction.reply({ content: retired, ephemeral: true });
-      return;
-    }
-
     const target = interaction.options.getUser("user") ?? interaction.user;
     const isSelf = target.id === interaction.user.id;
     const user = await this.findUserByDiscordId(target.id);
@@ -2805,20 +2527,14 @@ export class DiscordBotService implements OnModuleInit, OnModuleDestroy {
   }
 
   /**
-   * `/nexus leaderboard [game]` — 웹 랭킹 화면의 상위 10명.
+   * `/nexus leaderboard` — 웹 랭킹 화면의 상위 10명.
    *
    * 예전엔 대표 Riot 계정의 솔로랭크 티어·LP 순서였다. 내전 실력과 관계없는 순위라
-   * 웹 랭킹(롤: 랭킹 점수, 배그: 평균 순위)과 같은 기준으로 바꿨다.
+   * 웹 랭킹(랭킹 점수)과 같은 기준으로 바꿨다.
    */
   private async handleLeaderboardCommand(
     interaction: ChatInputCommandInteraction,
   ) {
-    const retired = retiredGameNotice(interaction.options.getString("game"));
-    if (retired) {
-      await interaction.reply({ content: retired, ephemeral: true });
-      return;
-    }
-
     const appUrl =
       this.configService.get("APP_URL") || "https://labs-nexus.com";
 
@@ -3152,8 +2868,6 @@ export class DiscordBotService implements OnModuleInit, OnModuleDestroy {
         maxParticipants: number;
         teamMode: any;
         gameTitle?: any;
-        pubgGameMode?: any;
-        pubgPlatform?: any;
         discordGuildId?: string;
         scheduledAt?: string;
       },
@@ -3291,19 +3005,6 @@ export class DiscordBotService implements OnModuleInit, OnModuleDestroy {
   ) {
     await interaction.deferReply({ ephemeral: true });
 
-    // 배그는 넥서스에서 빠졌다 — 옛 옵션으로 와도 방을 만들지 않는다.
-    // 게임을 안 고르고 배그 전용 옵션(모드·플랫폼·배그 정원)만 넣은 호출도 같이 막는다.
-    const retired = retiredScheduleNotice({
-      game: interaction.options.getString("game"),
-      pubgMode: interaction.options.getString("pubgmode"),
-      platform: interaction.options.getString("platform"),
-      size: interaction.options.getInteger("size"),
-    });
-    if (retired) {
-      await interaction.editReply(retired);
-      return;
-    }
-
     const appUrl =
       this.configService.get("APP_URL") || "https://labs-nexus.com";
 
@@ -3348,29 +3049,8 @@ export class DiscordBotService implements OnModuleInit, OnModuleDestroy {
     }
 
     const teamMode = interaction.options.getString("mode", true);
-    const gameTitle = interaction.options.getString("game") ?? "LOL";
-    const pubgGameMode = interaction.options.getString("pubgmode");
-    const pubgPlatform = interaction.options.getString("platform");
-
-    if (gameTitle === "PUBG" && !pubgPlatform) {
-      await interaction.editReply(
-        "❌ 배그 방은 플랫폼(스배/카배)을 골라야 합니다. `platform` 을 지정해주세요.",
-      );
-      return;
-    }
-
-    // 기본 정원은 게임·모드마다 다르다. 롤 10명을 배그 방에 그대로 쓰면
-    // "정원은 6, 8, 14, 16명 중에서" 같은 오류로 튕긴다.
-    const resolvedPubgMode =
-      gameTitle === "PUBG"
-        ? ((pubgGameMode as PubgGameMode) ?? DEFAULT_PUBG_GAME_MODE)
-        : null;
-    const defaultSize =
-      gameTitle === "PUBG"
-        ? (getPubgGameMode(resolvedPubgMode!).roomSizes[0] ?? 8)
-        : 10;
-    const maxParticipants =
-      interaction.options.getInteger("size") ?? defaultSize;
+    const gameTitle: GameTitle = DEFAULT_GAME;
+    const maxParticipants = interaction.options.getInteger("size") ?? 10;
 
     const name =
       interaction.options.getString("name")?.trim() ||
@@ -3393,20 +3073,12 @@ export class DiscordBotService implements OnModuleInit, OnModuleDestroy {
         maxParticipants,
         teamMode,
         gameTitle,
-        ...(gameTitle === "PUBG"
-          ? { pubgGameMode: resolvedPubgMode, pubgPlatform }
-          : {}),
         ...(ownedLink ? { discordGuildId: ownedLink.guildId } : {}),
         scheduledAt: scheduledAt.toISOString(),
       });
 
       const unix = Math.floor(scheduledAt.getTime() / 1000);
-      const gameLabel =
-        gameTitle === "PUBG"
-          ? `${getPubgGameMode(resolvedPubgMode!).label} · ${
-              PUBG_PLATFORM_LABELS[pubgPlatform as PubgPlatform].short
-            }`
-          : GAMES.LOL.label;
+      const gameLabel = GAMES[gameTitle].label;
       await interaction.editReply(
         [
           `✅ **${name}** (${gameLabel}) 예약 완료 — <t:${unix}:F> (<t:${unix}:R>)`,
@@ -3524,7 +3196,6 @@ export class DiscordBotService implements OnModuleInit, OnModuleDestroy {
         select: {
           name: true,
           gameTitle: true,
-          pubgPlatform: true,
           status: true,
           maxParticipants: true,
           teamMode: true,
@@ -3649,7 +3320,6 @@ export class DiscordBotService implements OnModuleInit, OnModuleDestroy {
     room: {
       name: string;
       gameTitle: string;
-      pubgPlatform: string | null;
       status: string;
       teamMode: string;
       isPrivate: boolean;
@@ -3662,12 +3332,9 @@ export class DiscordBotService implements OnModuleInit, OnModuleDestroy {
     const snapshot = await this.loadRoomProgressSnapshot(roomId, room);
     const appUrl =
       this.configService.get("APP_URL") || "https://labs-nexus.com";
-    const gameTitle = snapshot.gameTitle;
+    const gameTitle = room.gameTitle as GameTitle;
     const lobbyUrl = roomLobbyUrl(appUrl, roomId, gameTitle);
-    const resultUrl =
-      gameTitle === "PUBG"
-        ? gameUrl(appUrl, `tournaments/${roomId}/scrim`, gameTitle)
-        : roomBracketUrl(appUrl, roomId, gameTitle);
+    const resultUrl = roomBracketUrl(appUrl, roomId, gameTitle);
     const lobbyVoiceId = room.discordChannels[0]?.channelId ?? null;
 
     const results = await Promise.allSettled(
@@ -3700,18 +3367,13 @@ export class DiscordBotService implements OnModuleInit, OnModuleDestroy {
   }
 
   /**
-   * 진행 패널에 그릴 스냅샷.
-   *
-   * 롤은 대진(시리즈)과 세트 스코어, 배그는 스크림 순위를 붙인다. 배그 순위
-   * 계산은 규칙이 복잡해(SUPER 동점 처리 등) 여기서 다시 짜지 않고
-   * ScrimService 가 넘겨준 제공자를 쓴다(setScrimProgressProvider).
+   * 진행 패널에 그릴 스냅샷 — 대진(시리즈)과 세트 스코어를 붙인다.
    */
   private async loadRoomProgressSnapshot(
     roomId: string,
     room: Parameters<DiscordBotService["renderProgressPanels"]>[2],
   ): Promise<RoomProgressSnapshot> {
-    const isPubg = room.gameTitle === "PUBG";
-    const [teams, seriesRows, scrim] = await Promise.all([
+    const [teams, seriesRows] = await Promise.all([
       this.prisma.team.findMany({
         where: { roomId },
         orderBy: { createdAt: "asc" },
@@ -3726,42 +3388,36 @@ export class DiscordBotService implements OnModuleInit, OnModuleDestroy {
           },
         },
       }),
-      isPubg
-        ? Promise.resolve([])
-        : this.prisma.matchSeries.findMany({
-            where: { roomId },
-            orderBy: [{ round: "asc" }, { matchNumber: "asc" }],
+      this.prisma.matchSeries.findMany({
+        where: { roomId },
+        orderBy: [{ round: "asc" }, { matchNumber: "asc" }],
+        select: {
+          round: true,
+          matchNumber: true,
+          bracketRound: true,
+          bracketType: true,
+          teamAId: true,
+          teamBId: true,
+          bestOf: true,
+          status: true,
+          winnerId: true,
+          teamA: { select: { name: true } },
+          teamB: { select: { name: true } },
+          matches: {
             select: {
-              round: true,
-              matchNumber: true,
-              bracketRound: true,
-              bracketType: true,
-              teamAId: true,
-              teamBId: true,
-              bestOf: true,
-              status: true,
               winnerId: true,
-              teamA: { select: { name: true } },
-              teamB: { select: { name: true } },
-              matches: {
-                select: {
-                  winnerId: true,
-                  gameNumber: true,
-                  tournamentCode: true,
-                },
-              },
+              gameNumber: true,
+              tournamentCode: true,
             },
-          }),
-      isPubg && this.scrimProgressProvider
-        ? this.scrimProgressProvider(roomId).catch(() => null)
-        : Promise.resolve(null),
+          },
+        },
+      }),
     ]);
 
     const status = room.status as RoomProgressStatus;
     return {
       roomName: roomDisplayName(room as any),
       hostName: room.host.username,
-      gameTitle: isPubg ? "PUBG" : "LOL",
       teamMode: room.teamMode,
       isPrivate: room.isPrivate,
       status,
@@ -3801,24 +3457,7 @@ export class DiscordBotService implements OnModuleInit, OnModuleDestroy {
             .sort((x, y) => x.gameNumber - y.gameNumber)[0]?.tournamentCode ??
           null,
       })),
-      scrim,
     };
-  }
-
-  /**
-   * 배그 스크림 진행 상황 제공자.
-   *
-   * ScrimModule 이 DiscordModule 을 임포트하므로 반대 방향 임포트는 순환이 된다.
-   * setRoomJoiner 와 같은 세터 주입으로 받는다.
-   */
-  private scrimProgressProvider?: (
-    roomId: string,
-  ) => Promise<RoomProgressScrim | null>;
-
-  setScrimProgressProvider(
-    provider: NonNullable<DiscordBotService["scrimProgressProvider"]>,
-  ) {
-    this.scrimProgressProvider = provider;
   }
 
   /** 같은 방의 패널 작업을 한 줄로 세운다. 순서가 뒤집히면 옛 상태가 이긴다. */
@@ -3877,7 +3516,7 @@ export class DiscordBotService implements OnModuleInit, OnModuleDestroy {
   /**
    * 진행 중인 방의 공지를 현재 상태로 맞춘다. DiscordScheduleService 가 30초마다 부른다.
    *
-   * 팀 확정·경기 결과·배그 라운드 결과는 5개 서비스 20곳 가까이에서 일어난다.
+   * 팀 확정·경기 결과는 여러 서비스 곳곳에서 일어난다.
    * 그 지점마다 갱신 호출을 박으면 하나만 빠져도 패널이 멈춘다. 대신 주기적으로
    * 다시 계산하고, 그린 결과가 바뀐 방만 수정한다(editRoomPanel).
    * 종료된 방은 결과 정정이 반영되도록 끝나고 한동안 더 본다.

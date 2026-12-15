@@ -32,13 +32,13 @@ describe("UserService.updateStreamerGames", () => {
     const result = await service.updateStreamerGames(
       "user-1",
       "CHZZK" as any,
-      ["LOL", "PUBG"] as any,
+      ["LOL"] as any,
     );
 
-    expect(result).toMatchObject({ games: ["LOL", "PUBG"] });
+    expect(result).toMatchObject({ games: ["LOL"] });
     expect(prisma.streamerProfile.update).toHaveBeenCalledWith({
       where: { userId_platform: { userId: "user-1", platform: "CHZZK" } },
-      data: { games: ["LOL", "PUBG"] },
+      data: { games: ["LOL"] },
     });
   });
 
@@ -60,7 +60,7 @@ describe("UserService.updateStreamerGames", () => {
     const { service, prisma } = build(null);
 
     await expect(
-      service.updateStreamerGames("user-1", "SOOP" as any, ["PUBG"] as any),
+      service.updateStreamerGames("user-1", "SOOP" as any, ["LOL"] as any),
     ).rejects.toBeInstanceOf(NotFoundException);
 
     expect(prisma.streamerProfile.update).not.toHaveBeenCalled();

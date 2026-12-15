@@ -15,7 +15,6 @@ import {
   MatchStatus,
   Prisma,
   GameTitle,
-  ScrimStatus,
   Role,
 } from "@nexus/database";
 import {
@@ -220,7 +219,6 @@ export class AdminService {
       pendingUserReports,
       pendingPostReports,
       totalClans,
-      totalScrims,
     ] = await Promise.all([
       this.prisma.user.count({ where: { NOT: botWhere } }),
       this.prisma.user.count({ where: botWhere }),
@@ -232,8 +230,6 @@ export class AdminService {
       this.prisma.userReport.count({ where: { status: "PENDING" } }),
       this.prisma.postReport.count({ where: { status: "PENDING" } }),
       this.prisma.clan.count({ where: gameWhere }),
-      // 배그 내전 결과는 `Match` 가 아니라 `Scrim` 에 쌓인다.
-      this.prisma.scrim.count(),
     ]);
 
     const gameDetail = gameTitle ? await this.getGameStats(gameTitle) : null;
@@ -244,7 +240,6 @@ export class AdminService {
       totalRooms,
       activeRooms,
       totalMatches,
-      totalScrims,
       /** 게임을 골랐을 때만 채워지는 게임 전용 지표 */
       game: gameDetail,
       pendingReports: pendingUserReports + pendingPostReports,
@@ -261,15 +256,12 @@ export class AdminService {
   /**
    * 한 게임만의 운영 지표.
    *
-   * 기록이 쌓이는 곳이 게임마다 다르다 — 롤은 `Match`, 배그는 `Scrim`.
-   * `Match` 에는 게임 컬럼이 없지만 배그는 `Match` 를 쓰지 않으므로
-   * 롤 지표로만 쓴다.
+   * 경기 기록은 `Match` 에 쌓인다. `Match` 에는 게임 컬럼이 없어 롤 지표로만 쓴다.
    */
   private async getGameStats(gameTitle: GameTitle) {
     const since = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
     // 봇이 연 방은 뺀다 (getStats 와 같은 기준)
     const gameWhere = { gameTitle, NOT: { host: this.getTestBotWhere() } };
-    const botRoom = { NOT: { host: this.getTestBotWhere() } };
 
     const [
       waitingRooms,
@@ -301,37 +293,23 @@ export class AdminService {
           board: { gameTitle },
         },
       }),
-      gameTitle === "PUBG"
-        ? this.prisma.user.count({
-            where: { pubgAccounts: { some: {} }, NOT: this.getTestBotWhere() },
-          })
-        : this.prisma.user.count({
-            where: { riotAccounts: { some: {} }, NOT: this.getTestBotWhere() },
-          }),
-      gameTitle === "PUBG"
-        ? Promise.all([
-            this.prisma.scrim.count({ where: { room: botRoom } }),
-            this.prisma.scrim.count({
-              where: { createdAt: { gte: since }, room: botRoom },
-            }),
-            this.prisma.scrim.count({
-              where: { status: "IN_PROGRESS", room: botRoom },
-            }),
-          ])
-        : Promise.all([
-            this.prisma.match.count({ where: { isInternal: true } }),
-            this.prisma.match.count({
-              where: { isInternal: true, createdAt: { gte: since } },
-            }),
-            // 끝났는데 Riot 결과를 아직 못 가져온 경기 — 운영자가 챙겨야 할 것
-            this.prisma.match.count({
-              where: {
-                isInternal: true,
-                status: "COMPLETED",
-                dataCollected: false,
-              },
-            }),
-          ]),
+      this.prisma.user.count({
+        where: { riotAccounts: { some: {} }, NOT: this.getTestBotWhere() },
+      }),
+      Promise.all([
+        this.prisma.match.count({ where: { isInternal: true } }),
+        this.prisma.match.count({
+          where: { isInternal: true, createdAt: { gte: since } },
+        }),
+        // 끝났는데 Riot 결과를 아직 못 가져온 경기 — 운영자가 챙겨야 할 것
+        this.prisma.match.count({
+          where: {
+            isInternal: true,
+            status: "COMPLETED",
+            dataCollected: false,
+          },
+        }),
+      ]),
     ]);
 
     const [totalRecords, records7d, needsAttention] = records;
@@ -345,10 +323,9 @@ export class AdminService {
       linkedAccounts,
       totalRecords,
       records7d,
-      /** 롤: 결과 수집 대기 / 배그: 진행 중 스크림 */
+      /** 결과 수집 대기 */
       needsAttention,
-      needsAttentionLabel:
-        gameTitle === "PUBG" ? "진행 중 스크림" : "결과 수집 대기",
+      needsAttentionLabel: "결과 수집 대기",
     };
   }
 
@@ -1405,7 +1382,7 @@ export class AdminService {
     page: number;
     limit: number;
     search?: string;
-    /** 롤·배그 클랜은 완전히 다른 집단이다. 비우면 전체를 본다. */
+    /** 게임별로 좁혀 본다. 비우면 전체를 본다. */
     gameTitle?: GameTitle;
   }) {
     const { page, search, gameTitle } = params;
@@ -1482,69 +1459,6 @@ export class AdminService {
     ]);
 
     return { rooms, total, page, limit };
-  }
-
-  // ── 스크림 기록 (배그) ────────────────────────────────────────────────────
-  //
-  // 롤 내전은 `Match` 에 쌓이지만 배그는 라운드·포인트 구조라 `Scrim` 으로
-  // 따로 쌓인다. 대진표 대 리더보드로 모양이 아예 달라 한 화면에 합치면
-  // 둘 다 어정쩡해진다. 그래서 관리자에서도 탭을 나눈다.
-
-  async getScrims(params: {
-    page: number;
-    limit: number;
-    status?: string;
-    search?: string;
-  }) {
-    const { page, status, search } = params;
-    const limit = clampLimit(params.limit);
-    const skip = (page - 1) * limit;
-
-    const where: Prisma.ScrimWhereInput = {
-      ...(status ? { status: status as ScrimStatus } : {}),
-      // 방 이름으로 찾는다 — 운영자가 아는 건 스크림 id 가 아니라 방 이름이다.
-      ...(search
-        ? { room: { name: { contains: search, mode: "insensitive" as const } } }
-        : {}),
-    };
-
-    const [scrims, total] = await Promise.all([
-      this.prisma.scrim.findMany({
-        where,
-        include: {
-          room: {
-            select: {
-              id: true,
-              name: true,
-              status: true,
-              pubgGameMode: true,
-              maxParticipants: true,
-              host: { select: { id: true, username: true } },
-            },
-          },
-          // 라운드는 개수와 진행 상태만 본다. 상세는 방 화면에서 본다.
-          rounds: {
-            select: { id: true, roundNumber: true, status: true },
-            orderBy: { roundNumber: "asc" },
-          },
-        },
-        orderBy: { createdAt: "desc" },
-        skip,
-        take: limit,
-      }),
-      this.prisma.scrim.count({ where }),
-    ]);
-
-    return {
-      scrims: scrims.map((scrim) => ({
-        ...scrim,
-        completedRounds: scrim.rounds.filter((r) => r.status === "COMPLETED")
-          .length,
-      })),
-      total,
-      page,
-      limit,
-    };
   }
 
   // ── 내전 기록 (실제 진행된 내부 토너먼트 매치) ─────────────────────────────
@@ -1625,7 +1539,7 @@ export class AdminService {
    */
   /**
    * 관리자 유저 상세(2026-12-11) — 목록에 없는 정보를 상세 창을 열 때만 불러온다.
-   * 공개 범위 설정 · 가입/접속 · 로그인 · 활동 수치 · 제재 이력 · 앱 기기 · 배그 계정.
+   * 공개 범위 설정 · 가입/접속 · 로그인 · 활동 수치 · 제재 이력 · 앱 기기.
    *
    * 보안: 아래 값은 고르지도 않는다(관리자 계정이 털려도 새지 않게).
    * - 비밀번호 해시, 로그인 유지 토큰(세션 refreshToken), 방송 토큰 해시, 앱 기기 열쇠 해시
@@ -1681,17 +1595,6 @@ export class AdminService {
             revokedAt: true,
           },
           orderBy: { createdAt: "desc" },
-        },
-        pubgAccounts: {
-          select: {
-            id: true,
-            playerName: true,
-            isPrimary: true,
-            pubgTier: true,
-            nexusTier: true,
-            verificationStatus: true,
-          },
-          orderBy: [{ isPrimary: "desc" }, { createdAt: "asc" }],
         },
         clanMemberships: {
           select: {
@@ -1816,7 +1719,6 @@ export class AdminService {
         actions,
       },
       desktopDevices: user.desktopDevices,
-      pubgAccounts: user.pubgAccounts,
     };
   }
 
@@ -2116,149 +2018,6 @@ export class AdminService {
       truncated,
       ...computeRoomFunnel(rows.slice(0, ROOM_FUNNEL_ROW_LIMIT)),
     };
-  }
-
-  /** 스크림 상세 — 라운드별 팀 결과와 수집 상태까지 */
-  async getScrimDetail(scrimId: string) {
-    const scrim = await this.prisma.scrim.findUnique({
-      where: { id: scrimId },
-      include: {
-        room: {
-          select: {
-            id: true,
-            name: true,
-            status: true,
-            pubgGameMode: true,
-            maxParticipants: true,
-            host: { select: { id: true, username: true } },
-          },
-        },
-        rounds: {
-          orderBy: { roundNumber: "asc" },
-          include: { results: { orderBy: { placement: "asc" } } },
-        },
-      },
-    });
-    if (!scrim) throw new NotFoundException("스크림을 찾을 수 없습니다.");
-
-    const state = scrim.collectorState as { pending?: unknown[] } | null;
-    const { collectorState: _omit, ...rest } = scrim;
-    return {
-      ...rest,
-      // 수집기 내부 상태는 통째로 내보내지 않고 운영자가 볼 것만 뽑는다.
-      pendingMatches: state?.pending?.length ?? 0,
-    };
-  }
-
-  /**
-   * 한 라운드의 결과를 지우고 처음 상태로 되돌린다.
-   *
-   * 잘못 붙은 매치(남의 판을 주워 온 경우)나 틀린 수동 입력을 바로잡는 도구다.
-   * 수집기가 이미 처리한 매치로 기억하고 있으면 다시 안 가져오므로 `seen` 에서도 뺀다.
-   */
-  async resetScrimRound(scrimId: string, roundId: string, adminId: string) {
-    const round = await this.prisma.scrimRound.findFirst({
-      where: { id: roundId, scrimId },
-      include: { scrim: true, _count: { select: { results: true } } },
-    });
-    if (!round) throw new NotFoundException("라운드를 찾을 수 없습니다.");
-    if (round.scrim.status === "CANCELLED")
-      throw new BadRequestException("취소된 스크림은 고칠 수 없습니다.");
-
-    const state = round.scrim.collectorState as {
-      seen?: string[];
-      pending?: { id: string }[];
-    } | null;
-    const collectorState =
-      state && round.pubgMatchId
-        ? {
-            ...state,
-            seen: (state.seen ?? []).filter((id) => id !== round.pubgMatchId),
-          }
-        : undefined;
-
-    await this.prisma.$transaction([
-      this.prisma.scrimTeamResult.deleteMany({ where: { roundId } }),
-      this.prisma.scrimRound.update({
-        where: { id: roundId },
-        data: {
-          status: "PENDING",
-          pubgMatchId: null,
-          resultSource: null,
-          startedAt: null,
-          endedAt: null,
-        },
-      }),
-      ...(collectorState
-        ? [
-            this.prisma.scrim.update({
-              where: { id: scrimId },
-              data: { collectorState, collectionError: null },
-            }),
-          ]
-        : []),
-    ]);
-
-    await this.logAction(
-      adminId,
-      AdminAction.SCRIM_ROUND_RESET,
-      "scrim",
-      scrimId,
-      {
-        roundNumber: round.roundNumber,
-        pubgMatchId: round.pubgMatchId,
-        removedResults: round._count.results,
-      },
-    );
-    return { ok: true, roundNumber: round.roundNumber };
-  }
-
-  /** 수집 오류를 지우고 다음 수집 주기에 바로 다시 보게 한다. */
-  async retryScrimCollection(scrimId: string, adminId: string) {
-    const scrim = await this.prisma.scrim.findUnique({
-      where: { id: scrimId },
-    });
-    if (!scrim) throw new NotFoundException("스크림을 찾을 수 없습니다.");
-    if (scrim.status !== "IN_PROGRESS")
-      throw new BadRequestException(
-        "진행 중인 스크림만 다시 수집할 수 있습니다.",
-      );
-
-    await this.prisma.scrim.update({
-      where: { id: scrimId },
-      data: { collectionError: null, lastCollectedAt: null },
-    });
-    await this.logAction(
-      adminId,
-      AdminAction.SCRIM_COLLECT_RETRY,
-      "scrim",
-      scrimId,
-      { previousError: scrim.collectionError },
-    );
-    return { ok: true };
-  }
-
-  /** 스크림을 취소한다. 방은 그대로 두고(방 관리에서 닫는다) 기록만 취소 처리한다. */
-  async cancelScrim(scrimId: string, adminId: string) {
-    const scrim = await this.prisma.scrim.findUnique({
-      where: { id: scrimId },
-    });
-    if (!scrim) throw new NotFoundException("스크림을 찾을 수 없습니다.");
-    if (scrim.status === "CANCELLED")
-      throw new BadRequestException("이미 취소된 스크림입니다.");
-    if (scrim.status === "COMPLETED")
-      throw new BadRequestException(
-        "확정된 스크림은 취소할 수 없습니다. 틀린 라운드는 결과 초기화로 고치세요.",
-      );
-
-    await this.prisma.scrim.update({
-      where: { id: scrimId },
-      data: { status: "CANCELLED" },
-    });
-    await this.logAction(adminId, AdminAction.SCRIM_CANCEL, "scrim", scrimId, {
-      previousStatus: scrim.status,
-    });
-    return { ok: true };
   }
 
   async getInternalMatches(params: {
@@ -2827,7 +2586,7 @@ export class AdminService {
         // 봇은 testbot_01 부터 순서대로 쓴다. 이미 방에 있는 봇 수 + 새로 넣을 수
         // 만큼 확보하면 그 안에 빈 봇이 반드시 toAdd 개 이상 있다.
         // 예전에는 39개로 묶여 있었다("방 최대 40명" 시절 기준). 운영자 방장
-        // 40명 방은 40번째 자리를, 배그 100명 방은 40번째부터 못 채웠다.
+        // 40명 방은 40번째 자리를 못 채웠다.
         const botsInRoom = room.participants.filter((p) =>
           p.user?.username?.startsWith("testbot_"),
         ).length;

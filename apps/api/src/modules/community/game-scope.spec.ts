@@ -21,26 +21,26 @@ describe("공유 섹션 게임 범위", () => {
       {} as never,
     );
     await service.listPosts({
-      gameTitle: "PUBG",
-      boardId: "lol-free",
+      gameTitle: "LOL",
+      boardId: "other-free",
       search: "내전",
     });
     const args = prisma.post.findMany.mock.calls[0][0];
     expect(args.where.AND).toEqual([
-      { board: { is: { OR: [{ gameTitle: "PUBG" }, { gameTitle: null }] } } },
+      { board: { is: { OR: [{ gameTitle: "LOL" }, { gameTitle: null }] } } },
     ]);
-    expect(args.where.boardId).toBe("lol-free");
+    expect(args.where.boardId).toBe("other-free");
     expect(args.where.OR).toHaveLength(2);
     expect(prisma.post.count).toHaveBeenCalledWith({ where: args.where });
   });
 
   it("게임 게시판과 공통 게시판만 노출한다", async () => {
     const prisma = { board: { findMany: jest.fn().mockResolvedValue([]) } };
-    await new BoardService(prisma as never).listPublic("PUBG");
+    await new BoardService(prisma as never).listPublic("LOL");
     expect(prisma.board.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
         where: expect.objectContaining({
-          OR: [{ gameTitle: "PUBG" }, { gameTitle: null }],
+          OR: [{ gameTitle: "LOL" }, { gameTitle: null }],
           isActive: true,
           isHidden: false,
         }),
@@ -72,15 +72,15 @@ describe("공유 섹션 게임 범위", () => {
       {} as never,
     );
     jest.spyOn(service, "getLiveStates").mockResolvedValue(new Map());
-    await service.listStreamers(undefined, "PUBG");
+    await service.listStreamers(undefined, "LOL");
     expect(prisma.streamerProfile.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: expect.objectContaining({ games: { has: "PUBG" } }),
+        where: expect.objectContaining({ games: { has: "LOL" } }),
       }),
     );
     expect(prisma.room.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: expect.objectContaining({ gameTitle: "PUBG" }),
+        where: expect.objectContaining({ gameTitle: "LOL" }),
       }),
     );
   });
@@ -101,11 +101,5 @@ describe("공유 섹션 게임 범위", () => {
         Object.assign(new UpdateStreamerGamesDto(), { games: ["LOL"] }),
       ),
     ).toHaveLength(0);
-    // 배그는 넥서스에서 빠졌다(2026-12-14) — 섞여 있으면 거부한다
-    expect(
-      await validate(
-        Object.assign(new UpdateStreamerGamesDto(), { games: ["LOL", "PUBG"] }),
-      ),
-    ).not.toHaveLength(0);
   });
 });

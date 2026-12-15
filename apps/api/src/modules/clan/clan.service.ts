@@ -1525,7 +1525,7 @@ export class ClanService {
             name: true,
             tag: true,
             logo: true,
-            // 친구창이 [롤]/[배그] 를 구분해 보여준다 — 클랜은 게임별로 따로다.
+            // 친구창이 게임을 구분해 보여준다 — 클랜은 게임별로 따로다.
             gameTitle: true,
           },
         },
@@ -1798,11 +1798,11 @@ export class ClanService {
   // ========================================
 
   /**
-   * 유저가 속한 모든 클랜 ID. 클랜은 게임마다 하나씩 가입할 수 있어(롤 1 + 배그 1) 한 유저가
+   * 유저가 속한 모든 클랜 ID. 클랜은 게임마다 하나씩 가입할 수 있어 한 유저가
    * 여러 클랜에 속할 수 있다. 게임을 따지지 않는 곳(소켓 방 입장 등)에서 쓴다.
    *
    * `getUserClan(userId)` 는 게임을 안 주면 롤로 조회해서, 소켓이 그걸 쓰던 동안
-   * 배그 클랜 멤버는 채팅 방에 들어가지 못했다(2026-10-02 점검).
+   * 다른 게임의 클랜 멤버는 채팅 방에 들어가지 못했다(2026-10-02 점검).
    */
   async getUserClanIds(userId: string): Promise<string[]> {
     const memberships = await this.prisma.clanMember.findMany({

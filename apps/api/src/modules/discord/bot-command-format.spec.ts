@@ -3,13 +3,9 @@ import {
   formatCommendations,
   formatLolLeaderboardLine,
   formatNextBonus,
-  formatPubgLeaderboardLine,
   formatWinRate,
   joinButtonLabel,
   rankMark,
-  RETIRED_GAME_NOTICE,
-  retiredGameNotice,
-  retiredScheduleNotice,
   type AttendanceResult,
 } from "./bot-command-format";
 
@@ -49,19 +45,6 @@ describe("bot-command-format", () => {
         username: "하루",
       }),
     ).toBe("🥇 **하루** — 62.3점 · 12판 7승 5패 (58%)");
-  });
-
-  it("배그 랭킹 한 줄", () => {
-    expect(
-      formatPubgLeaderboardLine({
-        rank: 4,
-        username: "치킨",
-        scrims: 5,
-        averagePlacement: 2.33,
-        wins: 2,
-        averageKills: 3.14,
-      }),
-    ).toBe("4. **치킨** — 평균 2.3위 · 1위 2회 · 판당 3.1킬 · 5판");
   });
 
   it("칭찬 — 태그는 한글 문구로, 없으면 아직 없음", () => {
@@ -126,40 +109,5 @@ describe("bot-command-format", () => {
     const long = joinButtonLabel("가".repeat(50));
     expect(long.length).toBeLessThanOrEqual(80);
     expect(long.endsWith("…")).toBe(true);
-  });
-});
-
-describe("retiredGameNotice — 넥서스에서 빠진 배그", () => {
-  it("배그를 고르면 안내문을 돌려준다", () => {
-    expect(retiredGameNotice("PUBG")).toBe(RETIRED_GAME_NOTICE);
-  });
-
-  it("롤이나 선택 없음은 통과시킨다", () => {
-    expect(retiredGameNotice("LOL")).toBeNull();
-    expect(retiredGameNotice(null)).toBeNull();
-    expect(retiredGameNotice(undefined)).toBeNull();
-  });
-});
-
-describe("retiredScheduleNotice — 게임을 안 골라도 배그 옵션이면 막는다", () => {
-  it.each([
-    ["게임이 배그", { game: "PUBG" }],
-    ["배그 모드만", { pubgMode: "KILL_MATCH" }],
-    ["배그 플랫폼만", { platform: "KAKAO" }],
-    ["배그 전용 정원 32명", { size: 32 }],
-    ["배그 전용 정원 8명", { size: 8 }],
-    ["게임은 롤인데 배그 모드", { game: "LOL", pubgMode: "BATTLE_ROYALE" }],
-  ])("%s → 안내문", (_name, options) => {
-    expect(retiredScheduleNotice(options)).toBe(RETIRED_GAME_NOTICE);
-  });
-
-  it.each([
-    ["아무것도 안 고름", {}],
-    ["롤 10명", { game: "LOL", size: 10 }],
-    // 40명은 롤(8팀)·배그 양쪽 선택지에 다 있다 — 롤 방으로 본다
-    ["게임 없이 40명", { size: 40 }],
-    ["빈 값", { game: null, pubgMode: null, platform: null, size: null }],
-  ])("%s → 통과", (_name, options) => {
-    expect(retiredScheduleNotice(options)).toBeNull();
   });
 });

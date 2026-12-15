@@ -207,14 +207,6 @@ describe("SnakeDraftService", () => {
       expect(resolveLadderOrder(clientState.ladder)).toEqual([first, second]);
     });
 
-    const draftPlayers = (count: number) =>
-      new Array(count).fill(0).map((_, i) => ({
-        id: `p${i}`,
-        userId: `u${i}`,
-        role: "PLAYER",
-        user: { username: `user${i}`, riotAccounts: [] },
-      }));
-
     it("롤 방은 정원이 덜 차도 드래프트를 돌릴 수 있다", async () => {
       // 정원 미달 테스트 로비는 롤에서 계속 허용한다 — 대진표는 만들어진다.
       prisma.room.findUnique.mockResolvedValue({

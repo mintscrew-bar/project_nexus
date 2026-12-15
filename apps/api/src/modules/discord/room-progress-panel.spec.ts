@@ -43,14 +43,12 @@ const snapshot = (
 ): RoomProgressSnapshot => ({
   roomName: "금요일 내전",
   hostName: "호스트",
-  gameTitle: "LOL",
   teamMode: "AUCTION",
   isPrivate: false,
   status: "DRAFT",
   finishedAt: null,
   teams: [],
   series: [],
-  scrim: null,
   ...overrides,
 });
 
@@ -307,132 +305,18 @@ describe("buildRoomProgressPanel", () => {
   it("팀이 많으면 명단 대신 개수만 쓴다", () => {
     const teams = Array.from({ length: 12 }, (_, index) => ({
       id: `t${index}`,
-      name: `스쿼드${index}`,
+      name: `팀${index}`,
       captainName: `팀장${index}`,
       members: ["a", "b", "c"],
     }));
     const text = textOf(
       buildRoomProgressPanel(
-        snapshot({ gameTitle: "PUBG", status: "DRAFT_COMPLETED", teams }),
+        snapshot({ status: "DRAFT_COMPLETED", teams }),
         links,
       ),
     );
-    expect(text).toContain("**스쿼드** 12개 편성");
+    expect(text).toContain("**팀** 12개 편성");
     expect(text).not.toContain("팀장3");
-  });
-
-  describe("배그", () => {
-    const standings = Array.from({ length: 7 }, (_, index) => ({
-      teamName: `스쿼드${index + 1}`,
-      totalPoints: 40 - index * 5,
-      totalKills: 10 - index,
-    }));
-
-    it("배틀로얄은 몇 번째 판인지와 상위 5팀을 보여준다", () => {
-      const payload = buildRoomProgressPanel(
-        snapshot({
-          gameTitle: "PUBG",
-          status: "IN_PROGRESS",
-          scrim: {
-            status: "IN_PROGRESS",
-            totalRounds: 5,
-            completedRounds: 2,
-            timed: false,
-            cutoffAt: null,
-            standings,
-          },
-        }),
-        {
-          ...links,
-          resultUrl: "https://labs-nexus.com/pubg/tournaments/r1/scrim",
-        },
-      );
-      const text = textOf(payload);
-      expect(text).toContain("3라운드 진행 중** · 총 5판");
-      expect(text).toContain("**순위** · 2 / 5판");
-      expect(text).toContain("`1` 스쿼드1 — **40**점 · 킬 10");
-      expect(text).toContain("`5` 스쿼드5");
-      expect(text).not.toContain("스쿼드6");
-      expect(buttonsOf(payload)[0].label).toBe("리더보드 보기");
-    });
-
-    it("한 판도 끝나기 전에는 0점 순위를 보여주지 않는다", () => {
-      const text = textOf(
-        buildRoomProgressPanel(
-          snapshot({
-            gameTitle: "PUBG",
-            status: "IN_PROGRESS",
-            scrim: {
-              status: "IN_PROGRESS",
-              totalRounds: 3,
-              completedRounds: 0,
-              timed: false,
-              cutoffAt: null,
-              standings,
-            },
-          }),
-          links,
-        ),
-      );
-      expect(text).toContain("1라운드 진행 중");
-      expect(text).not.toContain("**순위**");
-    });
-
-    it("킬내기는 라운드 대신 종료 시각을, 시작 전에는 대기를 보여준다", () => {
-      const cutoffAt = new Date("2026-09-22T13:00:00Z");
-      const base = {
-        totalRounds: 1,
-        completedRounds: 0,
-        timed: true,
-        cutoffAt,
-        standings,
-      };
-      const waiting = textOf(
-        buildRoomProgressPanel(
-          snapshot({
-            gameTitle: "PUBG",
-            status: "IN_PROGRESS",
-            scrim: { ...base, status: "PENDING" },
-          }),
-          links,
-        ),
-      );
-      expect(waiting).toContain("킬내기 시작 대기");
-
-      const live = textOf(
-        buildRoomProgressPanel(
-          snapshot({
-            gameTitle: "PUBG",
-            status: "IN_PROGRESS",
-            scrim: { ...base, status: "IN_PROGRESS", completedRounds: 3 },
-          }),
-          links,
-        ),
-      );
-      expect(live).toContain(`<t:${cutoffAt.getTime() / 1000}:R> 종료`);
-      expect(live).toContain("**순위** · 3판 집계");
-    });
-
-    it("종료 카드는 1위 스쿼드를 올린다", () => {
-      const text = textOf(
-        buildRoomProgressPanel(
-          snapshot({
-            gameTitle: "PUBG",
-            status: "COMPLETED",
-            scrim: {
-              status: "COMPLETED",
-              totalRounds: 3,
-              completedRounds: 3,
-              timed: false,
-              cutoffAt: null,
-              standings,
-            },
-          }),
-          links,
-        ),
-      );
-      expect(text).toContain("🏆 **1위 스쿼드1** — 40점 · 킬 10");
-    });
   });
 });
 
