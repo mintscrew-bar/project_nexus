@@ -34,25 +34,18 @@ const TEAM_MODES = [
  */
 const APP_FEATURES = [
   {
-    name: "결과 화면 자동",
-    text: "사설방 게임이 끝나면 앱이 결과 화면으로 이동",
+    name: "밴픽 중계",
+    text: "사설방 밴과 픽을 OBS, 프릭샷 오버레이에 실시간 표시",
   },
   {
-    name: "OBS, 프릭샷 오버레이",
-    text: "밴과 픽, 경기 결과를 방송 오버레이에 실시간 표시",
+    name: "경기 결과 화면",
+    text: "게임이 끝나면 앱과 오버레이에 결과가 바로",
   },
   { name: "친구 롤 활동", text: "친구창에 밴픽 중, 게임 중 12분처럼 표시" },
   {
     name: "사이트 그대로",
     text: "방 참가, 경매, 대진표, 결과 보고까지 앱 창에서",
   },
-];
-
-/** 친구창을 본뜬 예시. 상태 글 형식은 친구창(friend-activity.ts)과 같다. */
-const FRIEND_ROWS = [
-  { name: "라임소다", status: "게임 중 · 사설방 12분", tone: styles.stLive },
-  { name: "딸기라떼", status: "밴픽 중 · 사설방", tone: styles.stDraft },
-  { name: "흑임자", status: "방 참가 중 · 클랜 정기전", tone: undefined },
 ];
 
 /** 3D 앱 아이콘의 겹 수. 겹마다 3px 씩 뒤로 물려 두께를 만든다. */
@@ -218,71 +211,21 @@ export function LandingSections() {
         </figure>
       </section>
 
-      {/* ── 데스크톱 앱 ── */}
+      {/* ── 데스크톱 앱: 내전을 대회처럼 중계 ──
+          밴픽 오버레이는 방장이 앱을 켜 둔 방에서만 나간다(서버가 방장의 송출 방으로 보낸다). */}
       <div className={styles.night}>
         <section className={cn(styles.wrap, styles.app)}>
-          <div className={styles.appGrid}>
-            <div className={styles.iconStage}>
-              <figure className={styles.bc}>
-                <div className={styles.shot}>
-                  <Image
-                    src="/images/landing/broadcast-result.webp"
-                    alt="넥서스 방송 오버레이의 경기 결과 화면. 블루 팀과 레드 팀의 피해량, 받은 피해, CS, 시야 점수, 킬과 골드가 막대로 비교돼 있다."
-                    width={1920}
-                    height={1080}
-                    sizes="(max-width: 900px) 100vw, 660px"
-                  />
-                </div>
-                <figcaption>
-                  게임이 끝나면 OBS, 프릭샷 오버레이에 뜨는 경기 결과. 미리보기
-                  자료로 찍은 실제 화면.
-                </figcaption>
-              </figure>
-
-              <div className={styles.icon3d} aria-hidden="true">
-                {Array.from({ length: ICON_LAYERS }, (_, i) => {
-                  // 뒤에서부터 그려 맨 앞 겹이 마지막에 놓이게 한다
-                  const depth = ICON_LAYERS - 1 - i;
-                  return (
-                    <Image
-                      key={depth}
-                      src="/images/nexus.png"
-                      alt=""
-                      width={112}
-                      height={112}
-                      className={depth ? styles.iconSide : undefined}
-                      style={{ transform: `translateZ(${-depth * 3}px)` }}
-                    />
-                  );
-                })}
-              </div>
-
-              <div className={styles.friends}>
-                <h3>친구</h3>
-                <ul>
-                  {FRIEND_ROWS.map((row) => (
-                    <li key={row.name}>
-                      <b>{row.name}</b>
-                      <span className={cn(styles.st, row.tone)}>
-                        {row.status}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-                <em>앱 화면을 본뜬 예시</em>
-              </div>
-            </div>
-
-            <div className={styles.appCopy}>
-              <h2>
-                켜 두기만 하면
-                <br />
-                결과 화면까지 알아서
-              </h2>
+          <div className={styles.realHead}>
+            <h2>
+              내전도 대회처럼,
+              <br />
+              밴픽부터 중계
+            </h2>
+            <div className={styles.appSide}>
               <p>
-                롤 클라이언트를 따로 연결할 필요 없어요. 데스크톱 앱을 켜 두면
-                알아서 연결되고, 내전이 끝나는 순간 결과 화면이 떠요. OBS,
-                프릭샷 오버레이에는 밴픽과 경기 결과가 실시간으로 나가요.
+                롤 클라이언트 창을 따로 잡아 띄울 필요 없어요. 방장이 데스크톱
+                앱을 켜 두면 사설방 밴과 픽이 OBS, 프릭샷 오버레이에 하나씩
+                채워지고, 게임이 끝나면 경기 결과까지 이어져요.
               </p>
               <div className={styles.cta}>
                 <Link
@@ -295,6 +238,49 @@ export function LandingSections() {
               </div>
             </div>
           </div>
+
+          <figure className={styles.castStage}>
+            <div className={cn(styles.shot, styles.cast)}>
+              <Image
+                src="/images/landing/broadcast-draft.webp"
+                alt="넥서스 방송 오버레이의 밴픽 화면. 양옆에 블루 팀과 레드 팀 선수 다섯 명씩의 라인, 티어, 고른 챔피언이 있고 가운데에 남은 시간 13초와 지금 차례, 팀별 밴 다섯 칸이 보인다."
+                width={1920}
+                height={1080}
+                sizes="(max-width: 1200px) 100vw, 1120px"
+              />
+            </div>
+            <div className={cn(styles.shot, styles.castResult)}>
+              <Image
+                src="/images/landing/broadcast-result.webp"
+                alt="넥서스 방송 오버레이의 경기 결과 화면. 블루 팀과 레드 팀의 피해량, 받은 피해, CS, 시야 점수, 킬과 골드가 막대로 비교돼 있다."
+                width={1920}
+                height={1080}
+                sizes="(max-width: 700px) 68vw, 400px"
+              />
+            </div>
+            <figcaption>
+              큰 화면은 밴픽, 작은 화면은 게임이 끝난 뒤의 경기 결과. 둘 다
+              미리보기 자료로 찍은 실제 오버레이 화면.
+            </figcaption>
+
+            <div className={styles.icon3d} aria-hidden="true">
+              {Array.from({ length: ICON_LAYERS }, (_, i) => {
+                // 뒤에서부터 그려 맨 앞 겹이 마지막에 놓이게 한다
+                const depth = ICON_LAYERS - 1 - i;
+                return (
+                  <Image
+                    key={depth}
+                    src="/images/nexus.png"
+                    alt=""
+                    width={112}
+                    height={112}
+                    className={depth ? styles.iconSide : undefined}
+                    style={{ transform: `translateZ(${-depth * 3}px)` }}
+                  />
+                );
+              })}
+            </div>
+          </figure>
 
           <ul className={cn(styles.cols, styles.feats)}>
             {APP_FEATURES.map((feature) => (

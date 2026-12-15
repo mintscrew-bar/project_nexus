@@ -481,53 +481,56 @@
 .app {
   padding-block: 120px 110px;
 }
-.appGrid {
-  display: grid;
-  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
-  align-items: center;
-  gap: 72px;
-}
-.appCopy {
+/* 제목 오른쪽 칸: 설명 + 설치 버튼 */
+.appSide {
+  flex: 1 1 380px;
+  max-width: 32em;
   display: flex;
   flex-direction: column;
-  gap: 22px;
+  gap: 24px;
 }
-.appCopy h2 {
-  font-size: clamp(32px, 3.8vw, 54px);
-}
-.appCopy p {
-  color: var(--night-soft);
+.appSide p {
+  flex: none;
+  max-width: none;
   font-size: 18px;
-  max-width: 30em;
+  color: var(--night-soft);
 }
-.appCopy small {
+.appSide small {
   font-size: 14px;
   color: var(--night-soft);
 }
-.iconStage {
+/* 밴픽 화면을 크게, 경기 결과 화면을 오른쪽 아래 모서리에 겹쳐 놓는다 */
+.castStage {
   position: relative;
+  max-width: 1120px;
+  margin: 104px auto 0;
   perspective: 1100px;
-  padding: 84px 56px 0 0;
 }
-.bc {
-  margin: 0;
-}
-.bc .shot {
+.cast {
   box-shadow:
     0 0 0 1px rgba(255, 255, 255, 0.04),
-    0 -20px 100px -30px rgba(79, 87, 217, 0.5);
+    0 -30px 120px -20px rgba(79, 87, 217, 0.45);
 }
-.bc figcaption {
-  margin-top: 14px;
+.castResult {
+  position: absolute;
+  right: -24px;
+  bottom: 0;
+  z-index: 3;
+  width: 36%;
+  box-shadow: -20px 30px 70px rgba(0, 0, 0, 0.85);
+}
+.castStage figcaption {
+  margin-top: 16px;
+  min-height: 48px;
   font-size: 14px;
   color: var(--night-soft);
-  max-width: calc(100% - 230px);
+  max-width: 56%;
 }
 /* 두께가 있는 3D 앱 아이콘 — 로고를 여러 겹 쌓아 옆면을 만든다 */
 .icon3d {
   position: absolute;
-  left: -12px;
-  top: -26px;
+  left: -44px;
+  top: -106px;
   z-index: 2;
   width: 112px;
   height: 112px;
@@ -552,73 +555,6 @@
   50% {
     transform: rotateY(38deg) rotateX(-4deg);
   }
-}
-/* 친구창을 본뜬 종이 카드 */
-.friends {
-  position: absolute;
-  right: 0;
-  bottom: -34px;
-  z-index: 3;
-  width: min(250px, 50%);
-  background: var(--paper);
-  color: var(--ink);
-  padding: 16px 20px;
-  border-radius: 8px;
-  transform: rotateY(-16deg) rotateX(4deg);
-  transform-origin: 100% 50%;
-  box-shadow: -24px 34px 60px rgba(0, 0, 0, 0.7);
-}
-.friends h3 {
-  font-size: 15px;
-  letter-spacing: -0.02em;
-  padding-bottom: 8px;
-}
-.friends ul {
-  margin: 0;
-  padding: 0;
-}
-.friends li {
-  list-style: none;
-  padding: 9px 0;
-  border-top: 1px solid var(--rule);
-  display: grid;
-  font-size: 13px;
-}
-.friends li b {
-  font-size: 15px;
-}
-.st {
-  color: var(--soft);
-  font-weight: 600;
-}
-.st::before {
-  content: "";
-  display: inline-block;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  margin-right: 7px;
-  background: #9a9ca6;
-}
-.stLive {
-  color: #0f7a3d;
-}
-.stLive::before {
-  background: #17a34a;
-}
-.stDraft {
-  color: #a8650a;
-}
-.stDraft::before {
-  background: #e0921a;
-}
-.friends em {
-  display: block;
-  font-style: normal;
-  font-size: 12px;
-  color: var(--soft);
-  padding-top: 10px;
-  border-top: 1px solid var(--rule);
 }
 .feats {
   margin-top: 96px;
@@ -654,6 +590,11 @@
   padding-block: 0 48px;
 }
 
+@media (max-width: 1240px) {
+  .castResult {
+    right: 8px;
+  }
+}
 @media (max-width: 900px) {
   .heroGrid {
     grid-template-columns: minmax(0, 1fr);
@@ -684,32 +625,11 @@
   .big {
     font-size: 30px;
   }
-  /* 앱 구역: 아이콘이 카드를 가리지 않게 위아래로 놓는다 */
-  .appGrid {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 56px;
-  }
-  .iconStage {
-    perspective: none;
-    padding: 64px 0 0 0;
-  }
   .icon3d {
     width: 84px;
     height: 84px;
-    left: 8px;
-    top: -22px;
-  }
-  .bc figcaption {
-    max-width: none;
-  }
-  .friends {
-    position: relative;
-    right: auto;
-    bottom: auto;
-    width: 100%;
-    margin-top: 20px;
-    transform: none;
-    box-shadow: 0 30px 60px -30px rgba(0, 0, 0, 0.8);
+    left: 4px;
+    top: -84px;
   }
   .feats {
     margin-top: 64px;
@@ -729,6 +649,21 @@
   }
   .pair {
     margin-top: 64px;
+  }
+  /* 앱 구역: 경기 결과 화면을 겹치지 않고 밴픽 화면 아래로 내린다 */
+  .castStage {
+    margin-top: 96px;
+  }
+  .castResult {
+    position: relative;
+    right: auto;
+    bottom: auto;
+    width: 68%;
+    margin: -28px 0 0 auto;
+  }
+  .castStage figcaption {
+    max-width: none;
+    min-height: 0;
   }
   .ways {
     margin-top: 72px;
