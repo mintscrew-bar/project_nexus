@@ -257,29 +257,6 @@
 | `voice-status-changed`     | 1            | 1곳               |
 | `participant-kicked`       | 1            | 1곳               |
 
-## /scrim
-
-파일: `apps/api/src/modules/scrim/scrim.gateway.ts`
-
-### 클라이언트 → 서버
-
-| 이벤트        | 핸들러              | 클라이언트 호출 |
-| ------------- | ------------------- | --------------- |
-| `join-scrim`  | scrim.gateway.ts:63 | 1곳             |
-| `leave-scrim` | scrim.gateway.ts:72 | 1곳             |
-
-### 서버 → 클라이언트
-
-| 이벤트            | emit 위치 수 | 클라이언트 리스너 |
-| ----------------- | ------------ | ----------------- |
-| `scrim-created`   | 1            | 1곳               |
-| `scrim-started`   | 1            | 1곳               |
-| `scrim-ready`     | 1            | 1곳               |
-| `round-started`   | 1            | 1곳               |
-| `round-completed` | 2            | 1곳               |
-| `scrim-updated`   | 1            | 1곳               |
-| `scrim-completed` | 1            | 1곳               |
-
 ## /snake-draft
 
 파일: `apps/api/src/modules/room/snake-draft.gateway.ts`

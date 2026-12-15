@@ -135,7 +135,6 @@ const VAR_NS = [
   [/snake|draft/i, "/snake-draft"],
   [/role/i, "/role-selection"],
   [/match/i, "/match"],
-  [/scrim/i, "/scrim"],
   [/clan/i, "/clan"],
   [/dm/i, "/dm"],
   [/presence/i, "/presence"],

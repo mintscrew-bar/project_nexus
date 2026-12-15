@@ -19,7 +19,7 @@
 | `room.started` | 시작 | roomId, 인원 |
 | `phase.entered` | 팀 구성·경매·역할 선택 진입 | roomId, phase |
 | `phase.abandoned` | 단계 중 인원 이탈로 중단 | roomId, phase, 남은 인원 |
-| `match.completed` | 결과 확정 | roomId, matchId 또는 scrimId |
+| `match.completed` | 결과 확정 | roomId, matchId |
 
 개인 식별은 `userId` 하나만 쓴다. 닉네임·IP·UA·채팅 내용은 담지 않는다.
 
