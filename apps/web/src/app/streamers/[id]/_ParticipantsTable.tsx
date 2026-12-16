@@ -1,11 +1,28 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { ArrowDown, ArrowUp, Download, Search, Table2 } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
+import {
+  ArrowDown,
+  ArrowUp,
+  Download,
+  Search,
+  SlidersHorizontal,
+  Table2,
+} from "lucide-react";
 import { getChampionKoreanName } from "@nexus/types";
-import type { StreamerParticipantRow } from "@/lib/api-client";
+import {
+  streamerApi,
+  type HostAdjustedRoleTiers,
+  type StreamerParticipantRow,
+} from "@/lib/api-client";
+import {
+  HostTierAdjustModal,
+  MY_TIER_ADJUSTMENTS_KEY,
+} from "@/components/domain/HostTierAdjustModal";
+import { useToast } from "@/components/ui/Toast";
 import { getChampionIcon } from "@/components/matches/match-utils";
 import { userProfilePath } from "@/lib/profile-routes";
 import { cn } from "@/lib/utils";
@@ -14,6 +31,8 @@ import { cn } from "@/lib/utils";
  * 내전 참가자 통계표 (엑셀형) — 스트리머의 방송 내전에 뛴 시청자 전원.
  * 머리를 누르면 그 칸으로 정렬(한 번 더 누르면 반대로), 닉네임 검색.
  * 스트리머 본인은 CSV(엑셀) 로 내려받을 수 있다 — 시청자 이벤트·보상 정리용.
+ * 스트리머 본인에게는 닉네임 옆에 「내 방 티어」 칸이 더 보인다(2026-12-17) — 내 방에서만 쓰는 라인별 티어를
+ * 방을 열지 않고도 여기서 조정한다. 방 로비에서 조정한 것과 같은 값이다.
  */
 
 const ROLE_KO: Record<string, string> = {
@@ -30,6 +49,33 @@ const ROLE_KO: Record<string, string> = {
  */
 const ZEBRA =
   "bg-[color-mix(in_srgb,rgb(var(--color-bg-tertiary))_45%,rgb(var(--color-bg-secondary)))]";
+
+const ROLE_ORDER = ["TOP", "JUNGLE", "MID", "ADC", "SUPPORT"];
+const APEX_TIERS = new Set(["MASTER", "GRANDMASTER", "CHALLENGER"]);
+
+/** 조정해 둔 라인들 — 칸에는 라인 이름만, 풀이(title)에는 티어까지 */
+function adjustedLanes(adjustment: HostAdjustedRoleTiers | undefined) {
+  const lanes = ROLE_ORDER.flatMap((role) => {
+    const t = adjustment?.[role];
+    if (!t?.tier) return [];
+    const detail = APEX_TIERS.has(t.tier) ? `${t.lp ?? 0}LP` : (t.rank ?? "");
+    return [
+      {
+        name: ROLE_KO[role] ?? role,
+        text: `${ROLE_KO[role] ?? role} ${t.tier} ${detail}`.trim(),
+      },
+    ];
+  });
+  return {
+    count: lanes.length,
+    // 칸이 좁아 세 라인부터는 개수로 줄인다(풀이에 전부 나온다)
+    label:
+      lanes.length <= 2
+        ? lanes.map((lane) => lane.name).join("·")
+        : `${lanes.length}라인`,
+    detail: lanes.map((lane) => lane.text).join(", "),
+  };
+}
 
 /** 처음에 보이는 줄 수 — 「더 보기」로 늘린다 */
 const PAGE_SIZE = 20;
@@ -205,6 +251,22 @@ export function ParticipantsTable({
   });
   const [query, setQuery] = useState("");
   const [limit, setLimit] = useState(PAGE_SIZE);
+  const { addToast } = useToast();
+  // 스트리머 본인만 — 내가 정해 둔 조정(누가 조정돼 있는지 표시)과 조정 창
+  const [adjustTarget, setAdjustTarget] = useState<{
+    userId: string;
+    username: string;
+  } | null>(null);
+  const { data: adjustments } = useQuery({
+    queryKey: MY_TIER_ADJUSTMENTS_KEY,
+    queryFn: () => streamerApi.getMyTierAdjustments(),
+    enabled: isOwner,
+    staleTime: 30_000,
+  });
+  const adjustedCount = isOwner
+    ? rows.filter((r) => adjustedLanes(adjustments?.[r.userId]).count > 0)
+        .length
+    : 0;
 
   const sorted = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -242,6 +304,11 @@ export function ParticipantsTable({
           <span className="text-sm font-medium text-text-tertiary">
             {rows.length}명
           </span>
+          {adjustedCount > 0 && (
+            <span className="whitespace-nowrap rounded bg-amber-400/15 px-1.5 py-0.5 text-xs font-bold text-amber-200">
+              티어 조정 {adjustedCount}명
+            </span>
+          )}
         </h2>
         <div className="ml-auto flex items-center gap-2">
           <label className="relative">
@@ -274,43 +341,53 @@ export function ParticipantsTable({
         <table className="w-full min-w-[1080px] border-collapse text-sm tabular-nums">
           <thead>
             <tr className="bg-bg-tertiary text-xs text-text-secondary">
-              <th className="sticky left-0 z-10 w-10 bg-bg-tertiary px-2 py-2.5 text-center font-bold">
+              {/* 폭을 40px 로 못 박는다 — 표가 눌려 이 칸이 좁아지면 left-10 인 닉네임 고정 칸이 옆 칸을 덮는다 */}
+              <th className="sticky left-0 z-10 w-10 min-w-10 bg-bg-tertiary px-2 py-2.5 text-center font-bold">
                 #
               </th>
               {COLUMNS.map((col) => {
                 const active = col.key !== null && sort.key === col.key;
                 return (
-                  <th
-                    key={col.label}
-                    title={col.title}
-                    className={cn(
-                      "whitespace-nowrap px-3 py-2.5 font-bold",
-                      col.numeric ? "text-right" : "text-left",
-                      col.key === "username" &&
-                        "sticky left-10 z-10 bg-bg-tertiary",
-                    )}
-                  >
-                    {col.key ? (
-                      <button
-                        type="button"
-                        onClick={() => onSort(col.key!)}
-                        className={cn(
-                          "inline-flex items-center gap-0.5 transition-colors hover:text-text-primary",
-                          active && "text-accent-primary",
-                        )}
+                  <Fragment key={col.label}>
+                    <th
+                      title={col.title}
+                      className={cn(
+                        "whitespace-nowrap px-3 py-2.5 font-bold",
+                        col.numeric ? "text-right" : "text-left",
+                        col.key === "username" &&
+                          "sticky left-10 z-10 bg-bg-tertiary",
+                      )}
+                    >
+                      {col.key ? (
+                        <button
+                          type="button"
+                          onClick={() => onSort(col.key!)}
+                          className={cn(
+                            "inline-flex items-center gap-0.5 transition-colors hover:text-text-primary",
+                            active && "text-accent-primary",
+                          )}
+                        >
+                          {col.label}
+                          {active &&
+                            (sort.desc ? (
+                              <ArrowDown className="h-3 w-3" />
+                            ) : (
+                              <ArrowUp className="h-3 w-3" />
+                            ))}
+                        </button>
+                      ) : (
+                        col.label
+                      )}
+                    </th>
+                    {isOwner && col.key === "username" && (
+                      <th
+                        title="내가 연 방에서만 쓰는 라인별 티어 — 눌러서 조정"
+                        className="whitespace-nowrap py-2.5 pr-1 text-left font-bold"
                       >
-                        {col.label}
-                        {active &&
-                          (sort.desc ? (
-                            <ArrowDown className="h-3 w-3" />
-                          ) : (
-                            <ArrowUp className="h-3 w-3" />
-                          ))}
-                      </button>
-                    ) : (
-                      col.label
+                        내 방 티어
+                      </th>
                     )}
-                  </th>
+                  </Fragment>
                 );
               })}
             </tr>
@@ -346,6 +423,21 @@ export function ParticipantsTable({
                     {r.username}
                   </Link>
                 </td>
+                {isOwner && (
+                  // 닉네임 칸 바로 옆이라 왼쪽 여백은 뺀다 — 앱(본문 1240px)에서 표가 가로로 넘치지 않게
+                  <td className="py-2 pr-1">
+                    <AdjustCell
+                      username={r.username}
+                      adjustment={adjustments?.[r.userId]}
+                      onClick={() =>
+                        setAdjustTarget({
+                          userId: r.userId,
+                          username: r.username,
+                        })
+                      }
+                    />
+                  </td>
+                )}
                 <td className="px-3 py-2 text-right font-bold text-text-primary">
                   {r.games}
                 </td>
@@ -468,6 +560,50 @@ export function ParticipantsTable({
       <p className="mt-3 text-xs text-text-tertiary">
         스트리머 본인은 빼고 셉니다 · K/D/A·KDA·챔피언은 Riot 기록이 있는 판만
       </p>
+      {isOwner && (
+        <>
+          <p className="mt-1 text-xs text-text-tertiary">
+            「내 방 티어」는 나에게만 보여요. 여기서 정한 라인별 티어는 내가 연
+            방에서만 쓰이고, 방 로비에서 조정한 것과 같은 값이에요.
+          </p>
+          <HostTierAdjustModal
+            target={adjustTarget}
+            onClose={() => setAdjustTarget(null)}
+            onError={(message) => addToast(message, "error")}
+          />
+        </>
+      )}
     </div>
+  );
+}
+
+/** 「내 방 티어」 칸 — 조정해 둔 라인이 있으면 금빛으로 라인 이름을, 없으면 흐린 「조정」 단추 */
+function AdjustCell({
+  username,
+  adjustment,
+  onClick,
+}: {
+  username: string;
+  adjustment: HostAdjustedRoleTiers | undefined;
+  onClick: () => void;
+}) {
+  const lanes = adjustedLanes(adjustment);
+  const adjusted = lanes.count > 0;
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={`${username} 티어 조정`}
+      title={adjusted ? `내 방 티어 — ${lanes.detail}` : "내 방 티어 조정"}
+      className={cn(
+        "inline-flex items-center gap-1 whitespace-nowrap rounded-md px-1.5 py-1 text-xs font-bold transition-colors",
+        adjusted
+          ? "bg-amber-400/15 text-amber-200 hover:bg-amber-400/25"
+          : "bg-bg-tertiary text-text-muted hover:bg-bg-elevated hover:text-text-primary",
+      )}
+    >
+      <SlidersHorizontal className="h-3 w-3" aria-hidden />
+      {adjusted ? lanes.label : "조정"}
+    </button>
   );
 }

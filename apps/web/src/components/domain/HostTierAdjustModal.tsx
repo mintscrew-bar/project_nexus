@@ -5,7 +5,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
 import { Modal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";
-import { roomApi } from "@/lib/api-client";
+import { roomApi, streamerApi } from "@/lib/api-client";
 import {
   LineTierSelector,
   toLineTierMap,
@@ -13,10 +13,17 @@ import {
   type LineTierMap,
 } from "@/components/domain/LineTierSelector";
 
+/** 내가 정해 둔 조정 전부(개인 페이지) — 참가자 표의 표시와 조정 창이 같이 쓴다 */
+export const MY_TIER_ADJUSTMENTS_KEY = ["tier-adjustments", "mine"] as const;
+
 /**
- * 방장(인증 스트리머)이 참가자 한 명의 라인별 티어를 조정하는 창 (2026-12-16).
- * 여기서 정한 값은 이 방장이 연 방에서만 쓰인다 — 그 사람의 프로필이나 다른 사람의 방에는 영향이 없다.
+ * 인증 스트리머가 한 명의 라인별 티어를 조정하는 창 (2026-12-16).
+ * 여기서 정한 값은 이 스트리머가 연 방에서만 쓰인다 — 그 사람의 프로필이나 다른 사람의 방에는 영향이 없다.
  * 비워 둔 라인은 본인이 적은 값(없으면 솔로랭크 티어)을 그대로 쓴다. 전부 비우고 저장하면 조정이 지워진다.
+ *
+ * 여는 곳은 둘이다(2026-12-17). 방 로비에서는 roomId 를 준다 — 대상은 지금 그 방 참가자.
+ * 스트리머 개인 페이지의 참가자 표에서는 roomId 없이 연다 — 대상은 내 방에서 내전을 뛴 사람.
+ * 어디서 정하든 저장되는 값은 하나다.
  */
 export function HostTierAdjustModal({
   roomId,
@@ -24,14 +31,20 @@ export function HostTierAdjustModal({
   onClose,
   onError,
 }: {
-  roomId: string;
+  /** 방 로비에서 열 때만 — 없으면 개인 페이지용 */
+  roomId?: string;
   target: { userId: string; username: string } | null;
   onClose: () => void;
   onError: (message: string) => void;
 }) {
   const { data, isPending } = useQuery({
-    queryKey: ["room", roomId, "tier-adjustments"],
-    queryFn: () => roomApi.getTierAdjustments(roomId),
+    queryKey: roomId
+      ? ["room", roomId, "tier-adjustments"]
+      : MY_TIER_ADJUSTMENTS_KEY,
+    queryFn: () =>
+      roomId
+        ? roomApi.getTierAdjustments(roomId)
+        : streamerApi.getMyTierAdjustments(),
     enabled: !!target,
     staleTime: 0,
   });
@@ -77,7 +90,7 @@ function AdjustForm({
   onClose,
   onError,
 }: {
-  roomId: string;
+  roomId?: string;
   targetUserId: string;
   initial: LineTierMap;
   onClose: () => void;
@@ -90,12 +103,15 @@ function AdjustForm({
   const save = async () => {
     setSaving(true);
     try {
-      // 저장하면 서버가 방 전체에 새 방 정보를 보낸다 — 로비의 티어와 점수가 바로 바뀐다
-      await roomApi.setTierAdjustment(
-        roomId,
-        targetUserId,
-        toLineTierPayload(value),
-      );
+      // 저장하면 서버가 (그 사람이 들어와 있는) 방 전체에 새 방 정보를 보낸다 — 로비의 티어와 점수가 바로 바뀐다
+      const payload = toLineTierPayload(value);
+      if (roomId) {
+        await roomApi.setTierAdjustment(roomId, targetUserId, payload);
+      } else {
+        await streamerApi.setMyTierAdjustment(targetUserId, payload);
+      }
+      // 개인 페이지 참가자 표의 「조정」 표시를 새로 받는다
+      queryClient.invalidateQueries({ queryKey: MY_TIER_ADJUSTMENTS_KEY });
       // 이 사람의 프로필 카드도 새 값으로 다시 받게 한다
       queryClient.invalidateQueries({
         queryKey: ["hoverProfile", targetUserId],

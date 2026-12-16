@@ -12,7 +12,7 @@ import {
   portraitCardSize,
 } from "./PortraitParticipantCard";
 import { useCosmeticLoadouts } from "@/components/cosmetics/useCosmeticLoadouts";
-import { HostTierAdjustModal } from "./HostTierAdjustModal";
+import { HostTierAdjustModal } from "@/components/domain/HostTierAdjustModal";
 
 /**
  * 대기석에 한 번에 그리는 인원.

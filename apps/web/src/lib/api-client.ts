@@ -3782,6 +3782,29 @@ export const streamerApi = {
     return response.data;
   },
 
+  /**
+   * 내가(인증 스트리머) 정해 둔 라인별 티어 조정 전부 — userId 별. 개인 페이지의 참가자 표가 쓴다.
+   * 방 안에서 정한 것과 같은 값이다(roomApi.getTierAdjustments 는 그중 그 방 참가자만).
+   */
+  getMyTierAdjustments: async (): Promise<
+    Record<string, HostAdjustedRoleTiers>
+  > => {
+    const response = await apiClient.get("/streamers/me/tier-adjustments");
+    return response.data;
+  },
+
+  /** 내 방에서 내전을 뛴 사람 한 명의 라인별 티어를 정한다. 라인을 전부 비우면 조정을 지운다 */
+  setMyTierAdjustment: async (
+    userId: string,
+    roleTiers: Record<string, { tier: string; rank?: string; lp?: number }>,
+  ): Promise<{ roleTiers: HostAdjustedRoleTiers }> => {
+    const response = await apiClient.put(
+      `/streamers/me/tier-adjustments/${userId}`,
+      { roleTiers },
+    );
+    return response.data;
+  },
+
   follow: async (streamerId: string): Promise<void> => {
     await apiClient.post(`/streamers/${streamerId}/follow`);
   },
