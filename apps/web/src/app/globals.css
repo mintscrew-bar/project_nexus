@@ -2872,6 +2872,11 @@ html.cfx-off .nfx-root {
 .nexus-desktop [data-desktop-social] {
   box-shadow: -18px 0 40px rgb(0 0 0 / 0.5);
 }
+/* 앱 홈에서는 자리에 붙어 있다 — 그림자 대신 옅은 선으로 본문과 나눈다 */
+.nexus-desktop [data-desktop-social="docked"] {
+  box-shadow: none;
+  border-left: 1px solid rgb(255 255 255 / 0.06);
+}
 /* 본문은 왼쪽 위가 둥근 패널 — 메뉴·제목 표시줄(가장 어두운 바탕)과 나뉜다 */
 .nexus-desktop [data-app-shell] {
   border-top-left-radius: 16px;

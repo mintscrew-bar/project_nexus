@@ -18,13 +18,12 @@ import { HomeSection } from "./HomeSection";
 
 type ShownItem = CosmeticItem & { basePrice: number; discountPercent: number };
 
-/** 한 줄 칸 수 — 프로필 배경은 두 칸, 나머지는 한 칸씩 */
-const COLUMNS = 6;
 /**
- * 미리보기 높이 — 상점 화면(카드 236 · 나머지 200)을 홈 칸 폭(상점 칸의 약 95%)에 맞춰 줄인 값.
- * 카드 장식은 세로로 긴 로비 카드가 다 들어가게 다른 종류보다 높다(상점과 같다).
+ * 미리보기 높이 — 종류와 상관없이 하나로 맞춘다(2026-12-16 「상점 높이 맞추고」).
+ * 예전엔 상점 화면처럼 카드 장식 칸만 더 높아(224 · 나머지 190) 줄이 들쭉날쭉했다.
+ * 세로로 긴 로비 카드가 다 들어가는 높이에 나머지를 맞춘다.
  */
-const PREVIEW_HEIGHT = { card: 224, other: 190 };
+const PREVIEW_HEIGHT = 216;
 
 /**
  * 앱 홈 「상점」(시안 A 스크롤, 2026-12-16) — 상점 화면과 같은 모양의 상품 칸을 한 줄로.
@@ -35,7 +34,12 @@ const PREVIEW_HEIGHT = { card: 224, other: 190 };
  *
  * 화면 아래쪽 구역이라 보일 때만 그린다 — 카드 장식·배경 영상이 안 보이는 곳에서 돌지 않게.
  */
-export function ShopRow() {
+export function ShopRow({
+  columns = 6,
+}: {
+  /** 한 줄 칸 수 — 프로필 배경은 두 칸, 나머지는 한 칸씩. 친구창이 붙은 홈은 다섯 칸 */
+  columns?: number;
+}) {
   const user = useAuthStore((s) => s.user);
   const loggedIn = useAuthStore((s) => s.isAuthenticated);
   const allCosmetics = useCosmeticCatalog();
@@ -46,20 +50,24 @@ export function ShopRow() {
     staleTime: 60 * 1000,
   });
   const { ref, near } = useNearViewport<HTMLDivElement>();
-  const items = pickRow(pickItems(shop?.items, allCosmetics));
+  const items = pickRow(pickItems(shop?.items, allCosmetics), columns);
 
   return (
     <HomeSection data-home-shop="" title="상점" moreHref="/shop">
       {/* 칸 높이를 미리 잡아 둔다 — 그리기 전후로 아래 구역이 밀리지 않게 */}
-      <div ref={ref} className="min-h-[286px]">
+      <div ref={ref} className="min-h-[278px]">
         {items.length === 0 ? (
           <p className="rounded-lg bg-bg-tertiary px-4 py-5 text-[13px] text-text-muted">
             지금 파는 상품이 없어요
           </p>
         ) : (
           near && (
-            // 카드 장식 칸이 더 높다 — 이름·가격 줄이 맞도록 아래를 맞춘다
-            <div className="grid grid-cols-6 items-end gap-3">
+            <div
+              className="grid gap-3"
+              style={{
+                gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`,
+              }}
+            >
               {items.map((item) => (
                 <Link
                   key={item.code}
@@ -78,11 +86,7 @@ export function ShopRow() {
                     item={item}
                     username={user?.username ?? "플레이어"}
                     avatar={user?.avatar}
-                    height={
-                      item.slot === "CARD_FRAME"
-                        ? PREVIEW_HEIGHT.card
-                        : PREVIEW_HEIGHT.other
-                    }
+                    height={PREVIEW_HEIGHT}
                   />
                   <span className="block space-y-0.5 border-t border-white/[0.06] px-3 py-2.5">
                     <span className="block truncate text-sm font-bold text-text-primary">
@@ -135,14 +139,14 @@ function useNearViewport<T extends HTMLElement>() {
  * 한 줄에 놓을 상품 — 프로필 배경 하나(두 칸)를 맨 앞에, 남은 칸은 종류를 섞어 채운다.
  * 진열 순서 그대로면 앞이 카드 장식으로만 찬다.
  */
-function pickRow(items: ShownItem[]): ShownItem[] {
+function pickRow(items: ShownItem[], columns: number): ShownItem[] {
   const banner = items.find(
     (it) => it.slot === "PROFILE_BANNER" && it.liveBanner,
   );
   const rest = mixBySlot(items.filter((it) => it.slot !== "PROFILE_BANNER"));
   return banner
-    ? [banner, ...rest.slice(0, COLUMNS - 2)]
-    : rest.slice(0, COLUMNS);
+    ? [banner, ...rest.slice(0, columns - 2)]
+    : rest.slice(0, columns);
 }
 
 /**

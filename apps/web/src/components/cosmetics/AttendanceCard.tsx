@@ -24,12 +24,15 @@ export function AttendanceCard({
   status,
   onGranted,
   calendar = true,
+  className,
 }: {
   status: AttendanceStatus;
   /** 받은 직후(잔액 다시 읽기 등) */
   onGranted?: () => void;
-  /** 이번 달 작은 달력 — 좁은 자리(앱 홈 옆 칸)에서는 끈다 */
+  /** 이번 달 작은 달력 — 좁은 자리(앱 홈)에서는 끈다 */
   calendar?: boolean;
+  /** 바깥 상자에 더할 클래스 — 옆 칸과 높이·바탕을 맞출 때 */
+  className?: string;
 }) {
   const queryClient = useQueryClient();
   // 방금 받은 양 — 버튼 자리에 잠깐 보여 준다
@@ -76,7 +79,7 @@ export function AttendanceCard({
     `${today.slice(0, 7)}-${String(d).padStart(2, "0")}`;
 
   return (
-    <div className="rounded-lg bg-bg-tertiary/50 p-3">
+    <div className={cn("rounded-lg bg-bg-tertiary/50 p-3", className)}>
       <div className="flex items-center justify-between">
         <span className="flex items-center gap-1.5 text-sm font-bold text-text-primary">
           <CalendarCheck className="h-4 w-4 text-amber-300" />

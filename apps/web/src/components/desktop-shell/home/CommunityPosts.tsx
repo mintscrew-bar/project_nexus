@@ -22,10 +22,17 @@ const dateLabel = (iso: string) => {
 };
 
 /**
- * 앱 홈 커뮤니티 — 오른쪽 줄에 최근 글을 한 줄씩. 누르면 그 글로.
+ * 앱 홈 커뮤니티 — 최근 글 목록(한 줄 또는 두 줄 나란히). 누르면 그 글로.
  * 긴 제목(업데이트 공지)은 두 줄까지 보인다.
  */
-export function CommunityPosts({ count }: { count: number }) {
+export function CommunityPosts({
+  count,
+  columns = 1,
+}: {
+  count: number;
+  /** 글을 몇 줄로 나란히 놓을지 */
+  columns?: 1 | 2;
+}) {
   const { data } = useQuery({
     queryKey: ["desktop", "community-posts"],
     queryFn: () => communityApi.getPosts({ gameTitle: "LOL", limit: 12 }),
@@ -40,14 +47,14 @@ export function CommunityPosts({ count }: { count: number }) {
           아직 글이 없어요
         </p>
       ) : (
-        <div>
+        <div className={columns === 2 ? "grid grid-cols-2 gap-x-8" : undefined}>
           {posts.map((post) => {
             const category = CATEGORY[post.category] ?? CATEGORY.FREE;
             return (
               <Link
                 key={post.id}
                 href={`/community/${post.id}`}
-                className="flex items-start gap-2 border-t border-white/[0.08] py-2 transition-colors first:border-t-0 hover:bg-bg-tertiary"
+                className="flex items-start gap-2 border-t border-white/[0.08] py-2 transition-colors hover:bg-bg-tertiary"
               >
                 <span
                   className={`mt-px whitespace-nowrap rounded px-1.5 py-0.5 text-[10px] font-extrabold ${category.className}`}

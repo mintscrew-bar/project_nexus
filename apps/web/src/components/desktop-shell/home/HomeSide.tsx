@@ -19,7 +19,7 @@ const AVATAR_FALLBACK = "/images/placeholders/non-avatar-256.png";
 const RANK_SHOWN = 5;
 
 /**
- * 앱 홈 오른쪽 줄의 출석 체크 — 메달 칩을 눌러야 나오던 카드를 홈에 꺼내 놓았다(달력은 뺀다).
+ * 앱 홈 출석 체크(「내 내전」 줄 끝) — 메달 칩을 눌러야 나오던 카드를 홈에 꺼내 놓았다(달력은 뺀다).
  * 하루 한 번 받는 것이라 앱을 켰을 때 바로 보이는 편이 낫다.
  */
 export function HomeAttendance() {
@@ -32,8 +32,13 @@ export function HomeAttendance() {
   });
   if (!data) return null;
   return (
-    <div data-home-attendance>
-      <AttendanceCard status={data} calendar={false} />
+    <div data-home-attendance className="w-[288px] flex-none">
+      {/* 옆의 챔피언·라인 칸과 높이와 바탕을 맞춘다 */}
+      <AttendanceCard
+        status={data}
+        calendar={false}
+        className="flex h-full flex-col justify-center bg-bg-tertiary"
+      />
     </div>
   );
 }

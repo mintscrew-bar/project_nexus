@@ -18,10 +18,10 @@ import {
 } from "./room-look";
 
 const AVATAR_FALLBACK = "/images/placeholders/non-avatar-256.png";
-/** 홈에 보여 주는 방 수 — 나머지는 「전체」에서 */
-const ROOMS_SHOWN = 5;
-/** 한 줄에 얼굴을 몇 명까지 — 넘으면 「+N」 */
-const FACES_SHOWN = 7;
+/** 홈에 보여 주는 방 수(두 칸씩 세 줄) — 나머지는 「전체」에서 */
+const ROOMS_SHOWN = 6;
+/** 한 칸에 얼굴을 몇 명까지 — 넘으면 「+N」 */
+const FACES_SHOWN = 4;
 /** 방이 이 수 이하면 「새 내전 열기」 네 칸을 같이 보여 준다 — 평소(방 0~1개)에 홈이 비지 않게 */
 const FEW_ROOMS = 2;
 
@@ -60,7 +60,7 @@ function openedAgo(iso?: string | null) {
 }
 
 /**
- * 앱 홈 「열린 내전」(2026-12-16 다시 짬) — 방을 한 줄씩, 누가 들어와 있는지 얼굴까지.
+ * 앱 홈 「열린 내전」(2026-12-16 다시 짬) — 방을 한 줄에 두 칸씩, 누가 들어와 있는지 얼굴까지.
  * 큰 칸 하나에 방 하나를 포스터처럼 띄우던 것(HomeHero)은 평소 방이 0~1개라 화면 절반이 비어 보였다.
  * 방이 적을 때는 그 아래에 팀 구성 방식 네 칸을 두어 바로 방을 열 수 있게 한다.
  */
@@ -94,10 +94,10 @@ export function RoomBoard({
       }
     >
       {rooms.length > 0 ? (
-        <ul className="space-y-1.5">
+        <ul className="grid grid-cols-2 gap-1.5">
           {rooms.slice(0, ROOMS_SHOWN).map((room) => (
-            <li key={room.id}>
-              <RoomRow room={room} currentUserId={currentUserId} />
+            <li key={room.id} className="min-w-0">
+              <RoomCard room={room} currentUserId={currentUserId} />
             </li>
           ))}
         </ul>
@@ -151,8 +151,11 @@ const MODE_DOT: Record<string, string> = {
   MANUAL_TEAM: "bg-white/40",
 };
 
-/** 방 한 줄 — 방식 · 이름과 방장 · 들어와 있는 사람 · 인원 · 들어가기 */
-function RoomRow({
+/**
+ * 방 한 칸 — 앞에 방식, 가운데 윗줄에 이름과 인원 · 아랫줄에 방장·열린 지와 들어와 있는 얼굴, 끝에 들어가기.
+ * 칸 전체가 눌린다.
+ */
+function RoomCard({
   room,
   currentUserId,
 }: {
@@ -178,15 +181,15 @@ function RoomRow({
   const friendsInRoom = players.filter(
     (p) => p.userId && p.userId !== currentUserId && friendIds.has(p.userId),
   ).length;
-  // 둘째 줄 — 방장, 진행 단계(대기가 아니면), 열린 지, 디스코드, 친구, 방송
+  // 아랫줄 — 좁은 칸이라 눈에 띄어야 할 것부터: 친구, 방송, 방장, 진행 단계(대기가 아니면) 또는 열린 지, 디스코드
   const meta = [
+    friendsInRoom > 0 && `친구 ${friendsInRoom}명`,
+    live && `${PLATFORM_LABEL[live.platform ?? ""] ?? ""} 방송 중`.trim(),
     hostName && `방장 ${hostName}`,
     room.status && room.status !== "WAITING"
       ? roomStatusLabel(room.status)
       : openedAgo(room.createdAt),
     room.discordGuildId && "디스코드 음성",
-    friendsInRoom > 0 && `친구 ${friendsInRoom}명`,
-    live && `${PLATFORM_LABEL[live.platform ?? ""] ?? ""} 방송 중`.trim(),
   ].filter(Boolean) as string[];
   const enter = () => router.push(lobbyHref(room));
   const label = enterLabel(enterAs);
@@ -201,8 +204,8 @@ function RoomRow({
         if (canEnter && (e.key === "Enter" || e.key === " ")) enter();
       }}
       className={cn(
-        "group grid h-[68px] grid-cols-[84px_minmax(0,1fr)_auto_auto] items-center overflow-hidden rounded-lg transition-colors",
-        // 내가 참가 중인 방은 금빛 바탕으로 — 맨 위에 온다
+        "group grid h-[72px] grid-cols-[68px_minmax(0,1fr)_auto] items-center overflow-hidden rounded-lg transition-colors",
+        // 내가 참가 중인 방은 금빛 바탕으로 — 맨 앞에 온다
         mine ? "bg-amber-400/[0.12]" : "bg-bg-tertiary",
         canEnter
           ? mine
@@ -217,7 +220,7 @@ function RoomRow({
           MODE_TINT[room.teamMode] ?? MODE_TINT.MANUAL_TEAM,
         )}
       >
-        <span className="max-w-full truncate text-[12px] font-extrabold text-text-primary">
+        <span className="max-w-full truncate text-[11.5px] font-extrabold text-text-primary">
           {roomModeShort(room.teamMode)}
         </span>
         <span className="text-[10.5px] font-semibold tabular-nums text-text-secondary">
@@ -225,66 +228,70 @@ function RoomRow({
         </span>
       </div>
 
-      <div className="min-w-0 px-3.5">
-        <p className="flex items-center gap-1.5 truncate text-[15px] font-extrabold leading-tight text-text-primary">
-          {mine && (
-            <span className="whitespace-nowrap rounded bg-amber-400 px-1.5 py-0.5 text-[10px] font-black text-black">
-              참가 중
-            </span>
-          )}
-          {room.isPrivate && (
-            <Lock
-              className="h-3 w-3 flex-none text-text-muted"
-              aria-label="비공개"
-            />
-          )}
-          <span className="truncate">{room.name}</span>
-        </p>
-        <p className="mt-1 truncate text-[12px] text-text-muted">
-          {meta.join(", ")}
-        </p>
-      </div>
-
-      <div className="flex items-center gap-3 pr-4">
-        {players.length > 0 && (
-          <div className="flex items-center" aria-hidden>
-            {players.slice(0, FACES_SHOWN).map((p, i) => (
-              <span
-                key={p.userId ?? i}
-                title={p.user?.username}
-                className={cn(
-                  "relative h-6 w-6 overflow-hidden rounded-full bg-bg-elevated ring-2 ring-bg-tertiary",
-                  i > 0 && "-ml-1.5",
-                )}
-              >
-                <Image
-                  src={p.user?.avatar || AVATAR_FALLBACK}
-                  alt=""
-                  fill
-                  sizes="24px"
-                />
-              </span>
-            ))}
-            {players.length > FACES_SHOWN && (
-              <span className="ml-1 text-[11px] font-bold tabular-nums text-text-muted">
-                +{players.length - FACES_SHOWN}
+      <div className="min-w-0 pl-3 pr-2.5">
+        <div className="flex items-center gap-2">
+          <p
+            title={room.name}
+            className="flex min-w-0 flex-1 items-center gap-1.5 text-[14.5px] font-extrabold leading-tight text-text-primary"
+          >
+            {mine && (
+              <span className="whitespace-nowrap rounded bg-amber-400 px-1.5 py-0.5 text-[10px] font-black text-black">
+                참가 중
               </span>
             )}
-          </div>
-        )}
-        <span className="whitespace-nowrap text-[13px] tabular-nums text-text-muted">
-          <b className="text-[17px] font-black text-text-primary">
-            {currentPlayers}
-          </b>{" "}
-          / {room.maxParticipants}명
-        </span>
+            {room.isPrivate && (
+              <Lock
+                className="h-3 w-3 flex-none text-text-muted"
+                aria-label="비공개"
+              />
+            )}
+            <span className="truncate">{room.name}</span>
+          </p>
+          <span className="whitespace-nowrap text-[12px] tabular-nums text-text-muted">
+            <b className="text-[15px] font-black text-text-primary">
+              {currentPlayers}
+            </b>{" "}
+            / {room.maxParticipants}명
+          </span>
+        </div>
+        <div className="mt-1.5 flex items-center gap-2">
+          <p className="min-w-0 flex-1 truncate text-[12px] text-text-muted">
+            {meta.join(", ")}
+          </p>
+          {players.length > 0 && (
+            <div className="flex flex-none items-center" aria-hidden>
+              {players.slice(0, FACES_SHOWN).map((p, i) => (
+                <span
+                  key={p.userId ?? i}
+                  title={p.user?.username}
+                  className={cn(
+                    "relative h-5 w-5 overflow-hidden rounded-full bg-bg-elevated ring-2 ring-bg-tertiary",
+                    i > 0 && "-ml-1.5",
+                  )}
+                >
+                  <Image
+                    src={p.user?.avatar || AVATAR_FALLBACK}
+                    alt=""
+                    fill
+                    sizes="20px"
+                  />
+                </span>
+              ))}
+              {players.length > FACES_SHOWN && (
+                <span className="ml-1 text-[11px] font-bold tabular-nums text-text-muted">
+                  +{players.length - FACES_SHOWN}
+                </span>
+              )}
+            </div>
+          )}
+        </div>
       </div>
 
       {label ? (
-        <div className="pr-3">
+        <div className="pr-2.5">
           <span
             className={cn(
-              "block whitespace-nowrap rounded-md px-3.5 py-2 text-[13px] font-extrabold transition-colors",
+              "block whitespace-nowrap rounded-md px-3 py-2 text-[12.5px] font-extrabold transition-colors",
               mine
                 ? "bg-amber-400 text-black"
                 : enterAs === "join"
@@ -296,7 +303,7 @@ function RoomRow({
           </span>
         </div>
       ) : (
-        <span className="pr-4 text-xs font-bold text-text-muted">
+        <span className="pr-3 text-xs font-bold text-text-muted">
           {roomStatusLabel(room.status)}
         </span>
       )}

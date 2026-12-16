@@ -20,7 +20,7 @@ import {
   useCallback,
   type DragEvent,
 } from "react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import {
   X,
   Search,
@@ -60,6 +60,9 @@ import { useDmStore } from "@/stores/dm-store";
 import { connectDmSocket, dmSocketHelpers } from "@/lib/socket-client";
 import { Shield } from "lucide-react";
 import { roomPath } from "@/lib/room-links";
+
+/** 앱 홈 경로 — 여기서는 친구창이 오른쪽 자리에 붙는다 */
+const DESKTOP_HOME_PATH = "/desktop";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 type ModalState =
@@ -1557,6 +1560,10 @@ export function FriendsPanel() {
   const desktop = useDesktopMode();
   // 앱에서 이 화면만 접어 둔 친구창(방송 꾸미기 등)
   const routeHidden = useFriendStore((s) => s.routeHidden);
+  // 앱 홈에서는 겹쳐 뜨지 않고 오른쪽 자리에 붙는다(2026-12-16) — 바깥을 눌러도 닫히지 않고,
+  // 홈 본문이 그만큼 자리를 비운다(app/desktop/page.tsx). 접고 펴는 건 제목 표시줄 친구 버튼
+  const pathname = usePathname();
+  const docked = desktop && pathname === DESKTOP_HOME_PATH;
   const { addToast } = useToast();
   const { user, isAuthenticated } = useAuthStore();
   const {
@@ -1851,7 +1858,7 @@ export function FriendsPanel() {
   return (
     <>
       {/* 바깥을 누르면 닫는 덮개 — 앱에서는 제목 표시줄(창 옮기기·친구 버튼)은 덮지 않는다 */}
-      {isOpen && (!desktop || !routeHidden) && (
+      {isOpen && !docked && (!desktop || !routeHidden) && (
         <div
           className={
             desktop
@@ -1864,7 +1871,7 @@ export function FriendsPanel() {
 
       {/* Slide-in Panel */}
       <div
-        data-desktop-social={desktop ? "" : undefined}
+        data-desktop-social={desktop ? (docked ? "docked" : "") : undefined}
         className={
           desktop
             ? `fixed bottom-0 right-0 top-10 z-50 w-72 flex-col bg-bg-secondary ${isOpen && !routeHidden ? "flex" : "hidden"}`

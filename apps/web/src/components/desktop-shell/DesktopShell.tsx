@@ -17,21 +17,22 @@ const ROUTES_HIDING_SOCIAL = ["/settings/broadcast", "/streaming"];
 /**
  * 데스크톱 앱 틀 — 제목 표시줄·왼쪽 메뉴를 겹쳐 그리고, 본문 여백은 CSS(.nexus-desktop)가 준다.
  * 친구창(FriendsPanel 앱 모드)은 자리를 차지하지 않고, 제목 표시줄 친구 버튼으로 본문 위에 겹쳐 연다.
- * 앱을 켤 때는 닫힌 채로 시작한다(2026-12-09 — 예전엔 늘 붙어 있는 자리였다).
+ * 홈에서만 오른쪽 자리에 붙어 있다(2026-12-16) — 홈 밖에서는 닫힌 채로 시작한다.
  * (docs/features/2026-12-07-desktop-app-shell-design.md)
  */
 export function DesktopShell() {
-  // 켤 때는 닫힌 채로 — 친구창은 필요할 때 여는 겹침 패널
-  useEffect(() => {
-    useFriendStore.setState({ isOpen: false });
-  }, []);
-
   // 앱 틀을 그렸으니 기본(윈도우) 테두리를 숨기고, 앱 틀이 사라지면(앱 틀 없는 화면) 다시 보인다
   // (한 곳에서 정해 늦게 도착한 「켜기」가 이기지 않게 — lib/desktop-frame)
   useEffect(() => holdAppFrame(), []);
 
   // 넓은 화면이 필요한 곳에선 친구창을 접어 둔다
   const pathname = usePathname();
+  // 친구창은 홈에서만 오른쪽 자리에 붙어 있고(펴진 채), 다른 화면에서는 닫힌 채로 시작해 겹쳐 연다.
+  // 홈에 들어올 때 펴고 홈을 나갈 때 접는다 — 켤 때 홈이 아니면 닫힌 채
+  const onHome = pathname === "/desktop";
+  useEffect(() => {
+    useFriendStore.setState({ isOpen: onHome });
+  }, [onHome]);
   useEffect(() => {
     useFriendStore
       .getState()
