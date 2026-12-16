@@ -7,7 +7,11 @@ import {
   calculatePlayerBalanceScores,
   type BalanceLaneEdgeInput,
 } from "./balance-score.util";
-import { TEST_BOT_USER_WHERE } from "./test-bot.util";
+import { NO_TEST_BOT_MATCH_WHERE, TEST_BOT_USER_WHERE } from "./test-bot.util";
+import {
+  summarizeInhouseChampions,
+  type InhouseChampions,
+} from "./inhouse-champions.util";
 import {
   calculateLaneAbilities,
   type LaneAbilities,
@@ -294,10 +298,49 @@ export class BalanceScoreService {
         balanceScores: scores as unknown as Prisma.InputJsonValue,
         balanceScoreVersion: BALANCE_SCORE_VERSION,
         balanceScoresAt: new Date(),
+        // 점수가 바뀌는 때(내전 종료·계정 갱신·매일 재계산)에 내전 챔피언 요약도 같이 다시 센다
+        inhouseChampions: (await this.loadInhouseChampions(
+          account.puuid,
+        )) as unknown as Prisma.InputJsonValue,
       },
     });
 
     return scores;
+  }
+
+  /**
+   * 이 계정으로 뛴 내전의 라인별 챔피언을 요약한다 — 선호 챔피언에 서서히 섞을 재료.
+   * 부계정 기록이 섞이지 않게 puuid 로 찾는다(솔랭 라인 전적과 같은 이유). 봇을 채운 시험 판은 뺀다.
+   * 집계 실패가 점수 저장을 막으면 안 되므로 빈 요약으로 넘어간다.
+   */
+  private async loadInhouseChampions(
+    puuid: string | null,
+  ): Promise<InhouseChampions> {
+    if (!puuid) return {};
+    try {
+      const rows = await this.prisma.matchParticipant.findMany({
+        where: {
+          puuid,
+          match: { isInternal: true, ...NO_TEST_BOT_MATCH_WHERE },
+        },
+        select: {
+          position: true,
+          championId: true,
+          match: { select: { completedAt: true } },
+        },
+      });
+      return summarizeInhouseChampions(
+        rows.map((row: (typeof rows)[number]) => ({
+          position: row.position,
+          championId: row.championId,
+          playedAt: row.match?.completedAt ?? null,
+        })),
+      );
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      this.logger.warn(`내전 챔피언 집계 실패 puuid=${puuid}: ${message}`);
+      return {};
+    }
   }
 
   /**

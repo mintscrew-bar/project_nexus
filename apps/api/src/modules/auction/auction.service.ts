@@ -24,6 +24,10 @@ import {
   teamSizeForRoom,
 } from "@nexus/types";
 import { recordRoomOutcome } from "../common/room-outcome.util";
+import {
+  effectiveChampionPreferences,
+  readInhouseChampions,
+} from "../common/inhouse-champions.util";
 
 const BONUS_GOLD = 500;
 const DEFAULT_BID_TIME_SECONDS = 30;
@@ -257,9 +261,13 @@ export class AuctionService implements OnModuleInit {
        * 어느 라인으로 쓸지가 이미 정해진 주 역할만 보여준다.
        */
       champions: mainRole
-        ? (acc?.championPreferences ?? [])
-            .filter((pref: any) => pref.role === mainRole)
-            .map((pref: any) => pref.championId)
+        ? // 내전에서 쓴 챔피언을 판 수만큼 앞에 세운 목록(계정을 include 로 읽어 요약이 같이 온다)
+          effectiveChampionPreferences(
+            acc?.championPreferences ?? [],
+            readInhouseChampions(acc?.inhouseChampions),
+          )
+            .filter((pref) => pref.role === mainRole)
+            .map((pref) => pref.championId)
         : [],
     };
   }

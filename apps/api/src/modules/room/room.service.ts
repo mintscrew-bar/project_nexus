@@ -45,6 +45,7 @@ import {
   recordRoomOutcome,
 } from "../common/room-outcome.util";
 import type { UpdateRoomDto } from "./dto/update-room.dto";
+import { applyEffectiveChampions } from "../common/inhouse-champions.util";
 
 /** 예고 방 최소 리드타임. 이보다 가까우면 그냥 지금 열면 된다. */
 const MIN_SCHEDULE_MINUTES_AHEAD = 10;
@@ -1422,6 +1423,7 @@ export class RoomService {
                     roleTiers: {
                       select: { role: true, tier: true, rank: true, lp: true },
                     },
+                    inhouseChampions: true,
                     championPreferences: {
                       select: {
                         role: true,
@@ -1486,6 +1488,7 @@ export class RoomService {
                             lp: true,
                           },
                         },
+                        inhouseChampions: true,
                         championPreferences: {
                           select: {
                             role: true,
@@ -1510,6 +1513,8 @@ export class RoomService {
     if (!room) {
       throw new NotFoundException("Room not found");
     }
+    // 선호 챔피언에 내전에서 쓴 챔피언을 판 수만큼 섞는다(참가자·팀원 모두)
+    applyEffectiveChampions(room);
 
     // 방 대기실 음성 채널 링크. 방 서버가 없으면 넥서스 홈 서버다
     // (discord-voice.service resolveRoomGuildId 와 같은 규칙).

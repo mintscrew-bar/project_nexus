@@ -112,6 +112,54 @@ describe("BalanceScoreService", () => {
       expect(scores!.TOP).toBeGreaterThan(scores!.SUPPORT);
     });
 
+    it("이 계정으로 뛴 내전의 라인별 챔피언 요약을 같이 저장한다", async () => {
+      // 선호 챔피언에 서서히 섞을 재료 — 부계정이 섞이지 않게 puuid 로 찾는다
+      prisma.matchParticipant = {
+        findMany: jest.fn().mockResolvedValue([
+          {
+            position: "MID",
+            championId: 103,
+            match: { completedAt: new Date("2026-12-01") },
+          },
+          {
+            position: "MID",
+            championId: 61,
+            match: { completedAt: new Date("2026-12-02") },
+          },
+          {
+            position: "MID",
+            championId: 61,
+            match: { completedAt: new Date("2026-12-03") },
+          },
+        ]),
+      };
+
+      await service.refreshAccount("riot-1");
+
+      expect(prisma.matchParticipant.findMany.mock.calls[0][0].where).toEqual(
+        expect.objectContaining({
+          puuid: "puuid-1",
+          match: expect.objectContaining({ isInternal: true }),
+        }),
+      );
+      expect(
+        prisma.riotAccount.update.mock.calls[0][0].data.inhouseChampions,
+      ).toEqual({
+        MID: { games: 3, champions: ["61", "103"] },
+      });
+    });
+
+    it("내전 챔피언 집계가 실패해도 점수는 저장한다", async () => {
+      prisma.matchParticipant = {
+        findMany: jest.fn().mockRejectedValue(new Error("db down")),
+      };
+
+      await expect(service.refreshAccount("riot-1")).resolves.not.toBeNull();
+      expect(
+        prisma.riotAccount.update.mock.calls[0][0].data.inhouseChampions,
+      ).toEqual({});
+    });
+
     it("라인 전적 집계가 실패해도 점수 갱신은 계속한다", async () => {
       prisma.$queryRaw.mockRejectedValue(new Error("db down"));
 

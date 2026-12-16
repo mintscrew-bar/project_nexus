@@ -13,6 +13,7 @@ import { ReputationService } from "../reputation/reputation.service";
 import { UploadService } from "../upload/upload.service";
 import { NO_TEST_BOT_MATCH_WHERE } from "../common/test-bot.util";
 import { resolveWinnerSlot } from "../match/match-roster.util";
+import { applyEffectiveChampions } from "../common/inhouse-champions.util";
 
 const STREAMER_PLATFORM_HOSTS: Record<StreamerPlatform, string[]> = {
   CHZZK: ["chzzk.naver.com"],
@@ -263,6 +264,7 @@ export class UserService {
             roleTiers: {
               select: { role: true, tier: true, rank: true, lp: true },
             },
+            inhouseChampions: true,
             championPreferences: {
               orderBy: { order: "asc" },
               select: { role: true, championId: true, order: true },
@@ -300,6 +302,9 @@ export class UserService {
         },
       },
     });
+
+    // 선호 챔피언에 내전에서 쓴 챔피언을 판 수만큼 섞는다(경매 매물 카드·호버 카드가 이 값을 쓴다)
+    applyEffectiveChampions(user);
 
     if (!user) throw new NotFoundException("User not found");
 

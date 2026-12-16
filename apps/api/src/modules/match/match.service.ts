@@ -39,6 +39,7 @@ import {
   resolveWinnerSlot,
   type TeamSlot,
 } from "./match-roster.util";
+import { applyEffectiveChampions } from "../common/inhouse-champions.util";
 
 @Injectable()
 export class MatchService {
@@ -801,7 +802,7 @@ export class MatchService {
   }
 
   async getRoomMatches(roomId: string) {
-    return this.prisma.match.findMany({
+    const matches = await this.prisma.match.findMany({
       where: { roomId },
       select: {
         id: true,
@@ -853,6 +854,7 @@ export class MatchService {
                       where: { isPrimary: true },
                       take: 1,
                       select: {
+                        inhouseChampions: true,
                         championPreferences: {
                           orderBy: { order: "asc" },
                           select: { role: true, championId: true, order: true },
@@ -883,6 +885,7 @@ export class MatchService {
                       where: { isPrimary: true },
                       take: 1,
                       select: {
+                        inhouseChampions: true,
                         championPreferences: {
                           orderBy: { order: "asc" },
                           select: { role: true, championId: true, order: true },
@@ -910,6 +913,8 @@ export class MatchService {
         { gameNumber: "asc" },
       ],
     });
+    // 선호 챔피언에 내전에서 쓴 챔피언을 판 수만큼 섞는다
+    return applyEffectiveChampions(matches);
   }
 
   async getUserMatches(
@@ -1323,6 +1328,7 @@ export class MatchService {
                   subRole: true,
                   balanceScores: true,
                   balanceScoreVersion: true,
+                  inhouseChampions: true,
                   championPreferences: {
                     orderBy: { order: "asc" as const },
                     select: {
@@ -1396,6 +1402,9 @@ export class MatchService {
         },
       },
     });
+
+    // 선호 챔피언에 내전에서 쓴 챔피언을 판 수만큼 섞는다
+    applyEffectiveChampions(match);
 
     if (!match) {
       throw new NotFoundException("Match not found");

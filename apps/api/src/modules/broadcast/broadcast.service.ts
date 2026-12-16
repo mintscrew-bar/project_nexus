@@ -29,6 +29,7 @@ import {
   BroadcastCueDto,
   UpdateBroadcastControlDto,
 } from "./dto/broadcast-control.dto";
+import { applyEffectiveChampions } from "../common/inhouse-champions.util";
 
 export type BroadcastScene =
   | "control"
@@ -968,6 +969,7 @@ export class BroadcastService {
                         gameName: true,
                         balanceScores: true,
                         balanceScoreVersion: true,
+                        inhouseChampions: true,
                         championPreferences: {
                           orderBy: { order: "asc" },
                           select: {
@@ -994,6 +996,8 @@ export class BroadcastService {
         },
       },
     });
+    // 선호 챔피언에 내전에서 쓴 챔피언을 판 수만큼 섞는다
+    applyEffectiveChampions(room);
     if (!room) throw new NotFoundException("방을 찾을 수 없습니다.");
 
     const clan = room.host?.clanMemberships?.[0]?.clan ?? null;

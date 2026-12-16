@@ -20,6 +20,7 @@ import {
   ROLE_SELECTION_EXTENSION_MS as EXTENSION_TIME_MS,
   ROLE_SELECTION_MAX_EXTENSIONS_PER_USER as EXTENSION_MAX_PER_USER,
 } from "@nexus/types";
+import { applyEffectiveChampions } from "../common/inhouse-champions.util";
 
 export interface RoleSelectionState {
   roomId: string;
@@ -812,6 +813,7 @@ export class RoleSelectionService implements OnModuleInit {
                             lp: true,
                           },
                         },
+                        inhouseChampions: true,
                         championPreferences: {
                           select: { role: true, championId: true, order: true },
                         },
@@ -826,6 +828,9 @@ export class RoleSelectionService implements OnModuleInit {
         discordChannels: true,
       },
     });
+
+    // 선호 챔피언에 내전에서 쓴 챔피언을 판 수만큼 섞는다
+    applyEffectiveChampions(room);
 
     if (!room) {
       throw new NotFoundException("Room not found");

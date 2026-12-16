@@ -355,6 +355,9 @@ model RiotAccount {
   /// 계산에 쓰인 산식 버전 (BALANCE_SCORE_VERSION). 값이 다르면 재계산 대상.
   balanceScoreVersion String?
   balanceScoresAt     DateTime?
+  /// 라인별 내전 챔피언 요약({ MID: { games, champions[] } }) — 내전이 끝날 때 점수와 함께 다시 센다.
+  /// 선호 챔피언을 보여 줄 때 판 수만큼 앞 칸을 이 기록으로 바꾼다(common/inhouse-champions.util)
+  inhouseChampions    Json?
   championPreferences ChampionPreference[]
   championMasteries   ChampionMastery[]
   roleTiers           RiotAccountRoleTier[]
