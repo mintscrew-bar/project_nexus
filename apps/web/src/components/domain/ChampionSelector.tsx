@@ -58,6 +58,11 @@ interface ChampionSelectorProps {
   autoFocus?: boolean;
   /** 라인 이름 — 기본 선택 탭 결정에 사용 */
   role?: string;
+  /** 먼저 권할 챔피언(key) — 숙련도 높은 순 등. 있으면 맨 위에 한 줄로 보여 눌러서 바로 넣게 한다 */
+  suggestedKeys?: string[];
+  suggestedLabel?: string;
+  /** 챔피언 목록 높이를 낮춘다 — 아래 단추가 화면 밖으로 밀리면 안 되는 자리(가입 창) */
+  compact?: boolean;
 }
 
 export function ChampionSelector({
@@ -70,6 +75,9 @@ export function ChampionSelector({
   isExpanded = true,
   autoFocus = false,
   role,
+  suggestedKeys,
+  suggestedLabel = "많이 한 챔피언",
+  compact = false,
 }: ChampionSelectorProps) {
   // 기본 탭: 라인에 맞는 태그, 없으면 '전체'
   const defaultTag = role ? (ROLE_DEFAULT_TAG[role] ?? "all") : "all";
@@ -144,6 +152,9 @@ export function ChampionSelector({
   const getChampionByKey = (key: string) =>
     allChampions.find((c) => c.key === key);
   const isFull = selectedChampions.length >= maxSelection;
+  const suggested = (suggestedKeys ?? [])
+    .map((key) => getChampionByKey(key))
+    .filter((c): c is Champion => !!c);
   const isSatisfied = selectedChampions.length >= minSelection;
 
   return (
@@ -211,6 +222,30 @@ export function ChampionSelector({
         </div>
       </div>
 
+      {/* ── 먼저 권하는 챔피언 — 목록에서 찾지 않고 눌러서 바로 넣는다 ── */}
+      {suggested.length > 0 && (
+        <div className="mb-3 rounded-lg bg-bg-tertiary/50 px-3 py-2.5">
+          <p className="mb-1.5 text-[11px] font-bold text-text-secondary">
+            {suggestedLabel}
+            <span className="ml-1.5 font-medium text-text-muted">
+              눌러서 바로 넣어요
+            </span>
+          </p>
+          <div className="flex flex-wrap gap-1.5">
+            {suggested.map((c) => (
+              <div key={c.key} className="w-10">
+                <ChampionButton
+                  champion={c}
+                  isSelected={selectedChampions.includes(c.key)}
+                  isDisabled={!selectedChampions.includes(c.key) && isFull}
+                  onSelect={handleSelectChampion}
+                />
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
       {/* ── 카테고리 탭 ── */}
       <div className="flex flex-wrap gap-1 mb-2">
         <button
@@ -256,7 +291,7 @@ export function ChampionSelector({
 
       {/* ── 챔피언 그리드 ── */}
       <div
-        className="grid grid-cols-6 sm:grid-cols-7 md:grid-cols-8 gap-1.5 max-h-[320px] overflow-y-scroll pr-1 scrollbar-thin"
+        className={`grid grid-cols-6 sm:grid-cols-7 md:grid-cols-8 gap-1.5 overflow-y-scroll pr-1 scrollbar-thin ${compact ? "max-h-[186px]" : "max-h-[320px]"}`}
         style={{ scrollbarGutter: "stable" }}
       >
         {displayedChampions.length === 0 ? (

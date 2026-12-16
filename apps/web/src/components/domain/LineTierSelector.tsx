@@ -72,32 +72,53 @@ export function LineTierSelector({
   value,
   onChange,
   disabled = false,
+  roles = ROLES,
+  bare = false,
 }: {
   value: LineTierMap;
   onChange: (value: LineTierMap) => void;
   disabled?: boolean;
+  /** 보여 줄 라인 — 가입 화면은 주·부 라인 둘만 받는다(기본은 다섯 라인 전부) */
+  roles?: LineRole[];
+  /** 제목·설명·윗선 없이 줄만 — 바깥에서 제목을 따로 달 때 */
+  bare?: boolean;
 }) {
   const updateRole = (role: LineRole, patch: Partial<LineTierValue>) => {
     onChange({ ...value, [role]: { ...value[role], ...patch } });
   };
 
   return (
-    <div className="border-t border-bg-tertiary pt-4">
-      <p className="text-sm font-semibold text-text-primary">라인별 티어</p>
-      <p className="mt-1 text-xs leading-5 text-text-secondary">
-        라인마다 실력이 다르면 직접 입력해주세요. 미입력한 라인은 현재 솔로랭크
-        티어로 표시됩니다.
-      </p>
-      <div className="mt-3 space-y-2">
-        {ROLES.map((role) => {
+    <div className={bare ? undefined : "border-t border-bg-tertiary pt-4"}>
+      {!bare && (
+        <>
+          <p className="text-sm font-semibold text-text-primary">라인별 티어</p>
+          <p className="mt-1 text-xs leading-5 text-text-secondary">
+            라인마다 실력이 다르면 직접 입력해주세요. 미입력한 라인은 현재
+            솔로랭크 티어로 표시됩니다.
+          </p>
+        </>
+      )}
+      <div className={bare ? "space-y-2" : "mt-3 space-y-2"}>
+        {roles.map((role) => {
           const current = value[role];
           const isApex = APEX_TIERS.has(current.tier);
           return (
             <div
               key={role}
-              className="grid min-h-12 grid-cols-[72px_minmax(0,1fr)_80px] items-end gap-2"
+              className={
+                bare
+                  ? // 바깥에서 라인을 이미 보여 준다 — 라인 이름 칸 없이 티어 칸을 넓게
+                    "grid min-h-10 grid-cols-[minmax(0,1fr)_76px] items-end gap-2"
+                  : "grid min-h-12 grid-cols-[72px_minmax(0,1fr)_80px] items-end gap-2"
+              }
             >
-              <div className="flex h-10 items-center gap-2 text-sm font-medium text-text-primary">
+              <div
+                className={
+                  bare
+                    ? "hidden"
+                    : "flex h-10 items-center gap-2 text-sm font-medium text-text-primary"
+                }
+              >
                 <Image
                   src={getRoleIcon(role) || ""}
                   alt=""

@@ -2778,6 +2778,35 @@ html.cfx-still .nx-ready-tape__run {
   }
 }
 
+/* ───────── 단계 안내 단추 — 조건이 차면 「다음」에 불이 들어온다 (가입 창, 2026-12-16) ─────────
+   조건이 차는 순간 한 번 튀고(빛 고리가 퍼졌다 사라짐), 그 뒤로는 은은하게 빛난다. */
+@keyframes nx-next-pop {
+  0% {
+    transform: scale(0.96);
+    box-shadow:
+      0 0 0 0 rgb(var(--color-accent-primary) / 0.7),
+      0 0 0 0 rgb(var(--color-accent-primary) / 0);
+  }
+  55% {
+    transform: scale(1.04);
+  }
+  100% {
+    transform: scale(1);
+    box-shadow:
+      0 0 0 10px rgb(var(--color-accent-primary) / 0),
+      0 0 18px 0 rgb(var(--color-accent-primary) / 0.55);
+  }
+}
+.nx-next-ready {
+  box-shadow: 0 0 18px 0 rgb(var(--color-accent-primary) / 0.55);
+  animation: nx-next-pop 0.45s ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .nx-next-ready {
+    animation: none;
+  }
+}
+
 /* ───────── 꾸미기 효과 설정 (설정 > 화면 설정, stores/cosmetic-fx-store.ts) ─────────
    <html> 에 붙는 클래스로 모든 꾸미기 장식을 한꺼번에 다룬다.
    - cfx-still : 멈춘 그림 — 움직임만 멈추고, 화면을 가로질러 날아다니는 것은 숨긴다
