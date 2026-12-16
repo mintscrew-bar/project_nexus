@@ -62,3 +62,51 @@ export class RoomTierAdjustController {
     return { roleTiers };
   }
 }
+
+/**
+ * 스트리머 개인 페이지에서 하는 티어 조정 (2026-12-17) — 방을 열지 않고도 내 방에서 내전을 뛴 사람의
+ * 라인별 티어를 정해 둔다. 주소는 streamers 아래지만, 저장한 뒤 열려 있는 내 방 화면을 새로 고쳐야 해서
+ * 방 모듈에 둔다(방 정보·방 소켓이 여기 있다).
+ */
+@Controller("streamers/me/tier-adjustments")
+@UseGuards(JwtAuthGuard)
+export class StreamerTierAdjustController {
+  constructor(
+    private readonly adjustments: HostTierAdjustmentService,
+    private readonly roomService: RoomService,
+    private readonly roomGateway: RoomGateway,
+  ) {}
+
+  /** GET /api/streamers/me/tier-adjustments — 내가 정해 둔 조정 전부(userId 별) */
+  @Get()
+  list(@CurrentUser("sub") userId: string) {
+    return this.adjustments.listForHost(userId);
+  }
+
+  /**
+   * PUT /api/streamers/me/tier-adjustments/:userId — 한 명의 라인별 티어를 정한다(전부 비우면 지움).
+   * 그 사람이 지금 내 방에 들어와 있으면 그 방에도 새 방 정보를 보낸다.
+   */
+  @Put(":userId")
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  async set(
+    @Param("userId") targetUserId: string,
+    @CurrentUser("sub") userId: string,
+    @Body() dto: SetTierAdjustmentDto,
+  ) {
+    const { roleTiers, openRoomIds } = await this.adjustments.setForHost(
+      userId,
+      targetUserId,
+      dto.roleTiers,
+    );
+    for (const roomId of openRoomIds) {
+      try {
+        const room = await this.roomService.getRoomById(roomId);
+        this.roomGateway.server.to(roomId).emit("room-updated", room);
+      } catch {
+        // 알림 실패는 저장 결과에 영향을 주지 않는다 — 다음 갱신 때 반영된다
+      }
+    }
+    return { roleTiers };
+  }
+}

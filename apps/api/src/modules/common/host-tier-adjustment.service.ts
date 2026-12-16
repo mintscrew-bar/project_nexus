@@ -35,12 +35,16 @@ const APEX_TIERS = new Set(["MASTER", "GRANDMASTER", "CHALLENGER"]);
 const RANKS = new Set(["I", "II", "III", "IV"]);
 /** 인증 스트리머 여부를 기억해 두는 시간 — 방 정보는 자주 읽힌다 */
 const VERIFIED_TTL_MS = 60_000;
+/** 개인 페이지에서 조정했을 때 화면을 새로 고쳐 줄 열린 방 수 — 방장 한 명이 동시에 여는 방은 많지 않다 */
+const OPEN_ROOMS_TO_REFRESH = 5;
 
 /**
  * 스트리머 방 전용 라인별 티어 조정 (2026-12-16 사용자 결정).
  *
  * 인증 스트리머가 자기 방 참가자의 라인별 티어를 정해 두면, **그 스트리머가 연 모든 방에서** 화면 표시와
  * 계산(자동 밸런스·팀 합계)에 그 값이 쓰인다. 다른 사람의 방과 본인 프로필에는 영향이 없다.
+ * 조정하는 곳은 둘 — 방 로비(setForRoom, 지금 그 방 참가자)와 스트리머 개인 페이지의 참가자 표
+ * (setForHost, 내 방에서 내전을 뛴 사람. 2026-12-17 추가).
  * 방을 읽은 직후 계정 객체에 덮어씌우는 방식이라(applyToRoom), 그 뒤의 코드는 조정을 따로 알 필요가 없다:
  * 계정의 roleTiers 와 balanceScores 가 조정된 값으로 바뀌어 있고, 어느 라인이 조정됐는지만 표시가 붙는다.
  */
@@ -174,11 +178,86 @@ export class HostTierAdjustmentService {
     }
 
     const roleTiers = this.parse(input);
+    await this.save(hostId, targetUserId, roleTiers);
+    return roleTiers;
+  }
+
+  /** 내가(스트리머) 정해 둔 조정 전부 — userId 별. 개인 페이지의 참가자 표가 쓴다 */
+  async listForHost(
+    hostId: string,
+  ): Promise<Record<string, AdjustedRoleTiers>> {
+    const rows = await this.prisma.hostTierAdjustment.findMany({
+      where: { hostId },
+      select: { targetUserId: true, roleTiers: true },
+    });
+    return Object.fromEntries(
+      rows.map((row: (typeof rows)[number]) => [
+        row.targetUserId,
+        this.read(row.roleTiers),
+      ]),
+    );
+  }
+
+  /**
+   * 스트리머가 개인 페이지에서 한 명의 라인별 티어를 정한다(방을 열어 두지 않아도 된다). 전부 비우면 지운다.
+   * 대상은 **내 방에서 내전을 뛴 적이 있는 사람**이거나 지금 내 방에 들어와 있는 사람이어야 한다 —
+   * 아무 회원에게나 값을 매겨 둘 수는 없다.
+   * 그 사람이 지금 들어와 있는 내 방 번호를 같이 돌려준다(부른 쪽이 그 방 화면을 새로 고친다).
+   */
+  async setForHost(
+    hostId: string,
+    targetUserId: string,
+    input: unknown,
+  ): Promise<{ roleTiers: AdjustedRoleTiers; openRoomIds: string[] }> {
+    if (!(await this.canAdjust(hostId))) {
+      throw new ForbiddenException(
+        "티어 조정은 채널 인증을 마친 스트리머만 쓸 수 있어요.",
+      );
+    }
+    const roleTiers = this.parse(input);
+    const openRooms = await this.prisma.room.findMany({
+      where: {
+        hostId,
+        status: { not: "COMPLETED" },
+        participants: { some: { userId: targetUserId } },
+      },
+      select: { id: true },
+      take: OPEN_ROOMS_TO_REFRESH,
+    });
+    const openRoomIds = openRooms.map((room: { id: string }) => room.id);
+
+    // 지우는 것은 대상을 따지지 않는다 — 내가 남긴 조정은 언제든 걷을 수 있어야 한다
+    if (Object.keys(roleTiers).length > 0 && openRoomIds.length === 0) {
+      const played = await this.prisma.match.findFirst({
+        where: {
+          roomHostId: hostId,
+          isInternal: true,
+          status: "COMPLETED",
+          rosterSnapshots: { some: { userId: targetUserId } },
+        },
+        select: { id: true },
+      });
+      if (!played) {
+        throw new BadRequestException(
+          "내 방에서 내전을 뛴 사람만 조정할 수 있어요.",
+        );
+      }
+    }
+    await this.save(hostId, targetUserId, roleTiers);
+    return { roleTiers, openRoomIds };
+  }
+
+  /** 조정을 저장한다 — 라인이 하나도 없으면 지운다 */
+  private async save(
+    hostId: string,
+    targetUserId: string,
+    roleTiers: AdjustedRoleTiers,
+  ): Promise<void> {
     if (Object.keys(roleTiers).length === 0) {
       await this.prisma.hostTierAdjustment.deleteMany({
         where: { hostId, targetUserId },
       });
-      return {};
+      return;
     }
     // 점수는 비워 둔다 — 다음에 방을 읽을 때 새 조정으로 다시 계산해 채운다
     const data = {
@@ -192,7 +271,6 @@ export class HostTierAdjustmentService {
       create: { hostId, targetUserId, ...data },
       update: data,
     });
-    return roleTiers;
   }
 
   /**

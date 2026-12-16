@@ -60,8 +60,11 @@ describe("HostTierAdjustmentService", () => {
           hostId: "host",
           participants: [{ id: "p1", userId: "u1" }],
         }),
+        findMany: jest.fn().mockResolvedValue([]),
       },
       riotAccount: { findFirst: jest.fn().mockResolvedValue({ id: "riot-1" }) },
+      // 개인 페이지 조정용 — 내 방에서 뛴 내전 기록, 지금 열려 있는 내 방
+      match: { findFirst: jest.fn().mockResolvedValue({ id: "match-1" }) },
       hostTierAdjustment: {
         findMany: jest.fn().mockResolvedValue([]),
         upsert: jest.fn().mockResolvedValue({}),
@@ -154,6 +157,83 @@ describe("HostTierAdjustmentService", () => {
         where: { hostId: "host", targetUserId: "u1" },
       });
       expect(prisma.hostTierAdjustment.upsert).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("listForHost — 스트리머 개인 페이지", () => {
+    it("내가 정해 둔 조정을 전부 userId 별로 돌려준다", async () => {
+      prisma.hostTierAdjustment.findMany.mockResolvedValue([
+        row(),
+        row({
+          id: "adj-2",
+          targetUserId: "u2",
+          roleTiers: { TOP: { tier: "MASTER", rank: null, lp: 50 } },
+        }),
+      ]);
+      await expect(service.listForHost("host")).resolves.toEqual({
+        u1: { MID: { tier: "DIAMOND", rank: "II", lp: null } },
+        u2: { TOP: { tier: "MASTER", rank: null, lp: 50 } },
+      });
+      expect(prisma.hostTierAdjustment.findMany.mock.calls[0][0].where).toEqual(
+        { hostId: "host" },
+      );
+    });
+  });
+
+  describe("setForHost — 스트리머 개인 페이지에서 조정", () => {
+    const tiers = { MID: { tier: "DIAMOND", rank: "II" } };
+
+    it("인증 스트리머가 아니면 조정할 수 없다", async () => {
+      prisma.streamerProfile.findFirst.mockResolvedValue(null);
+      await expect(service.setForHost("host", "u1", tiers)).rejects.toThrow(
+        ForbiddenException,
+      );
+      expect(prisma.hostTierAdjustment.upsert).not.toHaveBeenCalled();
+    });
+
+    it("내 방에서 내전을 뛴 사람이면 방에 없어도 저장한다", async () => {
+      const result = await service.setForHost("host", "u1", tiers);
+      // 내가 방장이었던, 끝난 내전의 명단에 그 사람이 있는지 본다
+      const where = prisma.match.findFirst.mock.calls[0][0].where;
+      expect(where.roomHostId).toBe("host");
+      expect(where.rosterSnapshots).toEqual({ some: { userId: "u1" } });
+      const call = prisma.hostTierAdjustment.upsert.mock.calls[0][0];
+      expect(call.where).toEqual({
+        hostId_targetUserId: { hostId: "host", targetUserId: "u1" },
+      });
+      expect(call.update.balanceScoreVersion).toBeNull();
+      expect(result).toEqual({
+        roleTiers: { MID: { tier: "DIAMOND", rank: "II", lp: null } },
+        openRoomIds: [],
+      });
+    });
+
+    it("지금 내 방에 들어와 있는 사람은 뛴 기록이 없어도 조정할 수 있고, 그 방 번호를 돌려준다", async () => {
+      prisma.match.findFirst.mockResolvedValue(null);
+      prisma.room.findMany.mockResolvedValue([{ id: "room-1" }]);
+      const result = await service.setForHost("host", "u1", tiers);
+      expect(prisma.hostTierAdjustment.upsert).toHaveBeenCalled();
+      expect(result.openRoomIds).toEqual(["room-1"]);
+      const where = prisma.room.findMany.mock.calls[0][0].where;
+      expect(where.hostId).toBe("host");
+      expect(where.participants).toEqual({ some: { userId: "u1" } });
+    });
+
+    it("내 방에서 뛴 적도 없고 지금 내 방에도 없는 사람은 조정할 수 없다", async () => {
+      prisma.match.findFirst.mockResolvedValue(null);
+      await expect(service.setForHost("host", "u9", tiers)).rejects.toThrow(
+        BadRequestException,
+      );
+      expect(prisma.hostTierAdjustment.upsert).not.toHaveBeenCalled();
+    });
+
+    it("라인을 전부 비우면 조정을 지운다", async () => {
+      const result = await service.setForHost("host", "u1", { MID: null });
+      expect(prisma.hostTierAdjustment.deleteMany).toHaveBeenCalledWith({
+        where: { hostId: "host", targetUserId: "u1" },
+      });
+      expect(prisma.hostTierAdjustment.upsert).not.toHaveBeenCalled();
+      expect(result.roleTiers).toEqual({});
     });
   });
 

@@ -4,7 +4,10 @@ import { RoomNudgeController } from "./room-nudge.controller";
 import { RoomNudgeService } from "./room-nudge.service";
 import { RoomInviteController } from "./room-invite.controller";
 import { RoomInviteService } from "./room-invite.service";
-import { RoomTierAdjustController } from "./room-tier-adjust.controller";
+import {
+  RoomTierAdjustController,
+  StreamerTierAdjustController,
+} from "./room-tier-adjust.controller";
 import { RoomService } from "./room.service";
 import { RoomGateway } from "./room.gateway";
 import { SnakeDraftService } from "./snake-draft.service";
@@ -37,6 +40,7 @@ import { NotificationModule } from "../notification/notification.module";
     RoomNudgeController,
     RoomInviteController,
     RoomTierAdjustController,
+    StreamerTierAdjustController,
   ],
   providers: [
     RoomService,
