@@ -3,7 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Lock } from "lucide-react";
+import { Lock, Plus } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { getRoomEntry } from "@/components/domain/room-entry";
 import { useFriendIds } from "@/components/desktop-shell/DesktopRoomCard";
@@ -22,31 +22,8 @@ const AVATAR_FALLBACK = "/images/placeholders/non-avatar-256.png";
 const ROOMS_SHOWN = 6;
 /** 한 칸에 얼굴을 몇 명까지 — 넘으면 「+N」 */
 const FACES_SHOWN = 4;
-/** 방이 이 수 이하면 「새 내전 열기」 네 칸을 같이 보여 준다 — 평소(방 0~1개)에 홈이 비지 않게 */
+/** 방이 이 수 이하면 방 칸 자리에 「새 내전 열기」 칸을 같이 놓는다 — 평소(방 0~1개)에 홈이 비지 않게 */
 const FEW_ROOMS = 2;
-
-/**
- * 방을 만들 때 고르는 팀 구성 방식 네 가지 — 누르면 그 방식이 골라진 채 방 만들기 창이 열린다.
- * 설명은 가이드(팀 구성 방식)·랜딩과 같은 내용을 한 줄로 줄였다.
- */
-const NEW_ROOM_MODES = [
-  { mode: "AUCTION", name: "경매", text: "팀장이 포인트로 선수 입찰" },
-  {
-    mode: "SNAKE_DRAFT",
-    name: "스네이크 드래프트",
-    text: "팀장이 번갈아 한 명씩 지명",
-  },
-  {
-    mode: "AUTO_BALANCE",
-    name: "자동 밸런스",
-    text: "티어와 내전 기록으로 자동 편성",
-  },
-  {
-    mode: "MANUAL_TEAM",
-    name: "자유 팀 선택",
-    text: "로비에서 직접 팀 고르기",
-  },
-] as const;
 
 /** 방이 열린 지 얼마나 됐는지 — 며칠 묵은 방인지 숨기지 않는다 */
 function openedAgo(iso?: string | null) {
@@ -62,7 +39,7 @@ function openedAgo(iso?: string | null) {
 /**
  * 앱 홈 「열린 내전」(2026-12-16 다시 짬) — 방을 한 줄에 두 칸씩, 누가 들어와 있는지 얼굴까지.
  * 큰 칸 하나에 방 하나를 포스터처럼 띄우던 것(HomeHero)은 평소 방이 0~1개라 화면 절반이 비어 보였다.
- * 방이 적을 때는 그 아래에 팀 구성 방식 네 칸을 두어 바로 방을 열 수 있게 한다.
+ * 방이 적거나 홀수 개면 방 칸과 같은 자리에 점선 「새 내전 열기」 칸을 놓는다(누르면 방 만들기 창).
  */
 export function RoomBoard({
   rooms,
@@ -74,7 +51,9 @@ export function RoomBoard({
   loaded: boolean;
   currentUserId?: string;
 }) {
-  const few = rooms.length <= FEW_ROOMS;
+  const shown = rooms.slice(0, ROOMS_SHOWN);
+  // 방이 적거나, 두 칸씩 놓고 옆 칸이 남으면 그 자리에 「새 내전 열기」 칸 — 아니면 제목 줄에 단추
+  const slot = rooms.length <= FEW_ROOMS || shown.length % 2 === 1;
 
   return (
     <HomeSection
@@ -83,9 +62,9 @@ export function RoomBoard({
       count={rooms.length > 0 ? `${rooms.length}개` : undefined}
       moreHref="/lol/tournaments"
       actions={
-        few ? undefined : (
+        slot ? undefined : (
           <Link
-            href="/lol/tournaments?create=AUCTION"
+            href={NEW_ROOM_HREF}
             className="whitespace-nowrap rounded-md bg-bg-tertiary px-3 py-1.5 text-xs font-extrabold text-text-primary transition-colors hover:bg-bg-elevated"
           >
             방 만들기
@@ -93,63 +72,66 @@ export function RoomBoard({
         )
       }
     >
-      {rooms.length > 0 ? (
+      {loaded || rooms.length > 0 ? (
         <ul className="grid grid-cols-2 gap-1.5">
-          {rooms.slice(0, ROOMS_SHOWN).map((room) => (
+          {shown.map((room) => (
             <li key={room.id} className="min-w-0">
               <RoomCard room={room} currentUserId={currentUserId} />
             </li>
           ))}
+          {slot && (
+            // 방이 홀수면 남는 옆 칸을, 짝수(0·2개)면 한 줄을 통째로 쓴다
+            <li
+              className={cn("min-w-0", shown.length % 2 === 0 && "col-span-2")}
+            >
+              <NewRoomSlot empty={rooms.length === 0} />
+            </li>
+          )}
         </ul>
       ) : (
         <p className="rounded-lg bg-bg-tertiary px-4 py-3.5 text-[13px] text-text-muted">
-          {loaded
-            ? "지금 열린 내전이 없어요. 아래에서 방식을 골라 바로 열 수 있어요."
-            : "내전 불러오는 중…"}
+          내전 불러오는 중…
         </p>
-      )}
-
-      {few && (
-        <div data-home-new-room className="mt-3">
-          <p className="mb-1.5 text-xs font-bold text-text-muted">
-            새 내전 열기
-          </p>
-          <div className="grid grid-cols-4 gap-1.5">
-            {NEW_ROOM_MODES.map((m) => (
-              <Link
-                key={m.mode}
-                href={`/lol/tournaments?create=${m.mode}`}
-                className="group rounded-lg bg-bg-tertiary px-3 py-2.5 transition-colors hover:bg-bg-elevated"
-              >
-                <span className="flex items-center gap-1.5 text-[13px] font-extrabold text-text-primary">
-                  <i
-                    aria-hidden
-                    className={cn(
-                      "h-2 w-2 rounded-full",
-                      MODE_DOT[m.mode] ?? "bg-white/40",
-                    )}
-                  />
-                  {m.name}
-                </span>
-                <span className="mt-0.5 block truncate text-[11.5px] text-text-muted">
-                  {m.text}
-                </span>
-              </Link>
-            ))}
-          </div>
-        </div>
       )}
     </HomeSection>
   );
 }
 
-/** 방식 칸 앞의 작은 점 — 방 줄의 방식 칸 색과 같은 계열 */
-const MODE_DOT: Record<string, string> = {
-  AUCTION: "bg-rose-400",
-  SNAKE_DRAFT: "bg-emerald-400",
-  AUTO_BALANCE: "bg-blue-400",
-  MANUAL_TEAM: "bg-white/40",
-};
+/** 방 만들기 창을 바로 여는 주소(내전 목록의 ?create) */
+const NEW_ROOM_HREF = "/lol/tournaments?create=1";
+
+/**
+ * 「새 내전 열기」 칸 — 방 칸과 같은 자리·같은 높이의 빈 방. 점선 테두리에 더하기.
+ * 누르면 방 만들기 창이 열린다(팀 구성 방식은 그 창에서 고른다 — 칸 안에 방식 단추를 넣었다가 뺐다).
+ */
+function NewRoomSlot({ empty }: { empty: boolean }) {
+  return (
+    <Link
+      href={NEW_ROOM_HREF}
+      data-home-new-room
+      className="group grid h-[72px] grid-cols-[68px_minmax(0,1fr)_auto] items-center overflow-hidden rounded-lg border border-dashed border-white/[0.14] transition-colors hover:border-white/30 hover:bg-white/[0.03]"
+    >
+      <span className="grid h-full place-items-center text-text-muted transition-colors group-hover:text-text-primary">
+        <Plus className="h-5 w-5" aria-hidden />
+      </span>
+      <span className="min-w-0 pr-3">
+        <span className="block truncate text-[14.5px] font-extrabold leading-tight text-text-primary">
+          {empty ? "지금 열린 내전이 없어요" : "새 내전 열기"}
+        </span>
+        <span className="mt-1.5 block truncate text-[12px] text-text-muted">
+          {empty
+            ? "방을 열고 친구를 불러 보세요. 10명부터 40명까지 열 수 있어요."
+            : "10명부터 40명까지 열 수 있어요"}
+        </span>
+      </span>
+      <span className="pr-2.5">
+        <span className="block whitespace-nowrap rounded-md bg-white/10 px-3 py-2 text-[12.5px] font-extrabold text-text-primary transition-colors group-hover:bg-accent-primary group-hover:text-white">
+          방 만들기
+        </span>
+      </span>
+    </Link>
+  );
+}
 
 /**
  * 방 한 칸 — 앞에 방식, 가운데 윗줄에 이름과 인원 · 아랫줄에 방장·열린 지와 들어와 있는 얼굴, 끝에 들어가기.

@@ -3,6 +3,7 @@
 import { Suspense, useEffect } from "react";
 import { usePathname } from "next/navigation";
 import { useFriendStore } from "@/stores/friend-store";
+import { useAuthStore } from "@/stores/auth-store";
 import { holdAppFrame } from "@/lib/desktop-frame";
 import { DesktopWelcome } from "./welcome/DesktopWelcome";
 import { DesktopTitleBar } from "./DesktopTitleBar";
@@ -11,13 +12,23 @@ import { useDesktopAutoRoute } from "./useDesktopAutoRoute";
 import { useGamePause } from "./useGamePause";
 import { useDiagReport } from "./useDiagReport";
 
-/** 넓은 화면이 필요한 곳 — 들어오면 친구창을 접어 둔다(친구 버튼으로 다시 펼침) */
+/** 친구창 폭(px) — FriendsPanel 앱 모드 폭(w-72)·FloatingDmPanel 위치와 같다 */
+const SOCIAL_WIDTH = 288;
+/** 넓은 화면이 필요한 곳 — 여기서는 친구창을 접어 두고 본문이 끝까지 쓴다 */
 const ROUTES_HIDING_SOCIAL = ["/settings/broadcast", "/streaming"];
+/**
+ * 경매 화면(/lol/auction/방) — 세 칸(팀 요약 · 매물과 입찰 · 남은 매물과 채팅)이 본문 1208px 에 맞춰 짜여 있어
+ * 920px 에서는 가운데가 찌그러진다(지표 글자가 낱자로 꺾인다). 경매 중에는 친구창을 접어 둔다.
+ */
+const AUCTION_ROUTE = /^\/[^/]+\/auction\//;
+const hidesSocial = (pathname: string) =>
+  ROUTES_HIDING_SOCIAL.some((r) => pathname.startsWith(r)) ||
+  AUCTION_ROUTE.test(pathname);
 
 /**
  * 데스크톱 앱 틀 — 제목 표시줄·왼쪽 메뉴를 겹쳐 그리고, 본문 여백은 CSS(.nexus-desktop)가 준다.
- * 친구창(FriendsPanel 앱 모드)은 자리를 차지하지 않고, 제목 표시줄 친구 버튼으로 본문 위에 겹쳐 연다.
- * 홈에서만 오른쪽 자리에 붙어 있다(2026-12-16) — 홈 밖에서는 닫힌 채로 시작한다.
+ * 친구창(FriendsPanel 앱 모드)은 오른쪽에 늘 붙어 있고 본문이 그만큼 자리를 비운다(2026-12-16 —
+ * 12-09 부터는 친구 버튼으로 겹쳐 여는 패널이었다. 그 버튼은 없앴다).
  * (docs/features/2026-12-07-desktop-app-shell-design.md)
  */
 export function DesktopShell() {
@@ -27,16 +38,26 @@ export function DesktopShell() {
 
   // 넓은 화면이 필요한 곳에선 친구창을 접어 둔다
   const pathname = usePathname();
-  // 친구창은 홈에서만 오른쪽 자리에 붙어 있고(펴진 채), 다른 화면에서는 닫힌 채로 시작해 겹쳐 연다.
-  // 홈에 들어올 때 펴고 홈을 나갈 때 접는다 — 켤 때 홈이 아니면 닫힌 채
-  const onHome = pathname === "/desktop";
+  // 친구창은 늘 펴진 채 — 겹쳐 여닫던 때의 열림 상태(isOpen)를 그대로 써서 대화창 등이 그 옆에 놓인다
   useEffect(() => {
-    useFriendStore.setState({ isOpen: onHome });
-  }, [onHome]);
+    useFriendStore.setState({ isOpen: true });
+  }, []);
+  // 친구창 자리 — 로그인했고 이 화면에서 접어 두지 않았을 때만 본문 오른쪽을 비운다
+  // (로그아웃이면 친구창이 없어 빈 칸이 된다)
+  const loggedIn = useAuthStore((s) => s.isAuthenticated);
+  const routeHidden = useFriendStore((s) => s.routeHidden);
   useEffect(() => {
-    useFriendStore
-      .getState()
-      .setRouteHidden(ROUTES_HIDING_SOCIAL.some((r) => pathname.startsWith(r)));
+    const root = document.documentElement;
+    root.style.setProperty(
+      "--nx-social",
+      loggedIn && !routeHidden ? `${SOCIAL_WIDTH}px` : "0px",
+    );
+    return () => {
+      root.style.removeProperty("--nx-social");
+    };
+  }, [loggedIn, routeHidden]);
+  useEffect(() => {
+    useFriendStore.getState().setRouteHidden(hidesSocial(pathname));
   }, [pathname]);
 
   // 게임이 끝나면 결과 화면으로(입력 중이면 알림만)

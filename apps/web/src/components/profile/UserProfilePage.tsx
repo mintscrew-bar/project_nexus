@@ -902,9 +902,11 @@ export default function UserProfilePage() {
           </div>
         ))}
       </div>
-      {/* 라인별 점수(팀 나누기 기준) + 같은 기준의 능력치 — 서로 어긋나지 않는다 */}
-      <div className="grid items-center gap-4 rounded-xl border border-bg-tertiary bg-bg-secondary p-4 md:grid-cols-[280px_minmax(0,1fr)]">
-        <div className="flex flex-col items-center">
+      {/* 라인별 점수(팀 나누기 기준) + 같은 기준의 능력치 — 서로 어긋나지 않는다.
+          옆에 놓을 자리(능력치 260px)가 안 나오면 아래로 내린다 — 화면 폭이 아니라 이 칸 폭을 따른다.
+          앱은 친구창이 붙어 본문이 920px 라 화면 폭 기준(md)으로 나란히 두면 능력치가 190px 로 찌그러졌다 */}
+      <div className="flex flex-wrap items-center gap-4 rounded-xl border border-bg-tertiary bg-bg-secondary p-4">
+        <div className="flex w-full flex-col items-center md:w-[280px]">
           <h3 className="self-start text-sm font-bold text-text-primary">
             라인별 점수
           </h3>
@@ -917,7 +919,9 @@ export default function UserProfilePage() {
             />
           </div>
         </div>
-        <LaneAbilityPanel userId={userId} />
+        <div className="min-w-[260px] flex-1">
+          <LaneAbilityPanel userId={userId} />
+        </div>
       </div>
       {auctionCard}
     </div>

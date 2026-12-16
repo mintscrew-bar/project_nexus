@@ -1,10 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { Minus, RotateCw, Square, Users, X } from "lucide-react";
+import { Minus, RotateCw, Square, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useDesktopBridge } from "@/hooks/useDesktopBridge";
-import { useFriendStore } from "@/stores/friend-store";
 import { useAuthStore } from "@/stores/auth-store";
 import { MedalChip } from "@/components/cosmetics/MedalChip";
 import { lcuStatusLabel } from "./lcu-status-label";
@@ -18,14 +17,12 @@ const TONE_DOT: Record<"ok" | "wait" | "live", string> = {
 
 /**
  * 앱 틀 제목 표시줄 — 기본 제목 표시줄을 끈 대신 넥서스식으로 그린다.
- * 빈 곳을 끌면 창이 움직이고, 두 번 누르면 최대화. 오른쪽에 친구창·창 버튼.
+ * 빈 곳을 끌면 창이 움직이고, 두 번 누르면 최대화. 오른쪽에 메달·창 버튼(친구창은 늘 붙어 있어 버튼이 없다).
  */
 export function DesktopTitleBar() {
   const { bridge, status, error } = useDesktopBridge();
   const label = lcuStatusLabel(status, error);
-  const socialOpen = useFriendStore((s) => s.isOpen && !s.routeHidden);
-  const toggleSocial = useFriendStore((s) => s.togglePanel);
-  // 로그아웃이면 친구창이 없다 — 버튼도 숨긴다
+  // 로그아웃이면 메달 칩을 숨긴다
   const loggedIn = useAuthStore((s) => s.isAuthenticated);
   // 본체가 받아 둔 새 버전 — 밴픽·게임 중이 아니면 「다시 시작」 버튼
   const updateVersion = updateNoticeVersion(status, !!bridge?.installUpdate);
@@ -85,22 +82,8 @@ export function DesktopTitleBar() {
       )}
 
       <div className="ml-auto flex h-10 items-stretch">
-        {/* 메달(출석·상점) — 웹 헤더처럼 친구 버튼 왼쪽. 누르면 출석·내역·상점 가기 창 */}
+        {/* 메달(출석·상점) — 누르면 출석·내역·상점 가기 창 */}
         {loggedIn && <MedalChip compact />}
-        {loggedIn && (
-          <button
-            type="button"
-            aria-label="친구창"
-            aria-pressed={socialOpen}
-            onClick={toggleSocial}
-            className={cn(
-              "grid w-11 place-items-center transition-colors hover:bg-bg-tertiary",
-              socialOpen ? "text-accent-primary" : "text-text-secondary",
-            )}
-          >
-            <Users className="h-4 w-4" />
-          </button>
-        )}
         <button
           type="button"
           aria-label="최소화"

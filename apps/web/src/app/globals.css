@@ -2846,7 +2846,7 @@ html.cfx-off .nfx-root {
  * 한 화면 높이를 쓰는 화면(h-dvh·min-h-dvh)은 제목 표시줄만큼 줄인다.
  */
 .nexus-desktop body {
-  padding: 40px 0 0 72px;
+  padding: 40px var(--nx-social, 0px) 0 72px;
   background: rgb(var(--color-bg-primary));
 }
 .nexus-desktop .h-dvh {
@@ -2867,14 +2867,15 @@ html.cfx-off .nfx-root {
 .nexus-desktop [data-app-overlay] {
   top: 40px;
   left: 72px;
+  /* 친구창 자리도 덮지 않는다 */
+  right: var(--nx-social, 0px);
 }
-/* 친구창 — 본문 위에 겹쳐 뜨는 패널 */
+/*
+ * 친구창 — 오른쪽에 늘 붙어 있는 자리(2026-12-16 사용자 결정: 제목 표시줄 친구 버튼을 없애고 모든 화면에 고정).
+ * 본문은 그 폭(--nx-social, 앱 틀이 로그인했을 때 288px 로 둔다)만큼 오른쪽을 비운다 → 본문 1280−72−288 = 920px.
+ * 12-09~12-16 사이에는 본문 위에 겹쳐 여는 패널이었다(본문 1208px).
+ */
 .nexus-desktop [data-desktop-social] {
-  box-shadow: -18px 0 40px rgb(0 0 0 / 0.5);
-}
-/* 앱 홈에서는 자리에 붙어 있다 — 그림자 대신 옅은 선으로 본문과 나눈다 */
-.nexus-desktop [data-desktop-social="docked"] {
-  box-shadow: none;
   border-left: 1px solid rgb(255 255 255 / 0.06);
 }
 /* 본문은 왼쪽 위가 둥근 패널 — 메뉴·제목 표시줄(가장 어두운 바탕)과 나뉜다 */
