@@ -2708,143 +2708,72 @@ html.game-still *::after {
   animation-play-state: paused !important;
 }
 
-/* ───────── 로비 참가자 카드: 「준비 완료」 홀로그램 글자 (2026-12-16) ─────────
-   띠나 상자 없이 「/// 준비 완료 ///」 만 공중에 투영된 것처럼 초록으로 빛난다
-   (사용자: 무지갯빛 포일이 아니라 사이버펑크의 현장 홀로그램, 띠는 없애고 글자와 /// 로, 색은 초록).
-   - 글자: 초록 바탕에 밝은 빛이 왼쪽에서 오른쪽으로 한 번씩 훑고 지나간다. 가는 주사선이 깔리고 전체가 살짝 기울어 있다
-   - 빗금: 세 가닥이 글자 쪽으로 갈수록 진하고, 왼쪽에서 오른쪽으로 차례로 켜진다
-   - 번짐은 옅게 한 겹만(진하면 글자가 뭉개진다), 옆으로 어긋난 청록 잔상을 아주 조금
-   - 꾸미기 효과 설정(cfx-still)·게임 중 멈춤(game-still)·움직임 줄이기 설정이면 멈춘다(글자는 남는다) */
-@keyframes nx-holo-shine {
-  0%,
-  55% {
-    background-position:
-      130% 0,
-      0 0;
+/* ───────── 로비 참가자 카드: 「준비 완료」 경고 테이프 (2026-12-16) ─────────
+   준비한 카드의 아래쪽을 초록 테이프가 비스듬히 가로지른다. 띠 안에서 「준비 완료 ///」가 이어져 옆으로
+   천천히 흐르고, 준비하는 순간 도장 찍히듯 튀어나온다(랜딩 카드의 「낙찰」 도장과 같은 움직임).
+   사용자와 홀로그램 글자·도장·켜지는 테두리 등 여러 안을 견줘 보고 고른 모양이다.
+   - 글자 흐름은 transform 으로만 민다(40명 방은 띠가 수십 개다)
+   - 꾸미기 효과 설정(cfx-still)·게임 중 멈춤(game-still)·움직임 줄이기 설정이면 멈춘다(띠는 남는다) */
+@keyframes nx-ready-tape-in {
+  from {
+    transform: rotate(-6deg) scale(0);
   }
-  100% {
-    background-position:
-      -40% 0,
-      0 0;
+  to {
+    transform: rotate(-6deg) scale(1);
   }
 }
-@keyframes nx-holo-chase {
-  0%,
-  100% {
-    opacity: var(--dim);
-  }
-  12% {
-    opacity: 1;
-  }
-  40% {
-    opacity: var(--dim);
+@keyframes nx-ready-tape-run {
+  to {
+    transform: translateX(-50%);
   }
 }
-@keyframes nx-holo-flicker {
-  0%,
-  41%,
-  43%,
-  78%,
-  80%,
-  100% {
-    opacity: 1;
-  }
-  42% {
-    opacity: 0.6;
-  }
-  79% {
-    opacity: 0.84;
-  }
+.nx-ready-tape {
+  position: absolute;
+  left: -12px;
+  right: -12px;
+  bottom: 18px;
+  z-index: 3;
+  overflow: hidden;
+  padding: 4px 0;
+  font-size: 13px;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+  color: #052812;
+  background: rgb(74 222 128);
+  /* 위아래 진한 선 — 테이프 가장자리 */
+  box-shadow:
+    inset 0 2px 0 rgb(5 40 18 / 0.85),
+    inset 0 -2px 0 rgb(5 40 18 / 0.85),
+    0 10px 18px -8px rgb(0 0 0 / 0.8);
+  transform: rotate(-6deg);
+  animation: nx-ready-tape-in 0.24s cubic-bezier(0.2, 1.6, 0.4, 1) both;
 }
-.nx-holo-ready {
-  --holo: 62 230 126;
+.nx-ready-tape__run {
+  display: inline-flex;
+  width: max-content;
+  animation: nx-ready-tape-run 10s linear infinite;
+}
+.nx-ready-tape__run > span,
+.nx-ready-tape__run > span > span {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  font-weight: 800;
-  letter-spacing: 0.1em;
-  white-space: nowrap;
-  transform: skewX(-9deg);
-  filter: drop-shadow(1px 0 0 rgb(120 240 255 / 0.35))
-    drop-shadow(0 0 5px rgb(var(--holo) / 0.55));
-  animation: nx-holo-flicker 7s steps(1, end) infinite;
 }
-/* 글자 — 초록 위로 밝은 빛이 훑는다(첫 겹), 그 아래 위에서 아래로 옅어지는 초록(둘째 겹) */
-.nx-holo-word {
-  color: transparent;
-  background:
-    linear-gradient(
-        100deg,
-        transparent 40%,
-        rgb(255 255 255 / 0.95) 50%,
-        transparent 60%
-      )
-      130% 0 / 260% 100% no-repeat,
-    linear-gradient(
-      180deg,
-      rgb(176 255 204),
-      rgb(var(--holo)) 62%,
-      rgb(38 196 104)
-    );
-  -webkit-background-clip: text;
-  background-clip: text;
-  -webkit-mask-image: repeating-linear-gradient(
-    180deg,
-    #000 0 2px,
-    rgb(0 0 0 / 0.72) 2px 3px
-  );
-  mask-image: repeating-linear-gradient(
-    180deg,
-    #000 0 2px,
-    rgb(0 0 0 / 0.72) 2px 3px
-  );
-  animation: nx-holo-shine 3.6s ease-in-out infinite;
+/* 글자 사이 빗금 */
+.nx-ready-tape__run i {
+  margin: 0 9px;
+  font-style: normal;
+  font-weight: 900;
+  letter-spacing: -0.06em;
+  opacity: 0.75;
 }
-/* 빗금 세 가닥 — 글자에서 멀수록 옅다 */
-.nx-holo-slash {
-  display: inline-flex;
-  gap: 3px;
-}
-.nx-holo-slash b {
-  --dim: 0.3;
-  width: 2.5px;
-  height: 10px;
-  border-radius: 1px;
-  background: rgb(var(--holo));
-  transform: skewX(-20deg);
-  opacity: var(--dim);
-  animation: nx-holo-chase 1.8s linear infinite;
-}
-.nx-holo-slash b:nth-child(2) {
-  --dim: 0.55;
-  animation-delay: 0.12s;
-}
-.nx-holo-slash b:nth-child(3) {
-  --dim: 0.85;
-  animation-delay: 0.24s;
-}
-/* 글자 뒤쪽 빗금은 반대로 — 글자에 붙은 쪽이 진하고, 이어서 켜진다 */
-.nx-holo-slash--tail b:nth-child(1) {
-  --dim: 0.85;
-  animation-delay: 0.5s;
-}
-.nx-holo-slash--tail b:nth-child(2) {
-  --dim: 0.55;
-  animation-delay: 0.62s;
-}
-.nx-holo-slash--tail b:nth-child(3) {
-  --dim: 0.3;
-  animation-delay: 0.74s;
-}
-html.cfx-still .nx-holo-ready,
-html.cfx-still .nx-holo-word,
-html.cfx-still .nx-holo-slash b {
+html.cfx-still .nx-ready-tape,
+html.cfx-still .nx-ready-tape__run {
   animation: none !important;
 }
 @media (prefers-reduced-motion: reduce) {
-  .nx-holo-ready,
-  .nx-holo-word,
-  .nx-holo-slash b {
+  .nx-ready-tape,
+  .nx-ready-tape__run {
     animation: none;
   }
 }

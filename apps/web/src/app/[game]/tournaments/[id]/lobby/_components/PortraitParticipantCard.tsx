@@ -110,9 +110,9 @@ export function EmptyPortraitSlot({
  *
  * - 바탕: 카드 장식(CARD_FRAME)이 있으면 그 그림·영상이 카드 전체에. 없으면 아무 무늬 없는 기본 바탕
  * - 테두리: 가는 안쪽 선. 준비하면 초록빛으로 켜진다. 카드 테두리 상품을 달았으면 그 틀이 대신한다
- * - 준비 완료: 띠나 상자 없이 「/// 준비 완료 ///」 글자와 빗금만 공중에 투영된 것처럼 초록으로 빛난다
- *   (globals.css nx-holo-ready)
- * - 준비 전: 그림과 사진을 흑백으로 눌러서, 멀리서 봐도 빛나는 컬러 카드 = 준비한 사람으로 읽힌다
+ * - 준비 완료: 초록 경고 테이프가 카드 아래쪽을 비스듬히 가로지르고, 「준비 완료 ///」가 그 안에서 흐른다
+ *   (globals.css nx-ready-tape — 랜딩 카드의 「낙찰」 도장과 같은 띠)
+ * - 준비 전: 그림과 사진을 흑백으로 눌러서, 멀리서 봐도 테이프가 붙은 컬러 카드 = 준비한 사람으로 읽힌다
  * 왼쪽 색 막대는 쓰지 않는다(CLAUDE.md 규칙). 기능(호버 프로필·친구 추가·강퇴·음성 상태)은 그대로다.
  */
 export function PortraitParticipantCard({
@@ -325,7 +325,7 @@ export function PortraitParticipantCard({
       </div>
 
       {/* 원형 사진 — 준비 전에는 흑백으로 눌러 둔다 */}
-      <div className="mt-4">
+      <div className="mt-7">
         <AvatarDecoration code={avatarFx} size={avatarPx}>
           <div
             className="relative overflow-hidden rounded-full bg-bg-elevated ring-1 ring-white/15"
@@ -407,26 +407,28 @@ export function PortraitParticipantCard({
         </div>
       )}
 
-      {/* 준비 상태 — 띠 없이 글자와 빗금만 빛난다 */}
-      <div className="mb-3 mt-auto flex h-5 items-center justify-center">
-        {p.isReady ? (
-          <span role="status" className="nx-holo-ready text-[12px]">
-            <span className="nx-holo-slash" aria-hidden>
-              <b />
-              <b />
-              <b />
-            </span>
-            <span className="nx-holo-word">준비 완료</span>
-            <span className="nx-holo-slash nx-holo-slash--tail" aria-hidden>
-              <b />
-              <b />
-              <b />
-            </span>
+      {/* 준비 상태 — 준비하면 초록 경고 테이프가 카드 아래쪽을 비스듬히 가로지른다. 띠 안에서
+          「준비 완료 ///」가 이어져 옆으로 흐르고, 준비하는 순간 도장 찍히듯 튀어나온다(globals.css nx-ready-tape).
+          같은 글자 묶음을 두 번 이어 붙여 끊김 없이 흐르게 한다 */}
+      {p.isReady ? (
+        <span role="status" aria-label="준비 완료" className="nx-ready-tape">
+          <span className="nx-ready-tape__run" aria-hidden>
+            {[0, 1].map((half) => (
+              <span key={half}>
+                {[0, 1, 2].map((i) => (
+                  <span key={i}>
+                    준비 완료<i>{"///"}</i>
+                  </span>
+                ))}
+              </span>
+            ))}
           </span>
-        ) : (
+        </span>
+      ) : (
+        <div className="mb-3 mt-auto flex h-5 items-center justify-center">
           <span className="text-[11px] font-bold text-white/40">대기 중</span>
-        )}
-      </div>
+        </div>
+      )}
     </div>
   );
 
