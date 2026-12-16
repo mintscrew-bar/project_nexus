@@ -4,6 +4,7 @@ import { Suspense, useEffect } from "react";
 import { usePathname } from "next/navigation";
 import { useFriendStore } from "@/stores/friend-store";
 import { useAuthStore } from "@/stores/auth-store";
+import { useRoomStore } from "@/stores/room-store";
 import { holdAppFrame } from "@/lib/desktop-frame";
 import { DesktopWelcome } from "./welcome/DesktopWelcome";
 import { DesktopTitleBar } from "./DesktopTitleBar";
@@ -17,14 +18,18 @@ const SOCIAL_WIDTH = 288;
 /** 넓은 화면이 필요한 곳 — 여기서는 친구창을 접어 두고 본문이 끝까지 쓴다 */
 const ROUTES_HIDING_SOCIAL = ["/settings/broadcast", "/streaming"];
 /**
- * 경매 화면(/lol/auction/방) — 세 칸(팀 요약 · 매물과 입찰 · 남은 매물과 채팅)의 가운데가 700px 쯤은 돼야
- * 매물 카드가 다 들어간다(1600×900 에서 친구창 없이 732px). 친구창을 붙이면 옆 칸을 줄여도 580px 라
- * 라인 줄 글자가 낱자로 꺾이고 지표가 입찰 칸 밑으로 깔렸다(2026-12-16 확인). 경매 중에는 친구창을 접어 둔다.
+ * 내전이 시작된 뒤의 화면 — 경매 · 스네이크 드래프트 · 역할 선택 · 대진표. 여기서는 친구창을 숨긴다
+ * (2026-12-16 사용자 결정: "내전 시작하면 친구창 그냥 숨기자"). 로비(모집 중)까지만 친구창이 붙어 있다.
+ * 계기는 경매 화면 — 가운데 칸이 700px 쯤은 돼야 매물 카드가 다 들어가는데(친구창 없이 732px),
+ * 친구창을 붙이면 옆 칸을 줄여도 580px 라 글자가 낱자로 꺾이고 지표가 입찰 칸 밑으로 깔렸다.
  */
-const AUCTION_ROUTE = /^\/[^/]+\/auction\//;
+const IN_GAME_ROUTE =
+  /^\/[^/]+\/(?:(?:auction|draft|role-selection)\/|tournaments\/[^/]+\/bracket)/;
+/** 로비 화면 — 방이 시작됐는지는 방 상태로 본다 */
+const LOBBY_ROUTE = /^\/[^/]+\/tournaments\/[^/]+\/lobby/;
 const hidesSocial = (pathname: string) =>
   ROUTES_HIDING_SOCIAL.some((r) => pathname.startsWith(r)) ||
-  AUCTION_ROUTE.test(pathname);
+  IN_GAME_ROUTE.test(pathname);
 
 /**
  * 데스크톱 앱 틀 — 제목 표시줄·왼쪽 메뉴를 겹쳐 그리고, 본문 여백은 CSS(.nexus-desktop)가 준다.
@@ -57,9 +62,18 @@ export function DesktopShell() {
       root.style.removeProperty("--nx-social");
     };
   }, [loggedIn, routeHidden]);
+  // 로비 화면은 모집 중일 때만 친구창을 둔다 — 자동 밸런스 검토·자유 팀 선택처럼 로비에서 진행되는 단계도
+  // 「내전이 시작된 뒤」다(방 상태가 WAITING 이 아니면 시작된 것)
+  const roomStarted = useRoomStore(
+    (s) => !!s.currentRoom && s.currentRoom.status !== "WAITING",
+  );
   useEffect(() => {
-    useFriendStore.getState().setRouteHidden(hidesSocial(pathname));
-  }, [pathname]);
+    useFriendStore
+      .getState()
+      .setRouteHidden(
+        hidesSocial(pathname) || (LOBBY_ROUTE.test(pathname) && roomStarted),
+      );
+  }, [pathname, roomStarted]);
 
   // 게임이 끝나면 결과 화면으로(입력 중이면 알림만)
   const autoRoute = useDesktopAutoRoute();
