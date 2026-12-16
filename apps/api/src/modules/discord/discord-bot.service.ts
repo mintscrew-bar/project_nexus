@@ -56,6 +56,8 @@ import {
   type RoomProgressSnapshot,
   type RoomProgressStatus,
 } from "./room-progress-panel";
+import { buildFinishedRoomSnapshot } from "./room-finished-snapshot";
+import { resolveWinnerSlot } from "../match/match-roster.util";
 import { roomDisplayName } from "../../common/utils/room-title.util";
 import {
   DEFAULT_GAME,
@@ -133,6 +135,17 @@ const ROOM_NOTIFICATION_TTL_SECONDS = 24 * 60 * 60;
  * 그 뒤로는 손대지 않는다 — 진행 동기화가 끝난 방까지 영원히 훑지 않게 한다.
  */
 const COMPLETED_PANEL_SYNC_WINDOW_MS = 2 * 60 * 60 * 1000;
+/** 지워진 방의 결과 카드를 그릴 때 읽는 끝난 경기 수 상한 — 40인 토너먼트도 이 안에 든다 */
+const FINISHED_ROOM_MATCH_LIMIT = 120;
+/**
+ * 내전이 끝났을 때 그린 결과(스냅샷)를 방이 지워질 때까지 보관하는 자리.
+ * 방이 지워지면 팀·대진 행이 사라져 같은 카드를 다시 계산할 수 없다 — 끝난 순간의 것을 남겨 둔다.
+ */
+const ROOM_FINAL_SNAPSHOT_PREFIX = "discord:room-final:";
+/** 끝난 방이 로비로 돌아가 며칠 열려 있다 지워질 수도 있다 */
+const ROOM_FINAL_SNAPSHOT_TTL_SECONDS = 7 * 24 * 60 * 60;
+/** 저장한 결과보다 이만큼 넘게 나중에 끝난 경기가 있으면 그 결과는 옛 내전의 것이다 */
+const FINAL_SNAPSHOT_STALE_MARGIN_MS = 60 * 1000;
 const DISCORD_EMBED_DESCRIPTION_LIMIT = 4000;
 const RULES_EMBED_DESCRIPTION_LIMIT = 3800;
 const DISCORD_LINE_ROLE_KEYS = ["TOP", "JUNGLE", "MID", "ADC", "SUPPORT"];
@@ -185,6 +198,8 @@ export class DiscordBotService implements OnModuleInit, OnModuleDestroy {
    * 재시작 뒤 첫 동기화에서 한 번씩 다시 그리는 정도는 괜찮다.
    */
   private readonly roomPanelSignatures = new Map<string, Map<string, string>>();
+  /** 방마다 마지막으로 저장한 내전 결과(JSON) — 같은 내용을 Redis 에 거듭 쓰지 않으려고 둔다 */
+  private readonly roomFinalStored = new Map<string, string>();
 
   constructor(
     private readonly configService: ConfigService,
@@ -3330,6 +3345,9 @@ export class DiscordBotService implements OnModuleInit, OnModuleDestroy {
     },
   ): Promise<void> {
     const snapshot = await this.loadRoomProgressSnapshot(roomId, room);
+    if (snapshot.status === "COMPLETED") {
+      this.storeRoomFinalSnapshot(roomId, snapshot);
+    }
     const appUrl =
       this.configService.get("APP_URL") || "https://labs-nexus.com";
     const gameTitle = room.gameTitle as GameTitle;
@@ -3494,12 +3512,26 @@ export class DiscordBotService implements OnModuleInit, OnModuleDestroy {
       this.clearRoomNotification(roomId);
       if (notifs.length === 0) return 0;
 
+      // 내전을 치른 방이면 「해산」으로 덮지 않고 결과 카드로 남긴다.
+      const finished = await this.loadFinishedRoomSnapshot(roomId);
+      this.clearRoomFinalSnapshot(roomId);
       const results = await Promise.allSettled(
         notifs.map((notif) =>
           this.editRoomPanel(
             roomId,
             notif,
-            buildRoomDissolvedPanel(notif.roomName),
+            finished
+              ? buildRoomProgressPanel(finished, {
+                  // 방이 지워져 로비·대진표 주소는 더 열리지 않는다
+                  lobbyUrl: null,
+                  resultUrl: null,
+                  voiceUrl: null,
+                  originGuildName:
+                    notif.isOrigin !== false
+                      ? null
+                      : (notif.originGuildName ?? null),
+                })
+              : buildRoomDissolvedPanel(notif.roomName),
           ),
         ),
       );
@@ -3508,6 +3540,140 @@ export class DiscordBotService implements OnModuleInit, OnModuleDestroy {
         (result) => result.status === "fulfilled" && result.value,
       ).length;
     });
+  }
+
+  /** 내전이 끝났을 때의 결과를 남겨 둔다. 같은 내용이면 다시 쓰지 않는다(30초마다 불린다) */
+  private storeRoomFinalSnapshot(
+    roomId: string,
+    snapshot: RoomProgressSnapshot,
+  ): void {
+    const json = JSON.stringify(snapshot);
+    if (this.roomFinalStored.get(roomId) === json) return;
+    this.roomFinalStored.set(roomId, json);
+    void this.redis
+      .set(
+        `${ROOM_FINAL_SNAPSHOT_PREFIX}${roomId}`,
+        json,
+        ROOM_FINAL_SNAPSHOT_TTL_SECONDS,
+      )
+      .catch((error: unknown) => {
+        console.warn(
+          `[DiscordBot] 내전 결과 저장 실패 (${roomId}): ${error instanceof Error ? error.message : String(error)}`,
+        );
+      });
+  }
+
+  private clearRoomFinalSnapshot(roomId: string): void {
+    this.roomFinalStored.delete(roomId);
+    void this.redis
+      .del(`${ROOM_FINAL_SNAPSHOT_PREFIX}${roomId}`)
+      .catch(() => {});
+  }
+
+  private async readRoomFinalSnapshot(
+    roomId: string,
+  ): Promise<RoomProgressSnapshot | null> {
+    const raw =
+      this.roomFinalStored.get(roomId) ??
+      (await this.redis.get(`${ROOM_FINAL_SNAPSHOT_PREFIX}${roomId}`));
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as RoomProgressSnapshot;
+    return {
+      ...parsed,
+      // JSON 을 거치면 날짜가 글자가 된다
+      finishedAt: parsed.finishedAt ? new Date(parsed.finishedAt) : null,
+    };
+  }
+
+  /**
+   * 지워진 방의 공지에 남길 결과. 없으면 null — 그때는 해산 카드로 닫는다.
+   *
+   * 1) 내전이 끝났을 때 저장해 둔 결과가 있으면 그대로 쓴다(우승·몇 판제·팀장까지 그때 그대로).
+   *    단 그 뒤에 끝난 경기가 또 있으면 옛 내전의 결과라 쓰지 않는다(끝나고 로비로 돌아가 새 내전을 하다 만 방).
+   * 2) 저장한 결과가 없으면 방이 지워져도 남는 경기 기록으로 되살린다. 이때는 끝까지 치렀는지 알 수 없어
+   *    우승을 단정하지 않고 스코어만 보여 주며, 대진이 하나(두 팀)일 때만 쓴다 —
+   *    하다 만 토너먼트는 남은 기록만으로 단계(4강·결승)를 틀리게 부를 수 있다.
+   */
+  private async loadFinishedRoomSnapshot(
+    roomId: string,
+  ): Promise<RoomProgressSnapshot | null> {
+    try {
+      const rows = await this.prisma.match.findMany({
+        where: {
+          roomIdSnapshot: roomId,
+          isInternal: true,
+          status: "COMPLETED",
+        },
+        orderBy: { completedAt: "asc" },
+        take: FINISHED_ROOM_MATCH_LIMIT,
+        select: {
+          completedAt: true,
+          createdAt: true,
+          roomName: true,
+          roomTeamMode: true,
+          roomHostName: true,
+          roomIsPrivate: true,
+          round: true,
+          matchNumber: true,
+          gameNumber: true,
+          bracketRound: true,
+          bracketType: true,
+          winnerId: true,
+          winnerIdSnapshot: true,
+          teamAId: true,
+          teamBId: true,
+          teamAIdSnapshot: true,
+          teamBIdSnapshot: true,
+          teamAName: true,
+          teamBName: true,
+          rosterSnapshots: {
+            select: { userId: true, username: true, teamSlot: true },
+          },
+        },
+      });
+      const played = rows.map((row) => ({
+        completedAt: row.completedAt ?? row.createdAt,
+        roomName: row.roomName,
+        roomTeamMode: row.roomTeamMode,
+        roomHostName: row.roomHostName,
+        roomIsPrivate: row.roomIsPrivate,
+        round: row.round,
+        matchNumber: row.matchNumber,
+        gameNumber: row.gameNumber,
+        bracketRound: row.bracketRound,
+        bracketType: row.bracketType,
+        teamAKey: row.teamAIdSnapshot ?? row.teamAId,
+        teamBKey: row.teamBIdSnapshot ?? row.teamBId,
+        teamAName: row.teamAName,
+        teamBName: row.teamBName,
+        winnerSlot: resolveWinnerSlot(row),
+        roster: row.rosterSnapshots.map((r) => ({
+          username: r.username,
+          teamSlot: r.teamSlot === "B" ? ("B" as const) : ("A" as const),
+        })),
+      }));
+
+      const stored = await this.readRoomFinalSnapshot(roomId);
+      if (stored) {
+        const storedAt = stored.finishedAt?.getTime() ?? 0;
+        const newer = played.some(
+          (game) =>
+            game.completedAt.getTime() >
+            storedAt + FINAL_SNAPSHOT_STALE_MARGIN_MS,
+        );
+        if (!newer) return stored;
+      }
+
+      const rebuilt = buildFinishedRoomSnapshot(played);
+      if (!rebuilt || rebuilt.series.length !== 1) return null;
+      // 팀 명단을 비워 우승 줄을 그리지 않는다 — 스코어는 대진 줄에 나온다
+      return { ...rebuilt, teams: [] };
+    } catch (error) {
+      console.warn(
+        `[DiscordBot] 끝난 방 결과 조회 실패 (${roomId}): ${error instanceof Error ? error.message : String(error)}`,
+      );
+      return null;
+    }
   }
 
   /** 동기화가 30초를 넘기면 다음 회차와 겹친다. 겹치면 이번 회차를 건너뛴다. */

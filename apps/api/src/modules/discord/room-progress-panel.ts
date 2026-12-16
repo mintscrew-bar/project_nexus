@@ -74,9 +74,10 @@ export interface RoomProgressSnapshot {
 }
 
 export interface RoomProgressLinks {
-  lobbyUrl: string;
-  /** 대진표 페이지 */
-  resultUrl: string;
+  /** 방이 지워진 뒤의 결과 카드에서는 null — 갈 곳이 없는 버튼을 달지 않는다 */
+  lobbyUrl: string | null;
+  /** 대진표 페이지. 방이 지워졌으면 null */
+  resultUrl: string | null;
   /** 원 서버 공지에만 단다. 사본 서버 멤버는 원 서버 음성채널에 못 들어간다. */
   voiceUrl?: string | null;
   /** 다른 서버로 퍼진 사본이면 원 서버 이름 */
@@ -304,11 +305,16 @@ export function buildRoomProgressPanel(
   );
 
   const modeLabel = MODE_LABEL[snapshot.teamMode] ?? snapshot.teamMode;
+  // 지워진 방을 경기 기록으로 되살린 카드는 방식·방장이 비어 있을 수 있다 — 있는 것만 적는다
+  const about = [
+    modeLabel,
+    snapshot.hostName ? `방장 **${snapshot.hostName}**` : "",
+  ].filter(Boolean);
   const headerLines = [
     `## ${snapshot.isPrivate ? "🔒 " : ""}${snapshot.roomName}`,
-    `${modeLabel}  ·  방장 **${snapshot.hostName}**`,
+    about.join("  ·  "),
     statusLine(snapshot),
-  ];
+  ].filter(Boolean);
   if (links.originGuildName) {
     headerLines.push(
       `-# 🌐 **${links.originGuildName}** 서버에서 열린 내전입니다`,
@@ -316,19 +322,26 @@ export function buildRoomProgressPanel(
   }
 
   // 팀이 정해지기 전에는 대진표가 비어 있다. 그때는 로비로 보낸다.
-  const hasResultPage = snapshot.series.length > 0;
-  const headerButton = new ButtonBuilder()
-    .setStyle(ButtonStyle.Link)
-    .setURL(hasResultPage ? links.resultUrl : links.lobbyUrl)
-    .setLabel(hasResultPage ? "대진표 보기" : "로비 보기");
-
-  container.addSectionComponents(
-    new SectionBuilder()
-      .addTextDisplayComponents(
-        new TextDisplayBuilder().setContent(headerLines.join("\n")),
-      )
-      .setButtonAccessory(headerButton),
+  const hasResultPage = snapshot.series.length > 0 && !!links.resultUrl;
+  const headerUrl = hasResultPage ? links.resultUrl : links.lobbyUrl;
+  const headerText = new TextDisplayBuilder().setContent(
+    headerLines.join("\n"),
   );
+  if (headerUrl) {
+    container.addSectionComponents(
+      new SectionBuilder()
+        .addTextDisplayComponents(headerText)
+        .setButtonAccessory(
+          new ButtonBuilder()
+            .setStyle(ButtonStyle.Link)
+            .setURL(headerUrl)
+            .setLabel(hasResultPage ? "대진표 보기" : "로비 보기"),
+        ),
+    );
+  } else {
+    // 방이 지워진 뒤 — 눌러도 갈 곳이 없으니 버튼 없이 글만 둔다
+    container.addTextDisplayComponents(headerText);
+  }
 
   const blocks = [
     championBlock(snapshot),

@@ -774,6 +774,8 @@ describe("DiscordBotService 진행 패널", () => {
     },
     team: { findMany: jest.fn().mockResolvedValue([]) },
     matchSeries: { findMany: jest.fn().mockResolvedValue([]) },
+    // 방이 지워진 뒤 결과 카드를 그릴 때 읽는 끝난 경기
+    match: { findMany: jest.fn().mockResolvedValue([]) },
   };
   const redis = {
     get: jest.fn(),
@@ -827,6 +829,8 @@ describe("DiscordBotService 진행 패널", () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    prisma.match.findMany.mockResolvedValue([]);
+    redis.get.mockReset();
     service = new DiscordBotService(
       config as any,
       prisma as any,
@@ -910,6 +914,170 @@ describe("DiscordBotService 진행 패널", () => {
     prisma.room.findUnique.mockResolvedValue(liveRoom);
     await service.updateRoomNotification("room-1");
     expect(edit).toHaveBeenCalledTimes(1);
+  });
+
+  describe("방이 지워질 때 — 내전을 치른 방은 결과 카드로 남긴다", () => {
+    const FINAL_KEY = "discord:room-final:room-1";
+    /** 내전이 끝났을 때 그려 둔 결과(저장된 모양) — 3판 2선, 팀장 있는 명단 */
+    const storedFinal = {
+      roomName: "금요일 내전",
+      hostName: "host",
+      teamMode: "AUCTION",
+      isPrivate: false,
+      status: "COMPLETED",
+      finishedAt: "2026-12-12T12:00:00.000Z",
+      teams: [
+        { id: "ta", name: "하늘 팀", captainName: "팀장", members: ["선수"] },
+        { id: "tb", name: "바다 팀", captainName: "상대", members: [] },
+      ],
+      series: [
+        {
+          round: 1,
+          matchNumber: 1,
+          bracketRound: null,
+          bracketType: "SINGLE",
+          teamAId: "ta",
+          teamAName: "하늘 팀",
+          teamBId: "tb",
+          teamBName: "바다 팀",
+          winsA: 2,
+          winsB: 1,
+          bestOf: 3,
+          status: "COMPLETED",
+          winnerId: "ta",
+        },
+      ],
+    };
+    /** 그 방에서 끝난 경기 한 판(방이 지워진 뒤에도 남는 기록) */
+    const playedGame = (over: Record<string, unknown> = {}) => ({
+      completedAt: new Date("2026-12-12T12:00:00Z"),
+      createdAt: new Date("2026-12-12T11:00:00Z"),
+      roomName: "금요일 내전",
+      roomTeamMode: "AUCTION",
+      roomHostName: "host",
+      roomIsPrivate: false,
+      round: 1,
+      matchNumber: 1,
+      gameNumber: 1,
+      bracketRound: null,
+      bracketType: "SINGLE",
+      winnerId: null,
+      winnerIdSnapshot: "ta",
+      teamAId: null,
+      teamBId: null,
+      teamAIdSnapshot: "ta",
+      teamBIdSnapshot: "tb",
+      teamAName: "하늘 팀",
+      teamBName: "바다 팀",
+      rosterSnapshots: [
+        { userId: "u1", username: "하나", teamSlot: "A" },
+        { userId: "u2", username: "두리", teamSlot: "B" },
+      ],
+      ...over,
+    });
+    const storeFinal = (value: unknown) =>
+      redis.get.mockImplementation(async (key: string) =>
+        key === FINAL_KEY ? JSON.stringify(value) : null,
+      );
+
+    it("내전이 끝난 카드를 그릴 때 그 결과를 저장해 둔다", async () => {
+      prisma.room.findUnique.mockResolvedValue({
+        ...liveRoom,
+        status: "COMPLETED",
+        completedAt: new Date("2026-12-12T12:00:00Z"),
+      });
+      await service.updateRoomNotification("room-1");
+      const call = redis.set.mock.calls.find(
+        (args: unknown[]) => args[0] === FINAL_KEY,
+      );
+      expect(call).toBeDefined();
+      expect(JSON.parse(call![1] as string)).toMatchObject({
+        roomName: "금요일 내전",
+        status: "COMPLETED",
+      });
+    });
+
+    it("진행 중인 카드는 결과로 저장하지 않는다", async () => {
+      prisma.room.findUnique.mockResolvedValue(liveRoom);
+      await service.updateRoomNotification("room-1");
+      expect(
+        redis.set.mock.calls.some((args: unknown[]) => args[0] === FINAL_KEY),
+      ).toBe(false);
+    });
+
+    it("저장해 둔 결과가 있으면 해산 대신 그 결과를 그대로 그린다 — 죽은 방 링크 버튼 없이", async () => {
+      storeFinal(storedFinal);
+      prisma.match.findMany.mockResolvedValue([playedGame()]);
+
+      const closed = await service.dissolveRoomNotification("room-1");
+
+      expect(closed).toBe(1);
+      const payload = edit.mock.calls[0][0];
+      const text = textOf(payload);
+      expect(text).not.toContain("방이 해산되었습니다");
+      expect(text).toContain("내전 종료");
+      expect(text).toContain("우승 하늘 팀");
+      expect(text).toContain("**하늘 팀** 2 : 1 바다 팀 (BO3)");
+      const json = JSON.stringify(payload.components[0].toJSON());
+      expect(json).not.toContain("/lobby");
+      expect(json).not.toContain("/bracket");
+      // 다 쓴 결과와 공지 캐시는 비운다
+      expect(redis.del).toHaveBeenCalledWith(FINAL_KEY);
+      expect(redis.del).toHaveBeenCalledWith(
+        "discord:room-notification:room-1",
+      );
+    });
+
+    it("저장한 결과보다 나중에 치른 경기가 있으면(새 내전을 하다 만 방) 옛 결과를 쓰지 않는다", async () => {
+      storeFinal(storedFinal);
+      prisma.match.findMany.mockResolvedValue([
+        playedGame(),
+        playedGame({
+          completedAt: new Date("2026-12-13T09:00:00Z"),
+          teamAIdSnapshot: "tc",
+          teamBIdSnapshot: "td",
+          winnerIdSnapshot: "td",
+          teamAName: "숲 팀",
+          teamBName: "불 팀",
+        }),
+      ]);
+      await service.dissolveRoomNotification("room-1");
+      const text = textOf(edit.mock.calls[0][0]);
+      expect(text).not.toContain("우승 하늘 팀");
+      expect(text).toContain("숲 팀 0 : 1 **불 팀**");
+    });
+
+    it("저장한 결과가 없어도 두 팀이 치른 경기 기록이 남아 있으면 스코어를 보여 준다 — 우승은 단정하지 않는다", async () => {
+      prisma.match.findMany.mockResolvedValue([playedGame()]);
+      await service.dissolveRoomNotification("room-1");
+      const where = prisma.match.findMany.mock.calls[0][0].where;
+      expect(where.roomIdSnapshot).toBe("room-1");
+      expect(where.status).toBe("COMPLETED");
+      const text = textOf(edit.mock.calls[0][0]);
+      expect(text).not.toContain("방이 해산되었습니다");
+      expect(text).toContain("**하늘 팀** 1 : 0 바다 팀");
+      expect(text).not.toContain("우승");
+    });
+
+    it("저장한 결과 없이 여러 대진의 기록만 남았으면(하다 만 토너먼트) 해산 카드로 닫는다", async () => {
+      prisma.match.findMany.mockResolvedValue([
+        playedGame(),
+        playedGame({
+          matchNumber: 2,
+          teamAIdSnapshot: "ta",
+          teamBIdSnapshot: "tc",
+          teamBName: "숲 팀",
+        }),
+      ]);
+      await service.dissolveRoomNotification("room-1");
+      expect(textOf(edit.mock.calls[0][0])).toContain("방이 해산되었습니다");
+    });
+
+    it("경기 기록 조회가 실패하면 예전처럼 해산 카드로 닫는다", async () => {
+      prisma.match.findMany.mockRejectedValue(new Error("db down"));
+      await service.dissolveRoomNotification("room-1");
+      expect(textOf(edit.mock.calls[0][0])).toContain("방이 해산되었습니다");
+    });
   });
 
   it("주기 동기화는 진행 중인 방과 막 끝난 방만 훑는다", async () => {

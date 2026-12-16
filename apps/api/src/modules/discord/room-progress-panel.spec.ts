@@ -320,6 +320,23 @@ describe("buildRoomProgressPanel", () => {
   });
 });
 
+describe("buildRoomProgressPanel — 방이 지워진 뒤의 결과 카드", () => {
+  it("갈 곳이 없어진 방 링크 버튼은 하나도 달지 않는다", () => {
+    const payload = buildRoomProgressPanel(
+      snapshot({
+        status: "COMPLETED",
+        finishedAt: new Date("2026-12-12T12:00:00Z"),
+        teams: [{ id: "ta", name: "하늘 팀", captainName: null, members: [] }],
+        series: [series({ teamAId: "ta", winnerId: "ta", winsA: 1 })],
+      }),
+      { lobbyUrl: null, resultUrl: null },
+    );
+    expect(buttonsOf(payload)).toEqual([]);
+    expect(textOf(payload)).toContain("내전 종료");
+    expect(textOf(payload)).toContain("금요일 내전");
+  });
+});
+
 describe("buildRoomDissolvedPanel", () => {
   it("해산을 알리고 버튼을 전부 걷어낸다", () => {
     const payload = buildRoomDissolvedPanel("금요일 내전");
