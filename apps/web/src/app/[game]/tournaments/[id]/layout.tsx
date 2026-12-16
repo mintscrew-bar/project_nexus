@@ -1,12 +1,13 @@
 import type { Metadata } from "next";
 import { GAMES, knownGameTitle } from "@nexus/types";
-import { absoluteUrl } from "@/lib/seo";
+import { absoluteUrl, DEFAULT_OG_IMAGES } from "@/lib/seo";
 
 // 서버에서 API를 직접 호출하므로 NEXT_PUBLIC_API_URL 사용 (sitemap.ts와 동일 패턴)
 const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000";
 
-// 공유 카드 기본 이미지 (방마다 동적 생성하지 않고 고정 배너 사용)
-const SHARE_IMAGE = absoluteUrl("/images/nexus2.png");
+// 공유 카드 그림 — 사이트 공용 배너(1200×630).
+// 예전에는 120×120 로고(nexus2.png)를 1200×630 이라고 적어 넣어, 큰 그림 자리에 로고가 뭉개져 떴다.
+const SHARE_IMAGE = DEFAULT_OG_IMAGES[0].url;
 
 type RoomShareInfo = {
   id: string;
