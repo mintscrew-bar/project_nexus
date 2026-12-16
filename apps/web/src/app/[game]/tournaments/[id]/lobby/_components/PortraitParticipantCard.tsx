@@ -3,7 +3,14 @@
 import type { NameTint } from "@nexus/types";
 import { useRef } from "react";
 import Image from "next/image";
-import { Crown, UserMinus, UserPlus, Volume2, VolumeX } from "lucide-react";
+import {
+  Crown,
+  SlidersHorizontal,
+  UserMinus,
+  UserPlus,
+  Volume2,
+  VolumeX,
+} from "lucide-react";
 import { getRoleLabel } from "@/lib/role-icon";
 import { getRoleTier } from "@/lib/role-tier";
 import { cn } from "@/lib/utils";
@@ -128,6 +135,7 @@ export function PortraitParticipantCard({
   cancelHoverClose,
   handleAddFriend,
   setKickTarget,
+  onAdjustTier,
   frameCode,
   avatarFrameCode,
   nameStyleCode,
@@ -147,6 +155,8 @@ export function PortraitParticipantCard({
   cancelHoverClose: () => void;
   handleAddFriend: (userId: string) => void;
   setKickTarget: (value: { id: string; username: string } | null) => void;
+  /** 방장(인증 스트리머)에게만 준다 — 이 참가자의 라인별 티어를 조정하는 창을 연다 */
+  onAdjustTier?: () => void;
   /** 장착한 카드 테두리 상품 코드 (components/cosmetics/catalog.ts). 없으면 테두리 없음 */
   frameCode?: string | null;
   /** 장착한 아바타 장식 상품 코드 — 원형 사진 둘레에 그린다 */
@@ -195,6 +205,20 @@ export function PortraitParticipantCard({
           aria-label={`${p.username} 친구 추가`}
         >
           <UserPlus className="h-3.5 w-3.5" />
+        </button>
+      )}
+      {onAdjustTier && (
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            onAdjustTier();
+          }}
+          className="rounded-md bg-black/55 p-1 text-white/80 opacity-0 backdrop-blur transition-opacity hover:text-white group-hover:opacity-100"
+          title="티어 조정 (내 방에서만 적용)"
+          aria-label={`${p.username} 티어 조정`}
+        >
+          <SlidersHorizontal className="h-3.5 w-3.5" />
         </button>
       )}
       {isCurrentUserHost && !isSelf && (
@@ -280,6 +304,11 @@ export function PortraitParticipantCard({
   const decorated = Boolean(frame?.effect || frame?.cardVideo);
   const tierKey: string | undefined = displayTier?.tier || riot?.tier;
   const tierLabel = shortTier(tierKey, displayTier?.rank || riot?.rank);
+  // 주 라인 티어를 이 방의 방장이 조정했는지
+  const tierAdjusted =
+    !!mainRole &&
+    Array.isArray(riot?.hostAdjustedRoles) &&
+    riot.hostAdjustedRoles.includes(mainRole);
   const card = (
     <div
       ref={cardRef}
@@ -382,6 +411,15 @@ export function PortraitParticipantCard({
               title={displayTier ? "주 포지션 티어" : "솔로랭크 티어"}
             >
               {tierLabel}
+            </span>
+          )}
+          {/* 이 방의 방장이 조정한 티어 — 누구나 알아보게 표시한다 */}
+          {tierAdjusted && (
+            <span
+              className="flex-none rounded bg-amber-400/20 px-1 py-px text-[9.5px] font-extrabold text-amber-300"
+              title="방장이 이 방에서 조정한 티어예요"
+            >
+              방장 조정
             </span>
           )}
           {mainRole && (

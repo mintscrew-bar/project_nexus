@@ -12,6 +12,7 @@ import {
   portraitCardSize,
 } from "./PortraitParticipantCard";
 import { useCosmeticLoadouts } from "@/components/cosmetics/useCosmeticLoadouts";
+import { HostTierAdjustModal } from "./HostTierAdjustModal";
 
 /**
  * 대기석에 한 번에 그리는 인원.
@@ -81,6 +82,12 @@ export function LobbyParticipantsList({
   const isCards = layout === "cards";
   const cardSize = portraitCardSize(room.maxParticipants);
   const [expandedWaiting, setExpandedWaiting] = useState(false);
+  // 인증 스트리머의 방에서 방장만 — 참가자 카드의 「티어 조정」 단추와 그 창
+  const canAdjustTiers = isCurrentUserHost && !!room?.hostCanAdjustTiers;
+  const [adjustTarget, setAdjustTarget] = useState<{
+    userId: string;
+    username: string;
+  } | null>(null);
   // 팀이 많으면 카드가 세로로 끝없이 늘어난다. 접었다 펼 수 있게 둔다.
   const [collapsedTeams, setCollapsedTeams] = useState<Set<string>>(
     () => new Set(),
@@ -128,6 +135,14 @@ export function LobbyParticipantsList({
 
   return (
     <div>
+      {canAdjustTiers && (
+        <HostTierAdjustModal
+          roomId={room.id}
+          target={adjustTarget}
+          onClose={() => setAdjustTarget(null)}
+          onError={(message) => addToast(message, "error")}
+        />
+      )}
       {/* 관전자 전환 버튼 — 카드 배치에선 운영·관전 띠에 있다 */}
       {!isCards &&
         (room.allowSpectators || isCurrentUserHost) &&
@@ -312,6 +327,18 @@ export function LobbyParticipantsList({
               cancelHoverClose={cancelHoverClose}
               handleAddFriend={handleAddFriend}
               setKickTarget={setKickTarget}
+              onAdjustTier={
+                canAdjustTiers
+                  ? () =>
+                      setAdjustTarget({
+                        userId: participant.userId,
+                        // 카드에 보이는 이름(라이엇 이름)과 같게
+                        username:
+                          participant.riotAccount?.gameName ??
+                          participant.username,
+                      })
+                  : undefined
+              }
               frameCode={loadouts[participant.userId]?.CARD_FRAME}
               avatarFrameCode={loadouts[participant.userId]?.AVATAR_FRAME}
               nameStyleCode={loadouts[participant.userId]?.NAME_STYLE}

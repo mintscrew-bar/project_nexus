@@ -1001,6 +1001,11 @@ export type BroadcastControlRoom = {
 };
 
 // 방 관련 API
+/** 방장이 조정한 라인별 티어 — 고친 라인만 들어 있다 */
+export type HostAdjustedRoleTiers = Partial<
+  Record<string, { tier: string; rank: string | null; lp: number | null }>
+>;
+
 export const roomApi = {
   getRooms: async (params?: {
     gameTitle?: GameTitle;
@@ -1075,6 +1080,30 @@ export const roomApi = {
 
   toggleReady: async (roomId: string) => {
     const response = await apiClient.post(`/rooms/${roomId}/ready`);
+    return response.data;
+  },
+
+  /**
+   * 스트리머 방 전용 티어 조정 — 방장(인증 스트리머)이 이 방 참가자들에게 정해 둔 라인별 티어(userId 별).
+   * 그 스트리머가 연 방에서만 화면과 계산에 쓰인다.
+   */
+  getTierAdjustments: async (
+    roomId: string,
+  ): Promise<Record<string, HostAdjustedRoleTiers>> => {
+    const response = await apiClient.get(`/rooms/${roomId}/tier-adjustments`);
+    return response.data;
+  },
+
+  /** 참가자 한 명의 라인별 티어를 정한다. 라인을 전부 비우면 조정을 지운다 */
+  setTierAdjustment: async (
+    roomId: string,
+    userId: string,
+    roleTiers: Record<string, { tier: string; rank?: string; lp?: number }>,
+  ): Promise<{ roleTiers: HostAdjustedRoleTiers }> => {
+    const response = await apiClient.put(
+      `/rooms/${roomId}/tier-adjustments/${userId}`,
+      { roleTiers },
+    );
     return response.data;
   },
 
