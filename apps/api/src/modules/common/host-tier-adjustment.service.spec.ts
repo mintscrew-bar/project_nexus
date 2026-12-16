@@ -250,4 +250,51 @@ describe("HostTierAdjustmentService", () => {
       await expect(service.applyToRoom(makeRoom())).resolves.toBeUndefined();
     });
   });
+
+  describe("applyToAccountInRoom — 방 안에서 여는 프로필 카드", () => {
+    const account = () => ({
+      roleTiers: [{ role: "MID", tier: "GOLD", rank: "II", lp: 0 }],
+      balanceScores: null as unknown,
+    });
+
+    beforeEach(() => {
+      prisma.room.findUnique.mockResolvedValue({
+        hostId: "host",
+        participants: [{ id: "p1" }],
+      });
+      prisma.hostTierAdjustment.findUnique = jest.fn().mockResolvedValue(row());
+    });
+
+    it("그 방의 방장이 조정해 둔 값으로 바꾼다", async () => {
+      const acc: any = account();
+      await service.applyToAccountInRoom("room-1", "u1", acc);
+      expect(prisma.hostTierAdjustment.findUnique).toHaveBeenCalledWith({
+        where: { hostId_targetUserId: { hostId: "host", targetUserId: "u1" } },
+      });
+      expect(acc.roleTiers[0]).toEqual(
+        expect.objectContaining({ tier: "DIAMOND", adjustedByHost: true }),
+      );
+      expect(acc.balanceScores).toEqual(SCORES);
+    });
+
+    it("그 방 참가자가 아니면 조정을 보여 주지 않는다", async () => {
+      prisma.room.findUnique.mockResolvedValue({
+        hostId: "host",
+        participants: [],
+      });
+      const acc: any = account();
+      await service.applyToAccountInRoom("room-1", "u1", acc);
+      expect(acc.roleTiers[0].tier).toBe("GOLD");
+      expect(prisma.hostTierAdjustment.findUnique).not.toHaveBeenCalled();
+    });
+
+    it("방이 없거나 조회가 실패해도 프로필은 그대로 돌려준다", async () => {
+      prisma.room.findUnique.mockRejectedValue(new Error("db down"));
+      const acc: any = account();
+      await expect(
+        service.applyToAccountInRoom("room-x", "u1", acc),
+      ).resolves.toBeUndefined();
+      expect(acc.roleTiers[0].tier).toBe("GOLD");
+    });
+  });
 });

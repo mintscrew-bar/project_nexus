@@ -28,6 +28,7 @@ import {
   effectiveChampionPreferences,
   readInhouseChampions,
 } from "../common/inhouse-champions.util";
+import { HostTierAdjustmentService } from "../common/host-tier-adjustment.service";
 
 const BONUS_GOLD = 500;
 const DEFAULT_BID_TIME_SECONDS = 30;
@@ -114,6 +115,9 @@ export class AuctionService implements OnModuleInit {
     private readonly redis: RedisService,
     @Optional() @Inject("DISCORD_VOICE_SERVICE") discordVoice?: any,
     @Optional() @Inject("DISCORD_BOT_SERVICE") discordBot?: any,
+    // 스트리머 방 전용 티어 조정 — 없어도 경매는 그대로 돈다(단위 테스트는 안 넘긴다)
+    @Optional()
+    private readonly hostTierAdjustments?: HostTierAdjustmentService,
   ) {
     this.discordVoiceService = discordVoice;
     this.discordBotService = discordBot;
@@ -255,6 +259,8 @@ export class AuctionService implements OnModuleInit {
         tier: entry.tier,
         rank: entry.rank,
         lp: entry.lp,
+        // 이 방의 방장이 조정한 값이면 카드가 「방장 조정」 표시를 붙인다
+        ...(entry.adjustedByHost ? { adjustedByHost: true } : {}),
       })),
       /**
        * 주 역할 선호 픽. 경매는 30초 안에 판단해야 해서 전 라인을 다 펼치지 않고
@@ -431,6 +437,8 @@ export class AuctionService implements OnModuleInit {
         teams: true,
       },
     });
+    // 방장(인증 스트리머)이 조정해 둔 라인별 티어가 있으면 이 방에서는 그 값으로 보이고 계산된다
+    await this.hostTierAdjustments?.applyToRoom(room);
 
     if (!room) {
       throw new NotFoundException("Room not found");
@@ -743,6 +751,8 @@ export class AuctionService implements OnModuleInit {
         },
       },
     });
+    // 방장(인증 스트리머)이 조정해 둔 라인별 티어가 있으면 이 방에서는 그 값으로 보이고 계산된다
+    await this.hostTierAdjustments?.applyToRoom(room);
     if (!room) throw new NotFoundException("Room not found");
     if (room.hostId !== hostId)
       throw new ForbiddenException("Only host can finalize");
@@ -887,6 +897,8 @@ export class AuctionService implements OnModuleInit {
         },
       },
     });
+    // 방장(인증 스트리머)이 조정해 둔 라인별 티어가 있으면 이 방에서는 그 값으로 보이고 계산된다
+    await this.hostTierAdjustments?.applyToRoom(room);
     if (!room) throw new NotFoundException("Room not found");
     if (room.hostId !== hostId)
       throw new ForbiddenException("Only host can select captains");
@@ -972,6 +984,8 @@ export class AuctionService implements OnModuleInit {
         },
       },
     });
+    // 방장(인증 스트리머)이 조정해 둔 라인별 티어가 있으면 이 방에서는 그 값으로 보이고 계산된다
+    await this.hostTierAdjustments?.applyToRoom(room);
     if (!room) return null;
 
     const participants = room.participants.map((p) => {
@@ -1118,6 +1132,8 @@ export class AuctionService implements OnModuleInit {
         },
       },
     });
+    // 방장(인증 스트리머)이 조정해 둔 라인별 티어가 있으면 이 방에서는 그 값으로 보이고 계산된다
+    await this.hostTierAdjustments?.applyToRoom(roomWithParticipants);
 
     const availableParticipants = this._sortAuctionParticipants(
       roomWithParticipants?.participants ?? [],
@@ -1301,6 +1317,8 @@ export class AuctionService implements OnModuleInit {
         },
       },
     });
+    // 방장(인증 스트리머)이 조정해 둔 라인별 티어가 있으면 이 방에서는 그 값으로 보이고 계산된다
+    await this.hostTierAdjustments?.applyToRoom(room);
     if (!room) throw new NotFoundException("Room not found");
 
     const captainTeam = room.teams.find(
@@ -1395,6 +1413,8 @@ export class AuctionService implements OnModuleInit {
         },
       },
     });
+    // 방장(인증 스트리머)이 조정해 둔 라인별 티어가 있으면 이 방에서는 그 값으로 보이고 계산된다
+    await this.hostTierAdjustments?.applyToRoom(room);
 
     if (!room) {
       throw new NotFoundException("Room not found");
@@ -1634,6 +1654,8 @@ export class AuctionService implements OnModuleInit {
         },
       },
     });
+    // 방장(인증 스트리머)이 조정해 둔 라인별 티어가 있으면 이 방에서는 그 값으로 보이고 계산된다
+    await this.hostTierAdjustments?.applyToRoom(room);
     if (!room) return [];
 
     // 만석 기준은 게임별 팀 정원이다. 박아 두면 다 찬 팀도 미완성으로
@@ -1912,6 +1934,8 @@ export class AuctionService implements OnModuleInit {
         },
       },
     });
+    // 방장(인증 스트리머)이 조정해 둔 라인별 티어가 있으면 이 방에서는 그 값으로 보이고 계산된다
+    await this.hostTierAdjustments?.applyToRoom(room);
     if (!room) return { teams: [], players: [] };
 
     const sortedParticipants = this._sortAuctionParticipants(room.participants);

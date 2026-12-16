@@ -8,6 +8,7 @@ import {
   Body,
   UseGuards,
   Param,
+  Query,
   ParseEnumPipe,
   UseInterceptors,
   UploadedFile,
@@ -19,6 +20,7 @@ import { FileInterceptor } from "@nestjs/platform-express";
 import { Throttle } from "@nestjs/throttler";
 import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard";
 import { CurrentUser } from "../auth/decorators/current-user.decorator";
+import { HostTierAdjustmentService } from "../common/host-tier-adjustment.service";
 import { UserService } from "./user.service";
 import { UserSettingsService } from "./user-settings.service";
 import {
@@ -39,6 +41,8 @@ export class UserController {
     private readonly userService: UserService,
     private readonly userSettingsService: UserSettingsService,
     private readonly uploadService: UploadService,
+    // 스트리머 방 전용 티어 조정 — 방 안에서 연 프로필 카드에 반영한다
+    private readonly hostTierAdjustments: HostTierAdjustmentService,
   ) {}
 
   // ========================================
@@ -259,9 +263,24 @@ export class UserController {
   // 동적 경로 (정적 경로 이후)
   // ========================================
 
+  /**
+   * 호버 프로필. roomId 를 주면(방 안에서 연 카드) 그 방의 방장이 조정해 둔 라인별 티어를 반영한다 —
+   * 로비 카드와 프로필 카드가 서로 다른 티어를 보여 주지 않게.
+   */
   @Get(":id/hover-profile")
-  async getHoverProfile(@Param("id") id: string) {
-    return this.userService.getHoverProfile(id);
+  async getHoverProfile(
+    @Param("id") id: string,
+    @Query("roomId") roomId?: string,
+  ) {
+    const profile = await this.userService.getHoverProfile(id);
+    if (roomId && typeof roomId === "string" && profile?.riotAccount) {
+      await this.hostTierAdjustments.applyToAccountInRoom(
+        roomId,
+        id,
+        profile.riotAccount,
+      );
+    }
+    return profile;
   }
 
   /** 프로필 능력치 — 맞라이너 대비 다섯 지표(라인별 점수와 같은 기준) */

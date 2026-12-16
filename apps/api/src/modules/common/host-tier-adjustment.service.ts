@@ -246,6 +246,46 @@ export class HostTierAdjustmentService {
     }
   }
 
+  /**
+   * 방 안에서 여는 프로필 카드용 — 그 방의 방장이 이 사람에게 조정해 둔 값이 있으면 계정 객체에 덮어씌운다.
+   * 방 밖에서 본 프로필에는 쓰지 않는다. 대상이 그 방 참가자일 때만 적용한다(방 번호만으로 남의 조정을 들여다보지 못하게).
+   * 실패해도 프로필 읽기는 계속돼야 하므로 삼킨다.
+   */
+  async applyToAccountInRoom(
+    roomId: string,
+    targetUserId: string,
+    account: any,
+  ): Promise<void> {
+    try {
+      if (!roomId || !account) return;
+      const room = await this.prisma.room.findUnique({
+        where: { id: roomId },
+        select: {
+          hostId: true,
+          participants: {
+            where: { userId: targetUserId },
+            select: { id: true },
+          },
+        },
+      });
+      if (!room?.hostId || room.participants.length === 0) return;
+      const row = await this.prisma.hostTierAdjustment.findUnique({
+        where: {
+          hostId_targetUserId: { hostId: room.hostId, targetUserId },
+        },
+      });
+      if (!row || !(await this.canAdjust(room.hostId))) return;
+      const roleTiers = this.read(row.roleTiers);
+      if (Object.keys(roleTiers).length === 0) return;
+      this.overlay(account, roleTiers, await this.scoresFor(row, roleTiers));
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      this.logger.warn(
+        `방장 티어 조정(프로필) 적용 실패 roomId=${roomId}: ${message}`,
+      );
+    }
+  }
+
   /** 조정을 넣은 점수 — 저장해 둔 값이 지금 산식이면 그대로, 아니면 다시 계산해 저장한다 */
   private async scoresFor(
     row: {

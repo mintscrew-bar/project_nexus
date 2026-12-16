@@ -21,6 +21,7 @@ import {
   ROLE_SELECTION_MAX_EXTENSIONS_PER_USER as EXTENSION_MAX_PER_USER,
 } from "@nexus/types";
 import { applyEffectiveChampions } from "../common/inhouse-champions.util";
+import { HostTierAdjustmentService } from "../common/host-tier-adjustment.service";
 
 export interface RoleSelectionState {
   roomId: string;
@@ -67,6 +68,9 @@ export class RoleSelectionService implements OnModuleInit {
     @Inject(forwardRef(() => MatchService))
     private readonly matchService: MatchService,
     @Optional() private readonly redis?: RedisService,
+    // 스트리머 방 전용 티어 조정 — 없어도 역할 선택은 그대로 돈다
+    @Optional()
+    private readonly hostTierAdjustments?: HostTierAdjustmentService,
   ) {}
 
   // ========================================
@@ -831,6 +835,8 @@ export class RoleSelectionService implements OnModuleInit {
 
     // 선호 챔피언에 내전에서 쓴 챔피언을 판 수만큼 섞는다
     applyEffectiveChampions(room);
+    // 방장(인증 스트리머)이 조정해 둔 라인별 티어가 있으면 그 값으로 보여 준다
+    await this.hostTierAdjustments?.applyToRoom(room);
 
     if (!room) {
       throw new NotFoundException("Room not found");

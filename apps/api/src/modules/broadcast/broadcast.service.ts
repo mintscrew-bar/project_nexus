@@ -30,6 +30,7 @@ import {
   UpdateBroadcastControlDto,
 } from "./dto/broadcast-control.dto";
 import { applyEffectiveChampions } from "../common/inhouse-champions.util";
+import { HostTierAdjustmentService } from "../common/host-tier-adjustment.service";
 
 export type BroadcastScene =
   | "control"
@@ -91,6 +92,9 @@ export class BroadcastService {
     @Optional() private readonly liveDraft?: LiveDraftService,
     // 롤 경기 중 실시간 — 스냅샷 복원
     @Optional() private readonly liveGame?: LiveGameService,
+    // 스트리머 방 전용 티어 조정 — 방송 화면도 로비와 같은 티어·점수를 보여 준다
+    @Optional()
+    private readonly hostTierAdjustments?: HostTierAdjustmentService,
   ) {}
 
   /**
@@ -880,6 +884,8 @@ export class BroadcastService {
       where: { id: roomId },
       select: {
         id: true,
+        // 방장이 조정해 둔 티어를 덮어씌울 때 누구의 방인지 알아야 한다
+        hostId: true,
         name: true,
         status: true,
         teamMode: true,
@@ -998,6 +1004,7 @@ export class BroadcastService {
     });
     // 선호 챔피언에 내전에서 쓴 챔피언을 판 수만큼 섞는다
     applyEffectiveChampions(room);
+    await this.hostTierAdjustments?.applyToRoom(room);
     if (!room) throw new NotFoundException("방을 찾을 수 없습니다.");
 
     const clan = room.host?.clanMemberships?.[0]?.clan ?? null;
