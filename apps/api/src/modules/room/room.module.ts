@@ -4,6 +4,7 @@ import { RoomNudgeController } from "./room-nudge.controller";
 import { RoomNudgeService } from "./room-nudge.service";
 import { RoomInviteController } from "./room-invite.controller";
 import { RoomInviteService } from "./room-invite.service";
+import { RoomTierAdjustController } from "./room-tier-adjust.controller";
 import { RoomService } from "./room.service";
 import { RoomGateway } from "./room.gateway";
 import { SnakeDraftService } from "./snake-draft.service";
@@ -31,7 +32,12 @@ import { NotificationModule } from "../notification/notification.module";
     // 친구 내전 초대는 알림 소켓으로 전달한다(RoomInviteService).
     NotificationModule,
   ],
-  controllers: [RoomController, RoomNudgeController, RoomInviteController],
+  controllers: [
+    RoomController,
+    RoomNudgeController,
+    RoomInviteController,
+    RoomTierAdjustController,
+  ],
   providers: [
     RoomService,
     RoomNudgeService,

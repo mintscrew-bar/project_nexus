@@ -46,6 +46,7 @@ import {
 } from "../common/room-outcome.util";
 import type { UpdateRoomDto } from "./dto/update-room.dto";
 import { applyEffectiveChampions } from "../common/inhouse-champions.util";
+import { HostTierAdjustmentService } from "../common/host-tier-adjustment.service";
 
 /** 예고 방 최소 리드타임. 이보다 가까우면 그냥 지금 열면 된다. */
 const MIN_SCHEDULE_MINUTES_AHEAD = 10;
@@ -170,6 +171,9 @@ export class RoomService {
     // 방장 퇴장 해산 알림(종)용. 알림이 없어도 방 동작은 그대로라 선택 주입이다.
     @Optional()
     private readonly notificationService?: NotificationService,
+    // 스트리머 방 전용 티어 조정. 없어도 방 동작은 그대로라 선택 주입(기존 테스트 구성 유지)
+    @Optional()
+    private readonly hostTierAdjustments?: HostTierAdjustmentService,
   ) {
     this.discordBotService = discordBot;
     this.discordVoiceService = discordVoice;
@@ -1515,6 +1519,8 @@ export class RoomService {
     }
     // 선호 챔피언에 내전에서 쓴 챔피언을 판 수만큼 섞는다(참가자·팀원 모두)
     applyEffectiveChampions(room);
+    // 방장이 인증 스트리머이고 참가자 티어를 조정해 뒀으면, 이 방에서는 그 값으로 보이고 계산된다
+    await this.hostTierAdjustments?.applyToRoom(room);
 
     // 방 대기실 음성 채널 링크. 방 서버가 없으면 넥서스 홈 서버다
     // (discord-voice.service resolveRoomGuildId 와 같은 규칙).
@@ -1529,6 +1535,9 @@ export class RoomService {
         lobbyChannelId && guildId
           ? `https://discord.com/channels/${guildId}/${lobbyChannelId}`
           : null,
+      // 방장이 참가자 티어를 조정할 수 있는 방인지(인증 스트리머의 방) — 로비가 조정 단추를 보일지 정한다
+      hostCanAdjustTiers:
+        (await this.hostTierAdjustments?.canAdjust(room.hostId)) ?? false,
     };
   }
 
@@ -2808,6 +2817,8 @@ export class RoomService {
     if (room.hostId !== hostId || room.teamMode !== TeamMode.AUTO_BALANCE) {
       throw new ForbiddenException("자동 밸런스 팀 구성을 시작할 수 없습니다.");
     }
+    // 방장이 조정해 둔 티어가 있으면 그 점수로 팀을 나눈다(화면에 보이는 점수와 같게)
+    await this.hostTierAdjustments?.applyToRoom(room);
     // startGame()이 WAITING → DRAFT로 원자 전환 후 호출되므로 DRAFT도 수용.
     // DRAFT_COMPLETED는 재편성(주사위) 경로 — 대진표를 만들기 전까지만 허용한다.
     if (

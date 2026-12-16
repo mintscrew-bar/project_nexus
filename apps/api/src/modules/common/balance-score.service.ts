@@ -6,6 +6,7 @@ import {
   BALANCE_SCORE_VERSION,
   calculatePlayerBalanceScores,
   type BalanceLaneEdgeInput,
+  type BalanceRoleTierInput,
 } from "./balance-score.util";
 import { NO_TEST_BOT_MATCH_WHERE, TEST_BOT_USER_WHERE } from "./test-bot.util";
 import {
@@ -235,15 +236,13 @@ export class BalanceScoreService {
     return calculateLaneAbilities(await this.loadLaneEdges(puuid));
   }
 
-  /**
-   * 한 라이엇 계정의 점수를 다시 계산해 저장한다.
-   * 계정이 없으면 아무것도 하지 않는다(탈퇴·연동 해제 경합 대비).
-   */
-  async refreshAccount(riotAccountId: string): Promise<BalanceScoreMap | null> {
-    const account = await this.prisma.riotAccount.findUnique({
+  /** 점수 계산에 필요한 계정 정보를 읽는다. 계정이 없으면 null */
+  private async loadScoreAccount(riotAccountId: string) {
+    return this.prisma.riotAccount.findUnique({
       where: { id: riotAccountId },
       select: {
         id: true,
+        userId: true,
         puuid: true,
         tier: true,
         rank: true,
@@ -264,8 +263,13 @@ export class BalanceScoreService {
         },
       },
     });
-    if (!account) return null;
+  }
 
+  /** 읽어 둔 계정 정보로 라인별 점수를 계산한다. roleTiers 는 본인 입력 대신 다른 값을 넣어 볼 때 바꿔 준다 */
+  private async scoresFor(
+    account: NonNullable<Awaited<ReturnType<typeof this.loadScoreAccount>>>,
+    roleTiers: BalanceRoleTierInput[],
+  ): Promise<BalanceScoreMap> {
     const details = calculatePlayerBalanceScores({
       currentTier: {
         tier: account.tier,
@@ -279,7 +283,7 @@ export class BalanceScoreService {
             lp: account.peakLp,
           }
         : null,
-      roleTiers: account.roleTiers,
+      roleTiers,
       soloWins: account.soloWins,
       soloLosses: account.soloLosses,
       overallRecord: account.user?.nexusRanking ?? null,
@@ -288,9 +292,40 @@ export class BalanceScoreService {
       laneEdges: await this.loadLaneEdges(account.puuid),
     });
 
-    const scores = Object.fromEntries(
+    return Object.fromEntries(
       BALANCE_ROLES.map((role) => [role, details[role].score]),
     ) as BalanceScoreMap;
+  }
+
+  /**
+   * 라인별 티어 일부를 다른 값으로 바꿨을 때의 점수를 계산만 한다(저장하지 않는다).
+   * 스트리머 방 전용 티어 조정(HostTierAdjustmentService)이 쓴다 — 조정한 라인은 본인 입력 대신 그 값을,
+   * 나머지 라인은 본인 입력을 그대로 쓴다.
+   */
+  async computeWithRoleTiers(
+    riotAccountId: string,
+    overrides: BalanceRoleTierInput[],
+  ): Promise<BalanceScoreMap | null> {
+    const account = await this.loadScoreAccount(riotAccountId);
+    if (!account) return null;
+    const overridden = new Set(overrides.map((o) => o.role));
+    return this.scoresFor(account, [
+      ...account.roleTiers.filter(
+        (t: (typeof account.roleTiers)[number]) => !overridden.has(t.role),
+      ),
+      ...overrides,
+    ]);
+  }
+
+  /**
+   * 한 라이엇 계정의 점수를 다시 계산해 저장한다.
+   * 계정이 없으면 아무것도 하지 않는다(탈퇴·연동 해제 경합 대비).
+   */
+  async refreshAccount(riotAccountId: string): Promise<BalanceScoreMap | null> {
+    const account = await this.loadScoreAccount(riotAccountId);
+    if (!account) return null;
+
+    const scores = await this.scoresFor(account, account.roleTiers);
 
     await this.prisma.riotAccount.update({
       where: { id: riotAccountId },
@@ -304,6 +339,22 @@ export class BalanceScoreService {
         )) as unknown as Prisma.InputJsonValue,
       },
     });
+
+    // 전적이 바뀌었으니, 이 사람에게 걸린 스트리머 방 티어 조정의 저장된 점수도 다음에 읽을 때 다시 계산하게 비운다.
+    // 실패해도 점수 저장은 끝났으므로 넘어간다
+    if (account.userId) {
+      try {
+        await this.prisma.hostTierAdjustment.updateMany({
+          where: { targetUserId: account.userId },
+          data: { balanceScoreVersion: null },
+        });
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        this.logger.warn(
+          `방장 티어 조정 점수 무효화 실패 userId=${account.userId}: ${message}`,
+        );
+      }
+    }
 
     return scores;
   }
