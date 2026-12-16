@@ -23,10 +23,13 @@ const WEEKDAYS = ["일", "월", "화", "수", "목", "금", "토"];
 export function AttendanceCard({
   status,
   onGranted,
+  calendar = true,
 }: {
   status: AttendanceStatus;
   /** 받은 직후(잔액 다시 읽기 등) */
   onGranted?: () => void;
+  /** 이번 달 작은 달력 — 좁은 자리(앱 홈 옆 칸)에서는 끈다 */
+  calendar?: boolean;
 }) {
   const queryClient = useQueryClient();
   // 방금 받은 양 — 버튼 자리에 잠깐 보여 준다
@@ -147,31 +150,33 @@ export function AttendanceCard({
       )}
 
       {/* 이번 달 */}
-      <div className="mt-3 grid grid-cols-7 gap-0.5 text-center text-[10px]">
-        {WEEKDAYS.map((w) => (
-          <span key={w} className="text-text-tertiary">
-            {w}
-          </span>
-        ))}
-        {cells.map((d, i) =>
-          d === null ? (
-            <span key={`blank-${i}`} />
-          ) : (
-            <span
-              key={d}
-              className={cn(
-                "flex h-5 items-center justify-center rounded tabular-nums",
-                attended.has(dayKey(d))
-                  ? "bg-amber-400/25 font-bold text-amber-200"
-                  : "text-text-tertiary",
-                dayKey(d) === today && "ring-1 ring-amber-300/70",
-              )}
-            >
-              {d}
+      {calendar && (
+        <div className="mt-3 grid grid-cols-7 gap-0.5 text-center text-[10px]">
+          {WEEKDAYS.map((w) => (
+            <span key={w} className="text-text-tertiary">
+              {w}
             </span>
-          ),
-        )}
-      </div>
+          ))}
+          {cells.map((d, i) =>
+            d === null ? (
+              <span key={`blank-${i}`} />
+            ) : (
+              <span
+                key={d}
+                className={cn(
+                  "flex h-5 items-center justify-center rounded tabular-nums",
+                  attended.has(dayKey(d))
+                    ? "bg-amber-400/25 font-bold text-amber-200"
+                    : "text-text-tertiary",
+                  dayKey(d) === today && "ring-1 ring-amber-300/70",
+                )}
+              >
+                {d}
+              </span>
+            ),
+          )}
+        </div>
+      )}
     </div>
   );
 }

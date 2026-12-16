@@ -2,8 +2,8 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 
 /**
- * 앱 홈 한 구역(시안 A 스크롤, 2026-12-16) — 큰 제목 줄 + 내용.
- * 구역마다 화면 폭 전체를 쓰고 아래로 이어진다(홈만 페이지가 스크롤한다).
+ * 앱 홈 한 구역 — 제목 줄 + 내용.
+ * 제목은 작게(16px) — 2026-12-16 「실속이 없다」는 지적 뒤 큰 제목(22px)과 넓은 여백을 줄였다.
  */
 export function HomeSection({
   title,
@@ -25,11 +25,11 @@ export function HomeSection({
 } & Record<`data-${string}`, string>) {
   return (
     <section {...rest}>
-      <div className="mb-3.5 flex items-end justify-between gap-3">
-        <h2 className="flex items-baseline gap-2 text-[22px] font-black leading-tight tracking-[-0.05em] text-text-primary">
+      <div className="mb-2.5 flex items-end justify-between gap-3">
+        <h2 className="flex items-baseline gap-2 text-[16px] font-extrabold leading-tight tracking-[-0.03em] text-text-primary">
           {title}
           {count && (
-            <span className="text-sm font-bold tabular-nums tracking-normal text-text-muted">
+            <span className="text-xs font-bold tabular-nums tracking-normal text-text-muted">
               {count}
             </span>
           )}

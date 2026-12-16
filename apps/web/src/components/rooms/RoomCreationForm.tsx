@@ -41,6 +41,8 @@ import { useQuery } from "@tanstack/react-query";
 
 interface RoomCreationFormProps {
   gameTitle?: GameTitle;
+  /** 처음 골라져 있을 팀 구성 방식 — 없으면 경매 */
+  initialTeamMode?: TeamMode;
   onCancel: () => void;
   onRoomCreated?: (roomId: string) => void;
 }
@@ -92,6 +94,7 @@ const buildTeamModes = (
 
 export function RoomCreationForm({
   gameTitle = "LOL",
+  initialTeamMode,
   onCancel,
   onRoomCreated,
 }: RoomCreationFormProps) {
@@ -108,7 +111,9 @@ export function RoomCreationForm({
   const [maxParticipants, setMaxParticipants] = useState(
     game.roomSizes[0] ?? 10,
   );
-  const [teamMode, setTeamMode] = useState<TeamMode>("AUCTION");
+  const [teamMode, setTeamMode] = useState<TeamMode>(
+    initialTeamMode ?? "AUCTION",
+  );
   const [isPrivate, setIsPrivate] = useState(false);
   const [password, setPassword] = useState("");
   const [allowSpectators, setAllowSpectators] = useState(true);

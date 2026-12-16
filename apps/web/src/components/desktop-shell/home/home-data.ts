@@ -2,7 +2,13 @@
 
 import { skipToken, useQuery } from "@tanstack/react-query";
 import { getGame } from "@nexus/types";
-import { desktopApi, matchApi, rankingApi, roomApi } from "@/lib/api-client";
+import {
+  desktopApi,
+  matchApi,
+  rankingApi,
+  roomApi,
+  statsApi,
+} from "@/lib/api-client";
 import { getRoomEntry } from "@/components/domain/room-entry";
 import { useAuthStore } from "@/stores/auth-store";
 import type { NexusMatchHistoryEntry } from "@/components/matches/match-utils";
@@ -14,6 +20,14 @@ export interface InhouseRanking {
   losses: number;
   winRate: number;
   globalRank: number | null;
+  /** 라인별 전적 — 그 라인으로 뛴 판만 */
+  byRole?: {
+    role: string;
+    totalGames: number;
+    wins: number;
+    losses: number;
+    winRate: number;
+  }[];
 }
 
 const RECENT_COUNT = 10;
@@ -36,6 +50,57 @@ export function useMyRecentMatches() {
       ? () => matchApi.getUserMatchHistory(userId, RECENT_COUNT, 0, true)
       : skipToken,
     staleTime: 60_000,
+  });
+}
+
+/** 내전에서 많이 쓴 챔피언 — 서버가 판 수 많은 순으로 준다 */
+export interface MyChampionStat {
+  championId: number;
+  championName: string;
+  championNameKorean?: string;
+  games: number;
+  wins: number;
+  kills: number;
+  deaths: number;
+  assists: number;
+}
+
+export function useMyChampionStats() {
+  const userId = useAuthStore((s) => s.user?.id);
+  return useQuery<MyChampionStat[]>({
+    queryKey: ["desktop", "my-champion-stats", userId],
+    queryFn: userId
+      ? async () => {
+          const data = await statsApi.getUserChampionStats(userId);
+          return Array.isArray(data) ? data : (data?.stats ?? []);
+        }
+      : skipToken,
+    staleTime: 10 * 60_000,
+  });
+}
+
+/** 내전 랭킹 한 줄 */
+export interface RankingRow {
+  userId: string;
+  totalGames: number;
+  wins: number;
+  losses: number;
+  winRate: number;
+  globalRank: number;
+  user: {
+    id: string;
+    username: string;
+    avatar: string | null;
+    riotAccounts?: { tier?: string | null; rank?: string | null }[];
+  };
+}
+
+/** 내전 랭킹 맨 위 — limit 은 서버가 10부터 받는다 */
+export function useTopRanking() {
+  return useQuery<{ rankings: RankingRow[]; total: number }>({
+    queryKey: ["desktop", "ranking-top"],
+    queryFn: () => rankingApi.getGlobalRanking(1, 10),
+    staleTime: 5 * 60_000,
   });
 }
 
@@ -82,7 +147,7 @@ const ENTER_RANK = { return: 3, join: 2, watch: 1, none: 0 } as const;
 
 /**
  * 홈에 보여 줄 방 — 내가 참가 중인 방이 맨 앞, 그 뒤로 모집 중인 방을 사람 많은 순으로.
- * 큰 칸(HomeHero)과 「다른 내전」(OtherRooms)이 같은 목록을 나눠 쓴다.
+ * 「열린 내전」(RoomBoard)이 이 순서대로 한 줄씩 보여 준다.
  */
 export function useHomeRooms(): { rooms: HomeRoom[]; loaded: boolean } {
   const loggedIn = useAuthStore((s) => s.isAuthenticated);

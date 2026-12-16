@@ -1,4 +1,4 @@
-/** 팀 구성 방식마다 다른 옅은 색 — 인원 칸 바탕(다른 내전)과 그림 없는 큰 칸 바탕에 쓴다 */
+/** 팀 구성 방식마다 다른 옅은 색 — 방 줄 맨 앞 방식 칸의 바탕 */
 export const MODE_TINT: Record<string, string> = {
   AUCTION: "bg-rose-500/25",
   AUTO_BALANCE: "bg-blue-500/25",
@@ -6,15 +6,7 @@ export const MODE_TINT: Record<string, string> = {
   MANUAL_TEAM: "bg-white/[0.08]",
 };
 
-/** 큰 칸에 방장 프로필 배경이 없을 때 깔리는 빛 — 방식 색이 오른쪽 위에서 번진다 */
-export const MODE_GLOW: Record<string, string> = {
-  AUCTION: "rgba(244, 63, 94, 0.42)",
-  AUTO_BALANCE: "rgba(59, 130, 246, 0.42)",
-  SNAKE_DRAFT: "rgba(16, 185, 129, 0.4)",
-  MANUAL_TEAM: "rgba(148, 163, 184, 0.3)",
-};
-
-/** 좁은 인원 칸에 들어가는 짧은 방식 이름 — 「스네이크 드래프트」는 74px 칸에서 잘린다 */
+/** 좁은 방식 칸에 들어가는 짧은 이름 — 「스네이크 드래프트」는 84px 칸에서 잘린다 */
 const MODE_SHORT: Record<string, string> = {
   AUCTION: "경매",
   SNAKE_DRAFT: "스네이크",

@@ -1,6 +1,12 @@
 "use client";
 
-import { useCallback, useState, useEffect, useRef } from "react";
+import {
+  useCallback,
+  useState,
+  useEffect,
+  useRef,
+  useSyncExternalStore,
+} from "react";
 import { useRouter } from "next/navigation";
 import {
   RoomList,
@@ -25,6 +31,19 @@ import { TournamentsTour } from "@/components/onboarding/TournamentsTour";
 import { AdSlotCard } from "@/components/ads/AdSlot";
 import { useDesktopMode } from "@/hooks/useDesktopMode";
 import { gameFromSlug, GAMES, type GameTitle } from "@nexus/types";
+import type { TeamMode } from "@/components/rooms/TeamModeHelp";
+
+/** ?create= 로 받을 수 있는 팀 구성 방식 */
+const CREATE_MODES: TeamMode[] = [
+  "AUCTION",
+  "SNAKE_DRAFT",
+  "AUTO_BALANCE",
+  "MANUAL_TEAM",
+];
+
+const subscribeNothing = () => () => {};
+const readCreateParam = () =>
+  new URLSearchParams(window.location.search).get("create");
 
 export default function TournamentsPage({
   params,
@@ -34,6 +53,15 @@ export default function TournamentsPage({
   const [gameTitle, setGameTitle] = useState<GameTitle>("LOL");
   const router = useRouter();
   const [isCreatingRoom, setIsCreatingRoom] = useState(false);
+  // 주소의 ?create=방식 으로 들어오면(앱 홈의 「새 내전 열기」) 그 방식이 골라진 채 창이 열린다.
+  // 효과에서 상태를 바꾸지 않고 주소를 그대로 읽는다 — 서버 렌더에서는 없는 것으로 본다
+  const linkCreate = useSyncExternalStore(
+    subscribeNothing,
+    readCreateParam,
+    () => null,
+  );
+  // 창을 한 번 닫으면 주소에 남아 있어도 다시 열지 않는다
+  const [linkDismissed, setLinkDismissed] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("ALL");
   const [showOnlyJoinable, setShowOnlyJoinable] = useState(false);
@@ -61,6 +89,28 @@ export default function TournamentsPage({
     setIsCreatingRoom(true);
   }, [authLoading, isAuthenticated, router]);
 
+  const linkMode = CREATE_MODES.includes(linkCreate as TeamMode)
+    ? (linkCreate as TeamMode)
+    : undefined;
+  const openFromLink =
+    linkCreate !== null && !linkDismissed && !authLoading && isAuthenticated;
+  const isRoomCreationOpen = isCreatingRoom || openFromLink;
+  // 로그인 전에 ?create 로 들어오면 버튼을 눌렀을 때처럼 로그인으로 보낸다
+  useEffect(() => {
+    if (linkCreate !== null && !authLoading && !isAuthenticated) {
+      router.push("/auth/login?redirect=/tournaments");
+    }
+  }, [linkCreate, authLoading, isAuthenticated, router]);
+
+  // 닫을 때 주소의 ?create 도 지운다 — 새로 고침·뒤로 가기에 창이 또 열리지 않게
+  const closeRoomCreation = useCallback(() => {
+    setIsCreatingRoom(false);
+    setLinkDismissed(true);
+    if (readCreateParam() !== null) {
+      router.replace(window.location.pathname, { scroll: false });
+    }
+  }, [router]);
+
   // Register "n" key to open room creation modal
   useEffect(() => {
     const handler = () => openRoomCreation();
@@ -80,7 +130,8 @@ export default function TournamentsPage({
 
   return (
     <div className="flex-grow">
-      {isAuthenticated && <TournamentsTour />}
+      {/* 방 만들기 창이 열려 있는 동안에는 목록 안내를 띄우지 않는다 — ?create 로 바로 열리면 두 안내가 겹쳤다 */}
+      {isAuthenticated && !isRoomCreationOpen && <TournamentsTour />}
       <div
         className={
           desktop
@@ -246,15 +297,16 @@ export default function TournamentsPage({
         <AdSlotCard slotKey="feed" minHeight={90} className="mb-6" />
 
         <Modal
-          isOpen={isCreatingRoom}
-          onClose={() => setIsCreatingRoom(false)}
+          isOpen={isRoomCreationOpen}
+          onClose={closeRoomCreation}
           title="새 내전 방 생성"
           // 설정을 좌우 두 칸으로 펴려면 md(448px)로는 좁다.
           size="full"
         >
           <RoomCreationForm
             gameTitle={gameTitle}
-            onCancel={() => setIsCreatingRoom(false)}
+            initialTeamMode={linkMode}
+            onCancel={closeRoomCreation}
           />
         </Modal>
       </div>

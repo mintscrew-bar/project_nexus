@@ -22,8 +22,8 @@ const dateLabel = (iso: string) => {
 };
 
 /**
- * 앱 홈 커뮤니티(시안 A 스크롤, 2026-12-16) — 최근 글을 두 줄 나란히. 누르면 그 글로.
- * 예전엔 오른쪽 아래 칸 안에서만 스크롤하는 목록이었다.
+ * 앱 홈 커뮤니티 — 오른쪽 줄에 최근 글을 한 줄씩. 누르면 그 글로.
+ * 긴 제목(업데이트 공지)은 두 줄까지 보인다.
  */
 export function CommunityPosts({ count }: { count: number }) {
   const { data } = useQuery({
@@ -36,28 +36,28 @@ export function CommunityPosts({ count }: { count: number }) {
   return (
     <HomeSection data-home-community="" title="커뮤니티" moreHref="/community">
       {posts.length === 0 ? (
-        <p className="rounded-lg bg-bg-tertiary px-4 py-5 text-[13px] text-text-muted">
+        <p className="rounded-lg bg-bg-tertiary px-3.5 py-3 text-[12.5px] text-text-muted">
           아직 글이 없어요
         </p>
       ) : (
-        <div className="grid grid-cols-2 gap-x-10">
+        <div>
           {posts.map((post) => {
             const category = CATEGORY[post.category] ?? CATEGORY.FREE;
             return (
               <Link
                 key={post.id}
                 href={`/community/${post.id}`}
-                className="flex items-center gap-2.5 border-t border-white/[0.08] py-2.5 transition-colors hover:bg-bg-tertiary"
+                className="flex items-start gap-2 border-t border-white/[0.08] py-2 transition-colors first:border-t-0 hover:bg-bg-tertiary"
               >
                 <span
-                  className={`whitespace-nowrap rounded px-1.5 py-0.5 text-[10px] font-extrabold ${category.className}`}
+                  className={`mt-px whitespace-nowrap rounded px-1.5 py-0.5 text-[10px] font-extrabold ${category.className}`}
                 >
                   {category.label}
                 </span>
-                <span className="min-w-0 flex-1 truncate text-[13.5px] font-semibold text-text-primary">
+                <span className="line-clamp-2 min-w-0 flex-1 break-keep text-[12.5px] font-semibold leading-snug text-text-primary">
                   {post.title}
                 </span>
-                <span className="whitespace-nowrap text-[11px] text-text-muted">
+                <span className="mt-px whitespace-nowrap text-[11px] tabular-nums text-text-muted">
                   {dateLabel(post.createdAt)}
                 </span>
               </Link>
