@@ -74,6 +74,7 @@ export function LineTierSelector({
   disabled = false,
   roles = ROLES,
   bare = false,
+  roleLabel = !bare,
 }: {
   value: LineTierMap;
   onChange: (value: LineTierMap) => void;
@@ -82,6 +83,8 @@ export function LineTierSelector({
   roles?: LineRole[];
   /** 제목·설명·윗선 없이 줄만 — 바깥에서 제목을 따로 달 때 */
   bare?: boolean;
+  /** 줄 앞의 라인 이름 칸 — bare 면 기본으로 숨긴다(바깥에서 라인을 이미 보여 줄 때) */
+  roleLabel?: boolean;
 }) {
   const updateRole = (role: LineRole, patch: Partial<LineTierValue>) => {
     onChange({ ...value, [role]: { ...value[role], ...patch } });
@@ -106,17 +109,17 @@ export function LineTierSelector({
             <div
               key={role}
               className={
-                bare
-                  ? // 바깥에서 라인을 이미 보여 준다 — 라인 이름 칸 없이 티어 칸을 넓게
+                roleLabel
+                  ? "grid min-h-12 grid-cols-[72px_minmax(0,1fr)_80px] items-end gap-2"
+                  : // 바깥에서 라인을 이미 보여 준다 — 라인 이름 칸 없이 티어 칸을 넓게
                     "grid min-h-10 grid-cols-[minmax(0,1fr)_76px] items-end gap-2"
-                  : "grid min-h-12 grid-cols-[72px_minmax(0,1fr)_80px] items-end gap-2"
               }
             >
               <div
                 className={
-                  bare
-                    ? "hidden"
-                    : "flex h-10 items-center gap-2 text-sm font-medium text-text-primary"
+                  roleLabel
+                    ? "flex h-10 items-center gap-2 text-sm font-medium text-text-primary"
+                    : "hidden"
                 }
               >
                 <Image

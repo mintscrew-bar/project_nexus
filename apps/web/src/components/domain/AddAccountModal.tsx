@@ -38,7 +38,7 @@ const ROLE_LABEL: Record<Role, string> = {
 };
 /** 라인마다 골라야 하는 선호 챔피언 수(서버도 같은 수를 검사한다) */
 const MIN_CHAMPIONS = 3;
-/** 「많이 한 챔피언」으로 권하는 수 — 숙련도 높은 순 */
+/** 「롤 숙련도 높은 챔피언」으로 권하는 수 — 라이엇 숙련도 점수 높은 순 */
 const SUGGESTED_COUNT = 10;
 const APEX_TIERS = ["MASTER", "GRANDMASTER", "CHALLENGER"];
 
@@ -46,7 +46,8 @@ const APEX_TIERS = ["MASTER", "GRANDMASTER", "CHALLENGER"];
  * 가입(롤 계정 연동) 네 단계 — 2026-12-16 다시 짬.
  * 예전엔 「Riot ID → 최고 티어·다섯 라인 티어(선택) → 라인과 챔피언 한 화면」이라 무엇을 얼마나 해야 끝나는지
  * 안 보였다(게시판 "포지션별 주챔 설정 귀찮은거 빼고"). 한 화면에 할 일 하나씩, 조건이 차면 「다음」에 불이 들어온다.
- * 최고 티어와 나머지 세 라인 티어는 가입에서 빼고 계정 수정에서 받는다.
+ * 나머지 세 라인 티어는 2단계에서 적을 수 있지만 선택 사항이다(안 적고 넘어가도 된다고 적어 둔다).
+ * 최고 티어와 나머지 라인의 챔피언은 가입에서 빼고 계정 수정에서 받는다.
  */
 const STEPS = ["Riot ID", "주·부 라인", "주 라인 챔피언", "부 라인 챔피언"];
 
@@ -98,7 +99,7 @@ function AddAccountModalInner({
   });
   // 라인 티어 — 사용자가 고친 라인만 들어 있다(안 고친 라인은 soloTier)
   const [editedTiers, setEditedTiers] = useState<Partial<LineTierMap>>({});
-  // 많이 한 챔피언(숙련도 순, key)
+  // 롤 숙련도 높은 챔피언(라이엇 숙련도 순, key)
   const [suggestedKeys, setSuggestedKeys] = useState<string[]>([]);
 
   // 라인 & 챔피언
@@ -191,7 +192,8 @@ function AddAccountModalInner({
         rank: tier && !APEX_TIERS.includes(tier) ? summoner?.rank || "IV" : "",
         lp: APEX_TIERS.includes(tier) ? (summoner?.leaguePoints ?? null) : null,
       });
-      // 많이 한 챔피언(숙련도 순) — 챔피언 단계에서 먼저 권한다. 못 받아도 가입은 그대로 간다
+      // 롤 숙련도 높은 챔피언(라이엇 champion-mastery, 이 롤 계정 것) — 챔피언 단계에서 먼저 권한다.
+      // 우리 사이트 기록이 아니라서 처음 가입하는 사람도 나온다. 못 받거나 숙련도가 없으면 그 줄만 안 보인다
       riotApi
         .getSummonerMastery(confirmed.gameName, confirmed.tagLine)
         .then((list) =>
@@ -242,12 +244,14 @@ function AddAccountModalInner({
     if (step === 4) setStep(3);
   };
 
-  // 주·부 라인의 티어 줄 — 다섯 라인 맵으로 맞춰 LineTierSelector 에 넘긴다
+  // 라인 티어 — 주·부 라인은 손대지 않았으면 솔로랭크 티어, 나머지 라인은 적은 것만(안 적으면 비움)
   const laneTiers: LineTierMap = {
     ...createEmptyLineTiers(),
+    ...editedTiers,
     [mainRole]: editedTiers[mainRole] ?? soloTier,
     [subRole]: editedTiers[subRole] ?? soloTier,
   };
+  const otherRoles = ROLES.filter((r) => r !== mainRole && r !== subRole);
 
   // 단계마다 넘어갈 조건과, 안 찼을 때 남은 일 한 줄
   const mainCount = championsByRole[mainRole].length;
@@ -439,60 +443,94 @@ function AddAccountModalInner({
       )}
 
       {step === 2 && (
-        <div className="grid grid-cols-2 gap-4">
-          {(
-            [
-              ["주 라인", mainRole, setMainRole],
-              ["부 라인", subRole, setSubRole],
-            ] as const
-          ).map(([label, value, setValue]) => (
-            <div key={label}>
-              <Label className="text-xs text-text-tertiary">{label}</Label>
-              <div className="mt-1.5 grid grid-cols-5 gap-1.5">
-                {ROLES.map((r) => (
-                  <button
-                    key={r}
-                    type="button"
-                    aria-pressed={value === r}
-                    onClick={() => {
-                      setValue(r);
-                      handleClearError();
-                    }}
-                    className={cn(
-                      "flex flex-col items-center gap-1 rounded-lg py-2 text-xs font-bold transition-colors",
-                      value === r
-                        ? "bg-accent-primary text-accent-on"
-                        : "bg-bg-tertiary text-text-secondary hover:text-text-primary",
-                    )}
-                  >
-                    <Image
-                      src={getRoleIcon(r) || ""}
-                      alt=""
-                      width={18}
-                      height={18}
-                      unoptimized
-                    />
-                    {ROLE_LABEL[r]}
-                  </button>
-                ))}
+        <div className="space-y-4">
+          <div className="grid grid-cols-2 gap-4">
+            {(
+              [
+                ["주 라인", mainRole, setMainRole],
+                ["부 라인", subRole, setSubRole],
+              ] as const
+            ).map(([label, value, setValue]) => (
+              <div key={label}>
+                <Label className="text-xs text-text-tertiary">{label}</Label>
+                <div className="mt-1.5 grid grid-cols-5 gap-1.5">
+                  {ROLES.map((r) => (
+                    <button
+                      key={r}
+                      type="button"
+                      aria-pressed={value === r}
+                      onClick={() => {
+                        setValue(r);
+                        handleClearError();
+                      }}
+                      className={cn(
+                        "flex flex-col items-center gap-1 rounded-lg py-2 text-xs font-bold transition-colors",
+                        value === r
+                          ? "bg-accent-primary text-accent-on"
+                          : "bg-bg-tertiary text-text-secondary hover:text-text-primary",
+                      )}
+                    >
+                      <Image
+                        src={getRoleIcon(r) || ""}
+                        alt=""
+                        width={18}
+                        height={18}
+                        unoptimized
+                      />
+                      {ROLE_LABEL[r]}
+                    </button>
+                  ))}
+                </div>
+                {/* 그 라인의 티어 — 솔로랭크 티어가 미리 들어 있다 */}
+                <div className="mt-2.5">
+                  <LineTierSelector
+                    bare
+                    roles={[value]}
+                    value={laneTiers}
+                    onChange={(next) =>
+                      setEditedTiers((prev) => ({
+                        ...prev,
+                        [value]: next[value],
+                      }))
+                    }
+                    disabled={isLoading || sameRole}
+                  />
+                </div>
               </div>
-              {/* 그 라인의 티어 — 솔로랭크 티어가 미리 들어 있다 */}
-              <div className="mt-2.5">
+            ))}
+          </div>
+          {/* 나머지 라인 — 적어도 되고 안 적어도 된다. 넘어가도 된다는 걸 분명히 적는다 */}
+          {!sameRole && (
+            <div className="rounded-lg bg-bg-tertiary/50 px-3 py-3">
+              <p className="text-xs font-bold text-text-secondary">
+                다른 라인 티어
+                <span className="ml-1.5 font-medium text-text-muted">
+                  선택 사항이에요. 안 적고 다음으로 넘어가도 돼요.
+                </span>
+              </p>
+              <p className="mt-0.5 text-[11px] leading-5 text-text-muted">
+                비워 둔 라인은 솔로랭크 티어로 표시되고, 등록한 뒤 계정
+                수정에서도 넣을 수 있어요.
+              </p>
+              <div className="mt-2">
                 <LineTierSelector
                   bare
-                  roles={[value]}
+                  roleLabel
+                  roles={otherRoles}
                   value={laneTiers}
                   onChange={(next) =>
                     setEditedTiers((prev) => ({
                       ...prev,
-                      [value]: next[value],
+                      ...Object.fromEntries(
+                        otherRoles.map((r) => [r, next[r]]),
+                      ),
                     }))
                   }
-                  disabled={isLoading || sameRole}
+                  disabled={isLoading}
                 />
               </div>
             </div>
-          ))}
+          )}
         </div>
       )}
 
@@ -541,6 +579,8 @@ function AddAccountModalInner({
               autoFocus
               role={championRole}
               suggestedKeys={suggestedKeys}
+              // 우리 사이트 기록이 아니라 방금 조회한 롤 계정의 라이엇 숙련도다 — 처음 온 사람도 롤을 했으면 나온다
+              suggestedLabel="롤 숙련도 높은 챔피언"
               compact
             />
           )}

@@ -76,7 +76,7 @@ export function ChampionSelector({
   autoFocus = false,
   role,
   suggestedKeys,
-  suggestedLabel = "많이 한 챔피언",
+  suggestedLabel = "숙련도 높은 챔피언",
   compact = false,
 }: ChampionSelectorProps) {
   // 기본 탭: 라인에 맞는 태그, 없으면 '전체'
