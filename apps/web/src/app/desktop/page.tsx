@@ -57,7 +57,7 @@ function DesktopHome() {
       </div>
       {/* 방송하는 사람이 없으면 구역째 숨긴다 */}
       {lives.length > 0 && <LiveStreamers />}
-      <ShopRow columns={5} />
+      <ShopRow />
       <CommunityPosts count={6} columns={2} />
     </div>
   );

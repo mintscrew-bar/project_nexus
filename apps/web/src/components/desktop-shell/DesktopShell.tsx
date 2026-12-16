@@ -12,13 +12,14 @@ import { useDesktopAutoRoute } from "./useDesktopAutoRoute";
 import { useGamePause } from "./useGamePause";
 import { useDiagReport } from "./useDiagReport";
 
-/** 친구창 폭(px) — FriendsPanel 앱 모드 폭(w-72)·FloatingDmPanel 위치와 같다 */
+/** 친구창 자리(px) — FriendsPanel 앱 모드의 카드 272 + 화면 끝 여백 16. FloatingDmPanel 위치와 같다 */
 const SOCIAL_WIDTH = 288;
 /** 넓은 화면이 필요한 곳 — 여기서는 친구창을 접어 두고 본문이 끝까지 쓴다 */
 const ROUTES_HIDING_SOCIAL = ["/settings/broadcast", "/streaming"];
 /**
- * 경매 화면(/lol/auction/방) — 세 칸(팀 요약 · 매물과 입찰 · 남은 매물과 채팅)이 본문 1208px 에 맞춰 짜여 있어
- * 920px 에서는 가운데가 찌그러진다(지표 글자가 낱자로 꺾인다). 경매 중에는 친구창을 접어 둔다.
+ * 경매 화면(/lol/auction/방) — 세 칸(팀 요약 · 매물과 입찰 · 남은 매물과 채팅)의 가운데가 700px 쯤은 돼야
+ * 매물 카드가 다 들어간다(1600×900 에서 친구창 없이 732px). 친구창을 붙이면 옆 칸을 줄여도 580px 라
+ * 라인 줄 글자가 낱자로 꺾이고 지표가 입찰 칸 밑으로 깔렸다(2026-12-16 확인). 경매 중에는 친구창을 접어 둔다.
  */
 const AUCTION_ROUTE = /^\/[^/]+\/auction\//;
 const hidesSocial = (pathname: string) =>

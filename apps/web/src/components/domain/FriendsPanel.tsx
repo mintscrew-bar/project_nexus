@@ -1860,7 +1860,9 @@ export function FriendsPanel() {
         data-desktop-social={desktop ? "" : undefined}
         className={
           desktop
-            ? `fixed bottom-0 right-0 top-10 z-50 w-72 flex-col bg-bg-secondary ${isOpen && !routeHidden ? "flex" : "hidden"}`
+            ? // 앱: 오른쪽에 늘 붙어 있는 둥근 카드 — 화면 끝에서 16px 띄우고 로비의 칸들과 같은 테두리(2026-12-16,
+              // 바탕색만 다른 통짜 기둥이 "동떨어진 느낌"이라는 지적). 본문은 288px(카드 272 + 여백 16)을 비운다
+              `fixed bottom-4 right-4 top-14 z-50 w-[272px] flex-col overflow-hidden rounded-xl border border-white/[0.07] bg-bg-secondary ${isOpen && !routeHidden ? "flex" : "hidden"}`
             : `fixed top-0 right-0 h-full w-full sm:w-72 bg-bg-secondary border-l border-bg-tertiary z-50 flex flex-col shadow-2xl transition-transform duration-300 ease-in-out ${
                 isOpen ? "translate-x-0" : "translate-x-full"
               }`
