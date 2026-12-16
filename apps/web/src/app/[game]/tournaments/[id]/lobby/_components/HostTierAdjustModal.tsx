@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
 import { Modal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";
@@ -85,6 +85,7 @@ function AdjustForm({
 }) {
   const [value, setValue] = useState<LineTierMap>(initial);
   const [saving, setSaving] = useState(false);
+  const queryClient = useQueryClient();
 
   const save = async () => {
     setSaving(true);
@@ -95,6 +96,10 @@ function AdjustForm({
         targetUserId,
         toLineTierPayload(value),
       );
+      // 이 사람의 프로필 카드도 새 값으로 다시 받게 한다
+      queryClient.invalidateQueries({
+        queryKey: ["hoverProfile", targetUserId],
+      });
       onClose();
     } catch (err: any) {
       const msg = err?.response?.data?.message;

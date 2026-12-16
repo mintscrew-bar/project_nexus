@@ -132,6 +132,14 @@ export class BroadcastService {
       userId,
       participant.room.gameTitle,
     );
+    // 방송 화면의 매물 카드도 방 안과 같은 티어(방장 조정 포함)를 보여 준다
+    if (roomId && profile?.riotAccount) {
+      await this.hostTierAdjustments?.applyToAccountInRoom(
+        roomId,
+        userId,
+        profile.riotAccount,
+      );
+    }
     // 방송에 필요 없는 개인 링크는 뺀다
     const {
       streamerLinks: _links,

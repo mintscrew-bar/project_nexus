@@ -615,9 +615,12 @@ export const userApi = {
     return response.data;
   },
 
-  /** 호버 프로필 */
+  /**
+   * 호버 프로필. roomId 를 주면(방 안에서 연 카드) 그 방의 방장이 조정해 둔 라인별 티어가 반영돼 온다.
+   */
   getHoverProfile: async (
     userId: string,
+    roomId?: string | null,
   ): Promise<{
     username: string;
     avatar: string | null;
@@ -637,6 +640,8 @@ export const userApi = {
         tier: string;
         rank: string;
         lp: number;
+        /** 방 안에서 받은 프로필에만 — 그 방의 방장이 조정한 라인 */
+        adjustedByHost?: boolean;
       }[];
       balanceScores: Record<string, number> | null;
       championPreferences: {
@@ -677,7 +682,9 @@ export const userApi = {
       commendations?: CommendationSummary;
     };
   }> => {
-    const response = await apiClient.get(`/users/${userId}/hover-profile`);
+    const response = await apiClient.get(`/users/${userId}/hover-profile`, {
+      params: roomId ? { roomId } : undefined,
+    });
     return response.data;
   },
 

@@ -1,5 +1,6 @@
 "use client";
 
+import { useRoomIdInPath } from "@/hooks/useRoomIdInPath";
 import React from "react";
 import { useQuery } from "@tanstack/react-query";
 import { AlertTriangle, ThumbsUp, Timer } from "lucide-react";
@@ -158,9 +159,11 @@ export function AuctionLotDetails({
     ],
     28,
   );
+  const roomId = useRoomIdInPath();
   const { data: profile } = useQuery({
-    queryKey: ["hoverProfile", player.id, currentGame],
-    queryFn: () => userApi.getHoverProfile(player.id),
+    // 방 안이라 그 방 방장의 티어 조정이 반영된 프로필을 받는다
+    queryKey: ["hoverProfile", player.id, currentGame, roomId],
+    queryFn: () => userApi.getHoverProfile(player.id, roomId),
     staleTime: 10 * 60 * 1000,
     gcTime: 10 * 60 * 1000,
     enabled: Boolean(player.id),
@@ -539,7 +542,11 @@ export function AuctionLotDetails({
                         ? getTierColor(row.roleTier.tier)
                         : "text-text-muted",
                     )}
-                    title="라인별 티어 (본인 입력)"
+                    title={
+                      row.roleTier?.adjustedByHost
+                        ? "방장이 이 방에서 조정한 티어"
+                        : "라인별 티어 (본인 입력)"
+                    }
                   >
                     {row.roleTier
                       ? tierText(
@@ -548,6 +555,12 @@ export function AuctionLotDetails({
                           row.roleTier.lp,
                         )
                       : "—"}
+                    {/* 방장이 조정한 라인 — 입찰자가 본인 입력과 구분하게. 칸이 좁아(92px) 옆이 아니라 아랫줄에 둔다 */}
+                    {row.roleTier?.adjustedByHost && (
+                      <span className="block text-[9.5px] font-extrabold leading-tight text-amber-300">
+                        방장 조정
+                      </span>
+                    )}
                   </span>
                   {/*
                   라인별 밸런스 점수 — 로비 참가자 카드와 같은 값(소수 한 자리).

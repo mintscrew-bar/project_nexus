@@ -8,6 +8,7 @@ import { useQuery } from "@tanstack/react-query";
 import { userApi } from "@/lib/api-client";
 import { ChampionIcon, PositionIcon, POSITION_LABELS } from "@/app/[game]/tournaments/[id]/lobby/_components/icons";
 import { RoleTierBadges } from "@/components/domain/RoleTierBadges";
+import { useRoomIdInPath } from "@/hooks/useRoomIdInPath";
 import { RoleBalanceScores } from "@/components/domain/RoleBalanceScores";
 import { useCurrentGame } from "@/hooks/useCurrentGame";
 import {
@@ -186,9 +187,11 @@ function CardSkeleton() {
 
 export function PlayerHoverCard({ userId, anchorRect, onOpenProfile, onMouseEnter, onMouseLeave }: PlayerHoverCardProps) {
   const currentGame = useCurrentGame();
+  const roomId = useRoomIdInPath();
   const { data, isLoading } = useQuery({
-    queryKey: ["hoverProfile", userId, currentGame],
-    queryFn: () => userApi.getHoverProfile(userId),
+    // 방 안에서 연 카드는 그 방 방장의 티어 조정이 반영된 프로필을 받는다
+    queryKey: ["hoverProfile", userId, currentGame, roomId],
+    queryFn: () => userApi.getHoverProfile(userId, roomId),
     staleTime: 10 * 60 * 1000,
     gcTime: 10 * 60 * 1000,
     enabled: Boolean(userId),
