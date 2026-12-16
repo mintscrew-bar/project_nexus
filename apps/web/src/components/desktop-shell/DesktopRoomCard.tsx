@@ -32,7 +32,7 @@ const PLATFORM: Record<string, string> = { CHZZK: "치지직", SOOP: "숲" };
 const FACE_COUNT = 5;
 
 /** 친구 id 모음 — 친구 목록이 아직 없으면 한 번 받아 온다(방 카드의 「친구 N명」) */
-function useFriendIds(): Set<string> {
+export function useFriendIds(): Set<string> {
   const me = useAuthStore((s) => s.user?.id);
   const friends = useFriendStore((s) => s.friends);
   useEffect(() => {

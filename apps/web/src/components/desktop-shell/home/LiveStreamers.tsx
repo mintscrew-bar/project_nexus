@@ -1,20 +1,21 @@
 "use client";
 
-import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { getGame } from "@nexus/types";
 import { streamerApi, type StreamerListItem } from "@/lib/api-client";
 import { getDesktopBridge } from "@/lib/desktop";
-import { CarouselFrame, useCarousel } from "./carousel";
+import { HomeSection } from "./HomeSection";
 
 const PLATFORM: Record<string, { label: string; className: string }> = {
   CHZZK: { label: "치지직", className: "bg-[#00ffa3] text-black" },
   SOOP: { label: "숲", className: "bg-[#5b8cff] text-white" },
 };
 
-/** 캐러셀에 넣을 방송 수(시청자 많은 순) */
+/** 받아 둘 방송 수(시청자 많은 순) — 홈에는 앞의 세 명만 나오고 제목 옆 숫자는 이 범위까지 센다 */
 const MAX_LIVES = 6;
+/** 홈 한 줄에 놓는 방송 수 */
+const SHOWN_LIVES = 3;
 
 /**
  * 지금 방송 중인 스트리머(시청자 많은 순) — 홈이 「방송 중」 블록을 띄울지도 이걸로 정한다.
@@ -34,15 +35,13 @@ export function useLiveStreamers() {
 }
 
 /**
- * 앱 홈 「방송 중」 캐러셀(시안 C1, 2026-12-10) — 한 명씩 큰 썸네일로 넘어간다.
- * 시참 내전 방이 있으면 누르면 그 방으로, 없으면 방송 보기(기본 브라우저).
- * 방송하는 사람이 없으면 홈이 이 블록을 숨기고 상점을 키운다.
+ * 앱 홈 「방송 중」(시안 A 스크롤, 2026-12-16) — 구역 하나를 통째로 쓰고 세 명이 같은 크기로 나란히.
+ * 예전엔 한 명씩 넘어가는 캐러셀이었다. 시참 내전 방이 있으면 누르면 그 방으로, 없으면 방송 보기(기본 브라우저).
+ * 방송하는 사람이 없으면 홈이 이 구역을 숨긴다.
  */
 export function LiveStreamers() {
   const router = useRouter();
   const { lives } = useLiveStreamers();
-  const { index, setIndex, step, hoverProps } = useCarousel(lives.length);
-  const s = lives[index];
 
   const open = (st: StreamerListItem) => {
     if (st.activeRoom) {
@@ -56,73 +55,60 @@ export function LiveStreamers() {
     else window.open(st.channelUrl, "_blank", "noopener,noreferrer");
   };
 
-  if (!s) return null;
-  const platform = PLATFORM[s.platform] ?? {
-    label: s.platform,
-    className: "bg-bg-elevated",
-  };
-  const thumb = s.live?.thumbnailUrl ?? s.channelImageUrl;
+  if (lives.length === 0) return null;
 
   return (
-    <section
-      data-home-live
-      {...hoverProps}
-      className="flex h-[238px] shrink-0 flex-col rounded-lg bg-bg-tertiary px-4 py-3.5"
+    <HomeSection
+      data-home-live=""
+      title="방송 중"
+      count={`${lives.length}명`}
+      moreHref="/streaming?tab=streamers"
     >
-      <div className="mb-3 flex items-center gap-1.5">
-        <h2 className="text-[13px] font-extrabold text-text-secondary">
-          방송 중
-        </h2>
-        <span className="text-xs font-bold tabular-nums text-text-muted">
-          {lives.length}명
-        </span>
-        <Link
-          href="/streaming?tab=streamers"
-          className="ml-auto text-xs font-bold text-accent-primary"
-        >
-          전체 →
-        </Link>
-      </div>
-      <CarouselFrame
-        count={lives.length}
-        index={index}
-        onStep={step}
-        onDot={setIndex}
-        label="방송"
-      >
-        <button
-          key={s.userId}
-          type="button"
-          onClick={() => open(s)}
-          className="absolute inset-0 bg-bg-secondary bg-cover bg-center text-left"
-          style={thumb ? { backgroundImage: `url(${thumb})` } : undefined}
-        >
-          <span className="absolute left-2.5 top-2.5 flex items-center gap-1">
-            <span className="rounded-sm bg-accent-danger px-1.5 text-[10px] font-black text-white">
-              LIVE
-            </span>
-            <span
-              className={`rounded-sm px-1.5 text-[10px] font-black ${platform.className}`}
+      <div className="grid grid-cols-3 gap-3">
+        {lives.slice(0, SHOWN_LIVES).map((s) => {
+          const platform = PLATFORM[s.platform] ?? {
+            label: s.platform,
+            className: "bg-bg-elevated",
+          };
+          const thumb = s.live?.thumbnailUrl ?? s.channelImageUrl;
+          return (
+            <button
+              key={s.userId}
+              type="button"
+              onClick={() => open(s)}
+              className="group relative h-[210px] overflow-hidden rounded-lg bg-bg-tertiary bg-cover bg-center text-left"
+              style={thumb ? { backgroundImage: `url(${thumb})` } : undefined}
             >
-              {platform.label}
-            </span>
-          </span>
-          <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 to-transparent px-3.5 pb-3 pt-8 pr-20">
-            <b className="block truncate text-base font-extrabold text-white">
-              {s.username}
-            </b>
-            <span className="block truncate text-xs text-white/75">
-              {s.activeRoom ? (
-                <span className="font-bold text-[#a5b4fc]">시참 내전 참가</span>
-              ) : (
-                (s.live?.title ?? s.channelName)
-              )}
-              {s.live?.viewerCount != null &&
-                ` · 시청 ${s.live.viewerCount.toLocaleString()}`}
-            </span>
-          </span>
-        </button>
-      </CarouselFrame>
-    </section>
+              <span className="absolute left-2.5 top-2.5 flex items-center gap-1">
+                <span className="rounded bg-accent-danger px-2 py-0.5 text-[11px] font-black text-white">
+                  LIVE
+                </span>
+                <span
+                  className={`rounded px-2 py-0.5 text-[11px] font-black ${platform.className}`}
+                >
+                  {platform.label}
+                </span>
+              </span>
+              <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/90 to-transparent px-3.5 pb-3 pt-9">
+                <b className="block truncate text-[15px] font-extrabold text-white">
+                  {s.username}
+                </b>
+                <span className="block truncate text-xs text-white/75">
+                  {s.activeRoom ? (
+                    <span className="font-bold text-[#a5b4fc]">
+                      시참 내전 참가
+                    </span>
+                  ) : (
+                    (s.live?.title ?? s.channelName)
+                  )}
+                  {s.live?.viewerCount != null &&
+                    `, 시청 ${s.live.viewerCount.toLocaleString()}`}
+                </span>
+              </span>
+            </button>
+          );
+        })}
+      </div>
+    </HomeSection>
   );
 }
