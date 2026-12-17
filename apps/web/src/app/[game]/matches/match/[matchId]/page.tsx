@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { cache } from "react";
-import { absoluteUrl } from "@/lib/seo";
+import { absoluteUrl, SITE_OG_IMAGE_URL } from "@/lib/seo";
 import MatchDetailsClient, { type MatchDetails } from "./_MatchDetailsClient";
 
 const API_BASE =
@@ -89,13 +89,13 @@ export async function generateMetadata({
       title,
       description,
       url,
-      images: [absoluteUrl("/images/og-banner.jpg")],
+      images: [SITE_OG_IMAGE_URL],
     },
     twitter: {
       card: "summary_large_image",
       title,
       description,
-      images: [absoluteUrl("/images/og-banner.jpg")],
+      images: [SITE_OG_IMAGE_URL],
     },
   };
 }

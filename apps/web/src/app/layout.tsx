@@ -7,8 +7,10 @@ import { SignupAttributionCapture } from "@/components/analytics/SignupAttributi
 import { ThirdPartyScripts } from "@/components/analytics/ThirdPartyScripts";
 import { ADSENSE_CLIENT } from "@/lib/adsense";
 import {
+  DEFAULT_OG_IMAGES,
   SITE_DESCRIPTION,
   SITE_NAME,
+  SITE_OG_IMAGE_URL,
   SITE_TITLE,
   absoluteUrl,
   getSiteUrl,
@@ -75,20 +77,13 @@ export const metadata: Metadata = {
     siteName: SITE_NAME,
     title: SITE_TITLE,
     description: SITE_DESCRIPTION,
-    images: [
-      {
-        url: absoluteUrl("/images/og-banner.jpg"),
-        width: 1200,
-        height: 630,
-        alt: "Nexus - 내전 운영의 모든 것",
-      },
-    ],
+    images: DEFAULT_OG_IMAGES,
   },
   twitter: {
     card: "summary_large_image",
     title: SITE_TITLE,
     description: SITE_DESCRIPTION,
-    images: [absoluteUrl("/images/og-banner.jpg")],
+    images: [SITE_OG_IMAGE_URL],
   },
   icons: {
     icon: "/icon.png",

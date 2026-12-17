@@ -23,14 +23,18 @@ export function absoluteUrl(path = "/"): string {
  * Next 는 페이지가 `openGraph` 를 따로 정의하면 루트 레이아웃의 openGraph 를
  * 통째로 갈아끼운다(깊은 병합이 아니다). 그래서 페이지마다 images 를 직접
  * 넣지 않으면 og:image 가 아예 빠진다 — 메인 포함 15개 페이지가 그랬다.
- * 원본 1.6MB PNG 는 카톡 미리보기 용량 제한에 걸릴 수 있어 1200x630 JPEG(약 120KB)로 둔다.
+ *
+ * 주소는 /og/site 하나 — 받아 갈 때마다 세 장 중 하나를 준다(app/og/site/route.ts, 2026-12-17).
+ * 그림은 1200×630 PNG, 장당 150KB 이하라 카톡 미리보기 용량 제한에 걸리지 않는다.
  */
+export const SITE_OG_IMAGE_URL = absoluteUrl("/og/site");
+
 export const DEFAULT_OG_IMAGES = [
   {
-    url: absoluteUrl("/images/og-banner.jpg"),
+    url: SITE_OG_IMAGE_URL,
     width: 1200,
     height: 630,
-    alt: "Nexus - 내전 운영의 모든 것",
+    alt: "Nexus — 롤 내전 모집, 팀 짜기, 대진표, 전적",
   },
 ];
 
