@@ -18,7 +18,13 @@ function Preview() {
   if (!mounted) return null;
   if (view === "create") {
     return (
-      <Modal isOpen onClose={() => {}} title="새 내전 방 생성" size="full">
+      <Modal
+        isOpen
+        onClose={() => {}}
+        title="새 내전 방"
+        size="full"
+        className="max-w-[760px]"
+      >
         <RoomCreationForm gameTitle="LOL" onCancel={() => {}} />
       </Modal>
     );
