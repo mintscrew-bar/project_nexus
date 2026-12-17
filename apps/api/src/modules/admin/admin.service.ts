@@ -1606,7 +1606,6 @@ export class AdminService {
         medalWallet: { select: { balance: true } },
         _count: {
           select: {
-            matchParticipations: true,
             hostedRooms: true,
             posts: true,
             comments: true,
@@ -1618,7 +1617,7 @@ export class AdminService {
     });
     if (!user) throw new NotFoundException("유저를 찾을 수 없습니다.");
 
-    const [activeSessions, lastSession, friends, appeals, actions] =
+    const [activeSessions, lastSession, friends, appeals, actions, matches] =
       await Promise.all([
         this.prisma.session.count({
           where: { userId, expiresAt: { gt: new Date() } },
@@ -1662,6 +1661,13 @@ export class AdminService {
               },
             })
           : Promise.resolve(null),
+        // 내전 판 수 — 끝난 내전의 명단에 오른 횟수.
+        // User.matchParticipations 를 세면 안 된다: 경기 기록(MatchParticipant)은 전적 검색용으로
+        // 모은 솔로랭크 게임까지 이 사람 것으로 붙어서, 내전을 몇 판 안 한 사람이 수백 판으로 나왔다.
+        // 거꾸로 Riot 기록이 없는 내전(코드 없는 사설방)은 경기 기록이 없어 빠졌다.
+        this.prisma.matchRosterSnapshot.count({
+          where: { userId, match: { isInternal: true, status: "COMPLETED" } },
+        }),
       ]);
 
     const s = user.settings;
@@ -1693,7 +1699,7 @@ export class AdminService {
       },
       lastSeenAt: user.lastSeenAt,
       activity: {
-        matches: user._count.matchParticipations,
+        matches,
         hostedRooms: user._count.hostedRooms,
         posts: user._count.posts,
         comments: user._count.comments,

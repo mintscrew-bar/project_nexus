@@ -78,6 +78,8 @@ function make(overrides: Record<string, unknown> = {}) {
       }),
     },
     friendship: { count: jest.fn().mockResolvedValue(9) },
+    // 내전 판 수 — 끝난 내전의 명단에 오른 횟수
+    matchRosterSnapshot: { count: jest.fn().mockResolvedValue(12) },
     appeal: { findMany: jest.fn().mockResolvedValue([]) },
     adminAuditLog: { findMany: jest.fn().mockResolvedValue([]) },
   });
@@ -158,7 +160,7 @@ describe("AdminService.getUserDetail", () => {
       OR: [{ userId: "u1" }, { friendId: "u1" }],
     });
     expect(detail.activity).toEqual({
-      matches: 34,
+      matches: 12,
       hostedRooms: 5,
       posts: 12,
       comments: 40,
@@ -174,6 +176,29 @@ describe("AdminService.getUserDetail", () => {
           joinedAt: expect.any(Date),
         },
       ],
+    });
+  });
+
+  it("내전 판 수는 끝난 내전의 명단으로 센다 — 수집해 둔 솔로랭크 기록은 넣지 않는다", async () => {
+    // 경기 기록(MatchParticipant)은 전적 검색용으로 모은 랭크 게임까지 이 사람 것으로 붙는다.
+    // 내전을 몇 판 안 한 사람이 802판으로 보이던 원인(2026-12-17).
+    const { service, prisma } = make({
+      _count: {
+        matchParticipations: 802,
+        hostedRooms: 0,
+        posts: 0,
+        comments: 0,
+        commendationsReceived: 0,
+        cosmetics: 0,
+      },
+    });
+    const detail = await service.getUserDetail("u1", "admin1");
+    expect(detail.activity.matches).toBe(12);
+    const where = prisma.matchRosterSnapshot.count.mock.calls[0][0].where;
+    expect(where.userId).toBe("u1");
+    expect(where.match).toMatchObject({
+      isInternal: true,
+      status: "COMPLETED",
     });
   });
 
