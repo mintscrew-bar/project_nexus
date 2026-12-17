@@ -210,7 +210,10 @@ export default function RiotMatchList({
           <p className="text-text-secondary">최근 플레이한 게임이 없습니다</p>
         </div>
       ) : (
-        <div className="divide-y divide-bg-tertiary/30">
+        // 줄 안의 크기는 화면 폭이 아니라 이 목록 칸의 폭으로 정한다(container query).
+        // 전적 페이지에서 이 목록은 화면의 2/3 칸(1280 화면에서 763px)에 들어가는데, 화면 폭 기준(lg)으로
+        // 선수 명단을 펴서 내용이 칸보다 100px 넘게 넓어져 오른쪽 명단이 잘렸다(2026-12-17).
+        <div className="divide-y divide-bg-tertiary/30 [container-type:inline-size]">
           {riotMatches.map((match) => {
             const participant = match.info.participants.find(
               (p: any) => p.puuid === puuid
@@ -348,7 +351,7 @@ export default function RiotMatchList({
                         <div className="text-sm font-medium text-text-primary">{participant.totalMinionsKilled + participant.neutralMinionsKilled}</div>
                         <div className="text-xs text-text-tertiary">CS</div>
                       </div>
-                      <div className="text-center">
+                      <div className="text-center hidden [@container(min-width:820px)]:block">
                         <div className="text-sm font-medium text-text-primary">{killParticipation}%</div>
                         <div className="text-xs text-text-tertiary">킬관여</div>
                       </div>
@@ -357,7 +360,7 @@ export default function RiotMatchList({
                     {/* 아이템 — 모바일에서 축소 표시 */}
                     <div className="hidden sm:flex gap-1 flex-shrink-0 items-center">
                       {[participant.item0, participant.item1, participant.item2, participant.item3, participant.item4, participant.item5].map((item: number, idx: number) => (
-                        <div key={idx} className="w-6 h-6 lg:w-8 lg:h-8 rounded-md bg-bg-tertiary border border-bg-elevated">
+                        <div key={idx} className="w-6 h-6 [@container(min-width:900px)]:w-8 [@container(min-width:900px)]:h-8 rounded-md bg-bg-tertiary border border-bg-elevated">
                           {item !== 0 && (
                             <ItemTooltip itemId={String(item)}>
                               <Image
@@ -374,7 +377,7 @@ export default function RiotMatchList({
                         </div>
                       ))}
                       {/* 장신구 — 툴팁 적용 */}
-                      <div className="w-6 h-6 lg:w-8 lg:h-8 rounded-full bg-bg-tertiary border border-bg-elevated">
+                      <div className="w-6 h-6 [@container(min-width:900px)]:w-8 [@container(min-width:900px)]:h-8 rounded-full bg-bg-tertiary border border-bg-elevated">
                         {participant.item6 !== 0 && (
                           <ItemTooltip itemId={String(participant.item6)}>
                             <Image
@@ -390,7 +393,7 @@ export default function RiotMatchList({
                         )}
                       </div>
                       {participant.item7 != null && participant.item7 !== 0 && (
-                        <div className="w-6 h-6 lg:w-8 lg:h-8 rounded-md bg-bg-tertiary border border-amber-500/40">
+                        <div className="w-6 h-6 [@container(min-width:900px)]:w-8 [@container(min-width:900px)]:h-8 rounded-md bg-bg-tertiary border border-amber-500/40">
                           <ItemTooltip itemId={String(participant.item7)}>
                             <Image
                               src={ddragonVersion ? itemIconUrl(participant.item7, ddragonVersion) : "/icons/items/" + participant.item7 + ".png"}
@@ -409,8 +412,9 @@ export default function RiotMatchList({
                     <div className="flex-1" />
 
                     {/* 참가자 목록 — 모바일 숨김 */}
-                    <div className="hidden lg:flex gap-2 flex-shrink-0" onClick={e => e.stopPropagation()}>
-                      <div className="flex flex-col justify-center gap-0.5 w-24">
+                    {/* 참가자 목록 — 목록 칸이 좁으면 숨기고, 중간 폭에서는 조금 좁혀서 보인다 */}
+                    <div className="hidden [@container(min-width:740px)]:flex gap-2 flex-shrink-0" onClick={e => e.stopPropagation()}>
+                      <div className="flex flex-col justify-center gap-0.5 w-20 [@container(min-width:900px)]:w-24">
                         {myTeam.map((p: any) => {
                           const isMvp = p.puuid === mvpPuuid;
                           const isAce = p.puuid === acePuuid;
@@ -431,7 +435,7 @@ export default function RiotMatchList({
                         })}
                       </div>
                       <div className="w-px bg-bg-tertiary/50 self-stretch" />
-                      <div className="flex flex-col justify-center gap-0.5 w-24 min-w-0">
+                      <div className="flex flex-col justify-center gap-0.5 w-20 [@container(min-width:900px)]:w-24 min-w-0">
                         {enemyTeam.map((p: any) => {
                           const isMvp = p.puuid === mvpPuuid;
                           const isAce = p.puuid === acePuuid;
