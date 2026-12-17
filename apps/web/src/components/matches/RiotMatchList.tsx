@@ -413,8 +413,8 @@ export default function RiotMatchList({
 
                     {/* 참가자 목록 — 모바일 숨김 */}
                     {/* 참가자 목록 — 목록 칸이 좁으면 숨기고, 중간 폭에서는 조금 좁혀서 보인다 */}
-                    <div className="hidden [@container(min-width:740px)]:flex gap-2 flex-shrink-0" onClick={e => e.stopPropagation()}>
-                      <div className="flex flex-col justify-center gap-0.5 w-20 [@container(min-width:900px)]:w-24">
+                    <div className="hidden [@container(min-width:700px)]:flex gap-2 flex-shrink-0" onClick={e => e.stopPropagation()}>
+                      <div className="flex flex-col justify-center gap-0.5 w-16 [@container(min-width:780px)]:w-20 [@container(min-width:900px)]:w-24">
                         {myTeam.map((p: any) => {
                           const isMvp = p.puuid === mvpPuuid;
                           const isAce = p.puuid === acePuuid;
@@ -435,7 +435,7 @@ export default function RiotMatchList({
                         })}
                       </div>
                       <div className="w-px bg-bg-tertiary/50 self-stretch" />
-                      <div className="flex flex-col justify-center gap-0.5 w-20 [@container(min-width:900px)]:w-24 min-w-0">
+                      <div className="flex flex-col justify-center gap-0.5 w-16 [@container(min-width:780px)]:w-20 [@container(min-width:900px)]:w-24 min-w-0">
                         {enemyTeam.map((p: any) => {
                           const isMvp = p.puuid === mvpPuuid;
                           const isAce = p.puuid === acePuuid;
