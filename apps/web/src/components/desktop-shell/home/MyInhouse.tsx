@@ -68,10 +68,10 @@ export function MyInhouse({ extra }: { extra?: ReactNode }) {
       moreLabel="내 프로필"
     >
       <div className="flex min-w-0 flex-col gap-1.5">
-        {/* 숫자 네 칸 */}
+        {/* 숫자 네 칸 — 칸마다 상자를 두르지 않고 띠 하나에 나란히(2026-12-18, 상자가 많아 자리를 버렸다) */}
         <dl
           data-home-stats
-          className="grid grid-cols-4 gap-1.5 text-text-primary"
+          className="grid grid-cols-4 rounded-lg bg-bg-tertiary text-text-primary"
         >
           <Figure
             label="내전 순위"
@@ -93,11 +93,11 @@ export function MyInhouse({ extra }: { extra?: ReactNode }) {
           >
             {kda ? kda.ratio.toFixed(2) : "—"}
           </Figure>
-          <div className="rounded-lg bg-bg-tertiary px-3 py-2.5">
+          <div className="px-3 py-2">
             <dt className="text-[11.5px] font-bold text-text-muted">
               최근 5판
             </dt>
-            <dd className="mt-2 flex gap-1">
+            <dd className="mt-1 flex gap-1">
               {recent.length > 0 ? (
                 recent.map((r, i) => (
                   <span
@@ -119,89 +119,85 @@ export function MyInhouse({ extra }: { extra?: ReactNode }) {
           </div>
         </dl>
 
-        {/* 많이 쓴 챔피언 · 라인별 */}
+        {/* 많이 쓴 챔피언 · 라인별 — 한 바탕에 두 단으로 */}
         <div className="flex items-stretch gap-1.5">
-          <div
-            data-home-most
-            className="min-w-0 flex-1 rounded-lg bg-bg-tertiary px-3 py-2.5"
-          >
-            <p className="text-[11.5px] font-bold text-text-muted">
-              많이 쓴 챔피언
-            </p>
-            {champions.length > 0 ? (
-              <ul className="mt-1.5 space-y-1.5">
-                {champions.map((c) => (
-                  <li
-                    key={c.championId}
-                    className="flex items-center gap-2 text-[12.5px]"
-                  >
-                    <Image
-                      src={getChampionIcon(c.championName)}
-                      alt=""
-                      width={26}
-                      height={26}
-                      className="rounded"
-                    />
-                    <span className="min-w-0 flex-1 truncate font-bold text-text-primary">
-                      {c.championNameKorean ??
-                        getChampionKoreanName(c.championName)}
-                    </span>
-                    <span className="whitespace-nowrap tabular-nums text-text-muted">
-                      {c.games}판
-                    </span>
-                    <span className="w-9 whitespace-nowrap text-right font-bold tabular-nums text-text-secondary">
-                      {pct(c.wins, c.games)}%
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="mt-2 text-[12.5px] text-text-muted">
-                내전을 뛰면 여기에 쌓여요.
+          <div className="grid min-w-0 flex-1 grid-cols-2 gap-x-8 rounded-lg bg-bg-tertiary px-3 py-2.5">
+            <div data-home-most className="min-w-0">
+              <p className="text-[11.5px] font-bold text-text-muted">
+                많이 쓴 챔피언
               </p>
-            )}
-          </div>
-
-          <div
-            data-home-roles
-            className="min-w-0 flex-1 rounded-lg bg-bg-tertiary px-3 py-2.5"
-          >
-            <p className="text-[11.5px] font-bold text-text-muted">
-              라인별 승률
-            </p>
-            {roles.length > 0 ? (
-              <ul className="mt-1.5 space-y-[5px]">
-                {roles.map((r) => (
-                  <li
-                    key={r.key}
-                    className="grid grid-cols-[30px_minmax(0,1fr)_34px_36px] items-center gap-2 text-[12px]"
-                  >
-                    <span className="font-bold text-text-primary">
-                      {getRoleLabel(r.role)}
-                    </span>
-                    {/* 막대 길이는 판 수 — 가장 많이 뛴 라인이 끝까지 */}
-                    <span className="h-1.5 overflow-hidden rounded-full bg-white/[0.06]">
-                      <span
-                        className="block h-full rounded-full bg-accent-primary/70"
-                        style={{
-                          width: `${(r.totalGames / mostRoleGames) * 100}%`,
-                        }}
+              {champions.length > 0 ? (
+                <ul className="mt-1.5 space-y-1.5">
+                  {champions.map((c) => (
+                    <li
+                      key={c.championId}
+                      className="flex items-center gap-2 text-[12.5px]"
+                    >
+                      <Image
+                        src={getChampionIcon(c.championName)}
+                        alt=""
+                        width={26}
+                        height={26}
+                        className="rounded"
                       />
-                    </span>
-                    <span className="whitespace-nowrap text-right tabular-nums text-text-muted">
-                      {r.totalGames}판
-                    </span>
-                    <span className="whitespace-nowrap text-right font-bold tabular-nums text-text-secondary">
-                      {pct(r.wins, r.totalGames)}%
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="mt-2 text-[12.5px] text-text-muted">
-                라인을 정해 뛴 판부터 쌓여요.
+                      <span className="min-w-0 flex-1 truncate font-bold text-text-primary">
+                        {c.championNameKorean ??
+                          getChampionKoreanName(c.championName)}
+                      </span>
+                      <span className="whitespace-nowrap tabular-nums text-text-muted">
+                        {c.games}판
+                      </span>
+                      <span className="w-9 whitespace-nowrap text-right font-bold tabular-nums text-text-secondary">
+                        {pct(c.wins, c.games)}%
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="mt-2 text-[12.5px] text-text-muted">
+                  내전을 뛰면 여기에 쌓여요.
+                </p>
+              )}
+            </div>
+
+            <div data-home-roles className="min-w-0">
+              <p className="text-[11.5px] font-bold text-text-muted">
+                라인별 승률
               </p>
-            )}
+              {roles.length > 0 ? (
+                <ul className="mt-1.5 space-y-[5px]">
+                  {roles.map((r) => (
+                    <li
+                      key={r.key}
+                      className="grid grid-cols-[30px_minmax(0,1fr)_34px_36px] items-center gap-2 text-[12px]"
+                    >
+                      <span className="font-bold text-text-primary">
+                        {getRoleLabel(r.role)}
+                      </span>
+                      {/* 막대 길이는 판 수 — 가장 많이 뛴 라인이 끝까지 */}
+                      <span className="h-1.5 overflow-hidden rounded-full bg-white/[0.06]">
+                        <span
+                          className="block h-full rounded-full bg-accent-primary/70"
+                          style={{
+                            width: `${(r.totalGames / mostRoleGames) * 100}%`,
+                          }}
+                        />
+                      </span>
+                      <span className="whitespace-nowrap text-right tabular-nums text-text-muted">
+                        {r.totalGames}판
+                      </span>
+                      <span className="whitespace-nowrap text-right font-bold tabular-nums text-text-secondary">
+                        {pct(r.wins, r.totalGames)}%
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="mt-2 text-[12.5px] text-text-muted">
+                  라인을 정해 뛴 판부터 쌓여요.
+                </p>
+              )}
+            </div>
           </div>
           {extra}
         </div>
@@ -226,7 +222,8 @@ export function MyRecentMatches() {
       moreLabel="전체 전적"
     >
       {entries.length > 0 ? (
-        <ul className="space-y-1">
+        // 줄마다 떨어진 둥근 칸 대신 한 묶음으로 붙여 쌓는다 — 승패는 줄 바탕색이 그대로 알려 준다
+        <ul className="overflow-hidden rounded-lg">
           {entries.slice(0, RECENT_SHOWN).map((entry) => (
             <li key={entry.matchId}>
               <RecentRow entry={entry} />
@@ -256,14 +253,15 @@ function Figure({
   children: ReactNode;
 }) {
   return (
-    <div className="rounded-lg bg-bg-tertiary px-3 py-2.5">
+    <div className="px-3 py-2">
       <dt className="text-[11.5px] font-bold text-text-muted">{label}</dt>
-      <dd className="mt-0.5 whitespace-nowrap text-[20px] font-black leading-tight tracking-[-0.03em] tabular-nums">
-        {children}
-      </dd>
-      <dd className="mt-0.5 text-[11.5px] tabular-nums text-text-muted">
-        {sub}
-      </dd>
+      {/* 숫자와 설명을 한 줄에 — 세 줄로 쌓던 것을 두 줄로 */}
+      <div className="mt-0.5 flex items-baseline gap-2 whitespace-nowrap">
+        <dd className="text-[20px] font-black leading-tight tracking-[-0.03em] tabular-nums">
+          {children}
+        </dd>
+        <dd className="text-[11.5px] tabular-nums text-text-muted">{sub}</dd>
+      </div>
     </div>
   );
 }
@@ -286,7 +284,7 @@ function RecentRow({ entry }: { entry: NexusMatchHistoryEntry }) {
     <Link
       href={`/lol/matches/match/${entry.matchId}`}
       className={cn(
-        "grid h-10 grid-cols-[34px_26px_minmax(0,1.2fr)_92px_minmax(0,1fr)_50px] items-center gap-2.5 rounded-lg px-2.5 text-[12.5px] transition-colors",
+        "grid h-10 grid-cols-[34px_26px_minmax(0,1.2fr)_92px_minmax(0,1fr)_50px] items-center gap-2.5 px-2.5 text-[12.5px] transition-colors",
         // 승패는 왼쪽 막대가 아니라 옅은 바탕색으로
         result === null
           ? "bg-bg-tertiary hover:bg-bg-elevated"
