@@ -2155,7 +2155,11 @@ export function InternalMatchView({
               isLargeMatch ? "" : "overflow-x-auto [container-type:inline-size]"
             }
           >
-            <div className={`${isLargeMatch ? "" : "min-w-[620px]"} space-y-2`}>
+            {/* 최소 폭은 보이는 칸만큼만 — 폰은 CS·골드·딜량·시야 칸이 없어 416px 면 된다.
+                넓게 잡으면 남는 폭을 이름 칸이 먹어 KDA 가 화면 밖으로 밀린다 */}
+            <div
+              className={`${isLargeMatch ? "" : "min-w-[416px] md:min-w-[480px] lg:min-w-[620px]"} space-y-2`}
+            >
               <TeamSection
                 teamName={winTeamName}
                 teamColor={winTeamColor}

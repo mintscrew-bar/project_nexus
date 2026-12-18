@@ -44,6 +44,11 @@ interface RiotMatchListProps {
    * 주면 이 목록은 제목·큐 탭·바깥 상자 없이 줄만 그린다. QUEUE_TABS 의 key.
    */
   queueKey?: string;
+  /**
+   * 이미 제목이 붙은 칸 안에 놓일 때(앱 내 전적 화면의 「랭크·일반 기록」) true —
+   * 바깥 상자와 「Riot 게임 전적」 제목을 빼고 큐 탭과 줄만 그린다. 상자 안에 상자가 또 생겼다.
+   */
+  bare?: boolean;
 }
 
 const RIOT_MATCH_COUNT = 10;
@@ -55,6 +60,7 @@ export default function RiotMatchList({
   navigateToSummoner,
   nexusUserId,
   queueKey,
+  bare = false,
 }: RiotMatchListProps) {
   // Nexus 내전으로 확인된 Riot 매치 ID 전체.
   // 화면용 매치 히스토리는 페이지네이션되지만 Riot 전적은 무한 스크롤되므로,
@@ -153,13 +159,14 @@ export default function RiotMatchList({
   return (
     <div
       className={
-        embedded
+        embedded || bare
           ? "min-w-0"
           : "bg-bg-secondary border border-bg-tertiary rounded-xl p-3 sm:p-6"
       }
     >
       {!embedded && (
         <>
+          {!bare && (
           <div className="flex items-center justify-between mb-3 sm:mb-4">
             <h2 className="text-sm sm:text-xl font-bold text-text-primary flex items-center gap-2">
               <Gamepad2 className="h-4 w-4 sm:h-5 sm:w-5 text-accent-primary" />
@@ -172,9 +179,10 @@ export default function RiotMatchList({
               </span>
             )}
           </div>
+          )}
 
-          {/* Queue Type Tabs */}
-          <div className="flex gap-0.5 sm:gap-1 bg-bg-tertiary/50 rounded-lg p-0.5 sm:p-1 mb-3 sm:mb-4 overflow-x-auto">
+          {/* Queue Type Tabs — 제목 없는 모양에서는 탭 줄의 바탕 상자도 뺀다 */}
+          <div className={`flex gap-0.5 sm:gap-1 overflow-x-auto ${bare ? "mb-2" : "bg-bg-tertiary/50 rounded-lg p-0.5 sm:p-1 mb-3 sm:mb-4"}`}>
             {QUEUE_TABS.map((tab) => (
               <button
                 key={tab.key}

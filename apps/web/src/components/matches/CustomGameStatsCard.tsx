@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { BarChart3, ThumbsUp } from "lucide-react";
+import { ThumbsUp } from "lucide-react";
 import { commendationTagLabel } from "@/lib/commendation";
 import { userApi } from "@/lib/api-client";
 import { Skeleton } from "@/components/ui";
@@ -32,7 +32,7 @@ function StatCell({
   valueClassName?: string;
 }) {
   return (
-    <div className="min-w-0 rounded-lg bg-bg-tertiary/60 px-3 py-2.5">
+    <div className="min-w-0 rounded-lg bg-bg-secondary px-3 py-2">
       <p className="text-xs font-medium text-text-tertiary">{label}</p>
       <p
         className={cn(
@@ -84,14 +84,12 @@ export function CustomGameStatsCard({
         : null;
 
   return (
-    <div className="bg-bg-secondary border border-bg-tertiary rounded-xl p-4 sm:p-6">
-      <div className="mb-4 flex items-center justify-between gap-3">
-        <h2 className="text-xl font-bold text-text-primary flex items-center gap-2">
-          <BarChart3 className="h-5 w-5 text-accent-primary" />
-          내전 지표
-        </h2>
+    // 바깥 상자 없이 — 지표 칸이 이미 칸이라 상자를 또 두르면 상자 속 상자가 됐다(사용자 지적 2026-12-18)
+    <div className="min-w-0">
+      <div className="mb-2 flex items-baseline justify-between gap-3">
+        <h2 className="text-sm font-bold text-text-secondary">내전 지표</h2>
         {ranking && ranking.totalGames > 0 && (
-          <p className="text-sm text-text-tertiary">
+          <p className="text-xs text-text-tertiary">
             {ranking.totalGames}전 {ranking.wins}승 {ranking.losses}패
             {ranking.globalRank ? ` · 랭킹 #${ranking.globalRank}` : ""}
           </p>

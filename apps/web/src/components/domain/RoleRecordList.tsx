@@ -145,7 +145,7 @@ export const RoleWinRateChart: React.FC<RoleRecordListProps> = ({
             className={`flex min-w-0 flex-col items-center rounded-lg px-1 pb-2 pt-2.5 ${
               isMost
                 ? "bg-accent-primary/10 ring-1 ring-accent-primary/40"
-                : "bg-bg-tertiary/50"
+                : "bg-bg-secondary"
             }`}
           >
             {/* 승률 숫자 */}
@@ -160,7 +160,7 @@ export const RoleWinRateChart: React.FC<RoleRecordListProps> = ({
             </span>
 
             {/* 막대 — 높이 = 승률, 점선 = 50% */}
-            <div className="relative mt-1.5 h-24 w-6 overflow-hidden rounded-md bg-bg-primary/60 sm:h-28 sm:w-10">
+            <div className="relative mt-1.5 h-14 w-6 overflow-hidden rounded-md bg-bg-primary/60 sm:h-16 sm:w-10">
               <div className="absolute inset-x-0 top-1/2 z-10 border-t border-dashed border-text-tertiary/50" />
               {winRate != null && (
                 <div

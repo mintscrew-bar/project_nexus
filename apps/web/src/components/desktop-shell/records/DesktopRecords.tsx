@@ -210,6 +210,7 @@ export function DesktopRecords() {
               )
             ) : primary ? (
               <RiotMatchList
+                bare
                 gameName={primary.gameName}
                 tagLine={primary.tagLine}
                 puuid={primary.puuid}

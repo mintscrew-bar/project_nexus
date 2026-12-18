@@ -10,7 +10,7 @@
  */
 
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
-import { Target, Trophy } from "lucide-react";
+import { Target } from "lucide-react";
 import { matchApi, statsApi } from "@/lib/api-client";
 import { Button, Skeleton } from "@/components/ui";
 import {
@@ -46,11 +46,10 @@ export function NexusMatchHistoryList({ userId }: { userId: string }) {
   const matches = (history.data?.pages ?? []).flatMap((p) => p.slice(0, PAGE));
 
   return (
-    <div className="min-w-0 self-start rounded-xl border border-bg-tertiary bg-bg-secondary p-3 sm:p-6">
-      <h2 className="mb-4 flex items-center gap-2 text-xl font-bold text-text-primary">
-        <Trophy className="h-5 w-5 text-accent-primary" />
-        넥서스 내전 기록
-      </h2>
+    // 바깥 상자·큰 제목 없이 줄만 놓는다 — 이미 「내전 기록」 탭 안이고, 줄마다 바탕이 있어
+    // 상자를 또 두르면 상자 속 상자가 됐다(사용자 지적 2026-12-18)
+    <div className="min-w-0 self-start">
+      <h2 className="mb-2 text-sm font-bold text-text-secondary">경기</h2>
 
       {history.isLoading ? (
         <div className="space-y-2">
