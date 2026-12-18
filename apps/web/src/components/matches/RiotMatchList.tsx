@@ -514,7 +514,7 @@ export default function RiotMatchList({
                 {mountedMatches.has(matchId) && nexusMatchId && (
                   <div style={{ display: 'grid', gridTemplateRows: isExpanded ? '1fr' : '0fr', transition: 'grid-template-rows 0.2s ease' }}>
                     <div className="overflow-hidden">
-                      <div className="border-t border-bg-tertiary/40 p-3 sm:p-4">
+                      <div className="px-1.5 pb-1.5 sm:px-2 sm:pb-2">
                         <InternalMatchExpand matchId={nexusMatchId} />
                       </div>
                     </div>
@@ -526,11 +526,12 @@ export default function RiotMatchList({
                 {mountedMatches.has(matchId) && !nexusMatchId && (
                   <div style={{ display: 'grid', gridTemplateRows: isExpanded ? '1fr' : '0fr', transition: 'grid-template-rows 0.2s ease' }}>
                     <div className="overflow-hidden">
-                      <div className="border-t border-bg-tertiary/40 p-3 sm:p-4">
+                      <div className="px-1.5 pb-1.5 sm:px-2 sm:pb-2">
                         <InternalMatchView
                           match={riotMatchToDetails(match, puuid)}
                           focusPuuid={puuid}
                           kindLabel={getQueueTypeName(match.info.queueId, match.info.gameType, false)}
+                          embedded
                         />
                       </div>
                     </div>

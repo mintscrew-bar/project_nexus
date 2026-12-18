@@ -183,7 +183,10 @@ export function TeamGoldChart({
     : [];
 
   return (
-    <div className="bg-bg-secondary border border-bg-tertiary rounded-xl p-3 sm:p-5">
+    <div
+      data-card="pad"
+      className="bg-bg-secondary border border-bg-tertiary rounded-xl p-3 sm:p-5"
+    >
       {/* 폰처럼 좁으면 범례가 제목 아래 줄로 내려간다 — 제목·범례 글자가 낱자로 꺾이지 않게 */}
       <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-1">
         <h3 className="whitespace-nowrap text-sm font-semibold text-text-secondary">

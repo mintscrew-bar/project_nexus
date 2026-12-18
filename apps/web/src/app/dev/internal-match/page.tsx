@@ -116,8 +116,18 @@ const MATCH = {
 
 export default function InternalMatchPreview() {
   return (
-    <div className="mx-auto max-w-5xl p-6">
-      <InternalMatchView match={MATCH} />
+    <div className="mx-auto max-w-5xl space-y-8 p-6">
+      {/* 전적 목록의 줄 안에 펼친 모양 — 줄 상자를 흉내 낸 틀 안에 넣는다 */}
+      <div
+        className="rounded-xl bg-bg-secondary px-2 pb-2"
+        data-preview="embedded"
+      >
+        <InternalMatchView match={MATCH} embedded />
+      </div>
+      {/* 따로 여는 상세 페이지 모양 */}
+      <div data-preview="page">
+        <InternalMatchView match={MATCH} />
+      </div>
     </div>
   );
 }

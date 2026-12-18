@@ -247,7 +247,7 @@ export function InternalMatchHistoryRow({
           }}
         >
           <div className="overflow-hidden">
-            <div className="border-t border-bg-tertiary/40 p-3 sm:p-4">
+            <div className="px-1.5 pb-1.5 sm:px-2 sm:pb-2">
               <InternalMatchExpand matchId={match.matchId} />
             </div>
           </div>

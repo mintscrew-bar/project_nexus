@@ -1,7 +1,7 @@
 "use client";
 
 import { userProfilePath } from "@/lib/profile-routes";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useGamePrefix } from "@/hooks/useCurrentGame";
@@ -477,7 +477,6 @@ function DamageBar({
 
 function PlayerRow({
   participant,
-  isWinner,
   isMvp,
   isAce,
   maxDamage,
@@ -485,7 +484,6 @@ function PlayerRow({
   teamColor,
 }: {
   participant: MatchParticipant;
-  isWinner: boolean;
   isMvp: boolean;
   isAce: boolean;
   maxDamage: number;
@@ -518,13 +516,10 @@ function PlayerRow({
 
   return (
     <div
-      // 왼쪽 색 막대 대신 승패 색을 옅게 깐 둥근 칸 + 줄 간격으로 구분한다 (내전 기록 줄과 같은 방식)
-      className={`flex items-center gap-1.5 [@container(min-width:940px)]:gap-2 px-3 py-2 rounded-xl transition-colors hover:bg-bg-elevated/50 ${
-        participant.isFocus
-          ? "bg-accent-primary/[0.16]"
-          : isWinner
-            ? "bg-accent-success/[0.07]"
-            : "bg-accent-danger/[0.07]"
+      // 줄마다 둥근 칸을 두르지 않는다 — 승패 색은 팀 묶음 바탕 하나가 맡고(TeamSection),
+      // 줄은 그 위에 붙여 쌓는다. 칸 속의 칸 여백이 겹겹이 쌓여 자리를 버렸다(사용자 지적 2026-12-18).
+      className={`flex items-center gap-1.5 [@container(min-width:940px)]:gap-2 px-2 py-1 transition-colors hover:bg-white/[0.04] ${
+        participant.isFocus ? "bg-accent-primary/[0.16]" : ""
       }`}
     >
       {/* Champion + Level */}
@@ -563,7 +558,8 @@ function PlayerRow({
       </div>
 
       {/* Username + Position + Badges */}
-      <div className="min-w-[100px] w-[110px] flex-shrink-0">
+      {/* 남는 폭은 이름이 먼저 쓴다(110~200px) — 머리 줄의 팀 이름 칸(TeamSection)과 같은 규칙이라 칸이 어긋나지 않는다 */}
+      <div className="min-w-[110px] max-w-[200px] flex-1">
         <div className="flex items-center gap-1">
           <ParticipantNameLink
             participant={participant}
@@ -635,15 +631,17 @@ function PlayerRow({
 
       {/* Vision */}
       <div className="w-[36px] [@container(min-width:940px)]:w-[40px] text-center flex-shrink-0 hidden lg:block">
+        {/* 칸 이름은 머리 줄에 있다 */}
         <p className="text-sm font-medium text-text-primary">
           {participant.visionScore}
         </p>
-        <p className="text-[10px] text-text-tertiary">시야</p>
       </div>
 
       {/* Items — 칸이 좁으면 네 칸씩 두 줄(아이템 여섯 + 장신구 + 퀘스트 칸), 넓으면 한 줄.
           한 줄 여덟 칸이 폭을 가장 많이 먹어, 좁은 칸에서는 표 전체가 가로로 넘쳤다 */}
-      <div className="grid grid-cols-4 [@container(min-width:940px)]:flex gap-0.5 flex-shrink-0 ml-auto">
+      {/* 폭은 늘 여덟 칸 몫으로 고정한다(좁을 때 118px, 넓을 때 242px) — 퀘스트 칸이 없는 줄도 같은 폭이라야
+          이름 칸이 줄마다 같은 만큼 늘어나고 머리 줄의 칸 이름과도 맞는다 */}
+      <div className="grid grid-cols-4 [@container(min-width:940px)]:flex gap-0.5 flex-shrink-0 ml-auto w-[118px] [@container(min-width:940px)]:w-[242px]">
         {items.map((itemId, idx) => {
           const icon = getItemIconUrl(itemId);
           return (
@@ -870,31 +868,70 @@ function TeamSection({
   const Header = collapsible ? "button" : "div";
 
   return (
-    // 팀 묶음은 테두리 없이 — 팀색을 옅게 깐 머리 띠와 팀 사이 간격으로 나눈다(2026-11-26).
-    // 팀 이름 앞의 색 점도 뺐다: 띠 바탕과 팀색 글자가 진영을 대신 보여 준다
-    <div className="rounded-xl overflow-hidden bg-bg-secondary">
-      {/* 팀 머리 띠 — 대규모 내전에서만 눌러 접는다 */}
+    // 팀 하나가 바탕 하나다 — 승패 색을 옅게 깐 묶음 안에 머리 줄과 선수 줄을 여백 없이 쌓는다.
+    // 예전에는 팀 상자 → 안쪽 여백 → 표 머리 줄 → 줄마다 둥근 칸으로 네 겹이었다(사용자 지적 2026-12-18).
+    <div
+      className={`overflow-hidden rounded-lg ${
+        isWinner ? "bg-accent-success/[0.06]" : "bg-accent-danger/[0.06]"
+      }`}
+    >
+      {/* 머리 줄 — 팀 이름·승패·킬뎃 옆에 표의 칸 이름을 같이 싣는다. 대규모 내전에서만 눌러 접는다 */}
       <Header
         {...(collapsible ? { onClick: () => setOpen(!open) } : {})}
-        className={`w-full flex items-center gap-2 px-4 py-3 ${
+        className={`w-full flex items-center gap-1.5 [@container(min-width:940px)]:gap-2 px-2 py-1.5 text-[10px] font-medium text-text-tertiary ${
           collapsible ? "cursor-pointer hover:brightness-110" : ""
         } transition-colors`}
         style={{ backgroundColor: `${teamColor}1f` }}
       >
-        <h3 className="text-base font-black" style={{ color: teamColor }}>
-          {teamName}
-        </h3>
-        {/* 승패는 둥근 배지 대신 굵은 글자로 */}
-        <span
-          className={`text-sm font-black flex-shrink-0 ${
-            isWinner ? "text-accent-success" : "text-accent-danger"
+        {/* 폭은 선수 줄의 초상화 + 스펠 + 이름 칸을 더한 값(좁을 때 190~280px, 넓을 때 194~284px) */}
+        <div
+          className={`flex min-w-0 items-baseline gap-1.5 ${
+            isLargeMatch
+              ? ""
+              : "flex-1 min-w-[190px] max-w-[280px] [@container(min-width:940px)]:min-w-[194px] [@container(min-width:940px)]:max-w-[284px]"
           }`}
         >
-          {isWinner ? "승리" : "패배"}
-        </span>
-        <span className="text-xs text-text-tertiary ml-2">
-          {agg.kills}/{agg.deaths}/{agg.assists} · {participants.length}명
-        </span>
+          <h3
+            className="truncate text-sm font-black"
+            style={{ color: teamColor }}
+          >
+            {teamName}
+          </h3>
+          {/* 승패는 둥근 배지 대신 굵은 글자로 */}
+          <span
+            className={`flex-shrink-0 text-xs font-black ${
+              isWinner ? "text-accent-success" : "text-accent-danger"
+            }`}
+          >
+            {isWinner ? "승리" : "패배"}
+          </span>
+          <span className="flex-shrink-0 whitespace-nowrap text-[11px] tabular-nums">
+            {agg.kills}/{agg.deaths}/{agg.assists}
+            {isLargeMatch && ` · ${participants.length}명`}
+          </span>
+        </div>
+        {!isLargeMatch && (
+          <>
+            <div className="w-[80px] [@container(min-width:940px)]:w-[90px] text-center flex-shrink-0">
+              KDA
+            </div>
+            <div className="w-[52px] [@container(min-width:940px)]:w-[60px] text-center flex-shrink-0 hidden md:block">
+              CS
+            </div>
+            <div className="w-[55px] text-center flex-shrink-0 hidden md:block [@container(max-width:779px)]:!hidden">
+              골드
+            </div>
+            <div className="w-[90px] [@container(min-width:940px)]:w-[130px] text-center flex-shrink-0 hidden lg:block">
+              딜량
+            </div>
+            <div className="w-[36px] [@container(min-width:940px)]:w-[40px] text-center flex-shrink-0 hidden lg:block">
+              시야
+            </div>
+            <div className="ml-auto flex-shrink-0 text-right w-[118px] [@container(min-width:940px)]:w-[242px]">
+              아이템
+            </div>
+          </>
+        )}
         {collapsible && (
           <div className="ml-auto flex-shrink-0">
             {expanded ? (
@@ -906,33 +943,10 @@ function TeamSection({
         )}
       </Header>
 
-      {/* Player List (collapsible) */}
+      {/* 선수 줄 — 대규모 내전의 작은 줄만 예전처럼 여백을 둔다 */}
       {expanded && (
-        <div className="px-4 pb-4 pt-2">
-          {!isLargeMatch && (
-            <div className="flex items-center gap-1.5 [@container(min-width:940px)]:gap-2 px-3 py-1.5 text-[10px] text-text-tertiary font-medium uppercase tracking-wider">
-              <div className="w-12 flex-shrink-0" />
-              <div className="w-5 flex-shrink-0" />
-              <div className="w-[110px] flex-shrink-0">플레이어</div>
-              <div className="w-[80px] [@container(min-width:940px)]:w-[90px] text-center flex-shrink-0">
-                KDA
-              </div>
-              <div className="w-[52px] [@container(min-width:940px)]:w-[60px] text-center flex-shrink-0 hidden md:block">
-                CS
-              </div>
-              <div className="w-[55px] text-center flex-shrink-0 hidden md:block [@container(max-width:779px)]:!hidden">
-                골드
-              </div>
-              <div className="w-[90px] [@container(min-width:940px)]:w-[130px] text-center flex-shrink-0 hidden lg:block">
-                딜량
-              </div>
-              <div className="w-[36px] [@container(min-width:940px)]:w-[40px] text-center flex-shrink-0 hidden lg:block">
-                시야
-              </div>
-              <div className="ml-auto flex-shrink-0">아이템</div>
-            </div>
-          )}
-          <div className={isLargeMatch ? "space-y-0.5" : "space-y-1"}>
+        <div className={isLargeMatch ? "px-2 pb-2 pt-1" : ""}>
+          <div className={isLargeMatch ? "space-y-0.5" : ""}>
             {participants.map((p) =>
               isLargeMatch ? (
                 <CompactPlayerRow
@@ -947,7 +961,6 @@ function TeamSection({
                 <PlayerRow
                   key={p.id}
                   participant={p}
-                  isWinner={isWinner}
                   isMvp={p.id === mvpId}
                   isAce={!isWinner && p.id === aceId}
                   maxDamage={maxDamage}
@@ -1129,6 +1142,7 @@ function DetailStatsTable({
   return (
     <div
       ref={wrapRef}
+      data-card="flush"
       className="bg-bg-secondary border border-bg-tertiary rounded-xl overflow-hidden"
     >
       {/* 묶음 고르기 — 좁은 틀에서는 「전체」가 없다(가로로 넘치므로) */}
@@ -1524,12 +1538,22 @@ export function InternalMatchView({
   match,
   focusPuuid,
   kindLabel = "내전 매치",
+  embedded = false,
+  trailing,
 }: {
   match: MatchDetails;
   /** 처음에 빌드·그래프에서 고를 선수(보고 있는 소환사). 없으면 첫 선수 */
   focusPuuid?: string;
   /** 점수판 아래 경기 종류 표기 — 일반·랭크 판은 큐 이름을 넘긴다 */
   kindLabel?: string;
+  /**
+   * 전적 목록의 줄 안에 펼친 모양. 바깥 카드·큰 점수판·탭 내용의 안쪽 여백을 빼고
+   * 탭 줄 하나와 내용만 남긴다 — 목록 줄이 이미 상자라 상자가 겹겹이 쌓였다(사용자 지적 2026-12-18).
+   * 따로 여는 상세 페이지는 이 값을 주지 않아 큰 점수판이 그대로 나온다.
+   */
+  embedded?: boolean;
+  /** 목록에 펼친 모양에서 탭 줄 맨 오른쪽에 놓을 것(상세 페이지 링크 등) */
+  trailing?: ReactNode;
 }) {
   // 처음 펼치면 양 팀 선수 카드(종합)부터 보여준다
   const [tab, setTab] = useState<MatchTab>("overview");
@@ -1686,144 +1710,192 @@ export function InternalMatchView({
   return (
     // 스코어보드·탭·내용을 한 카드로 묶는다. 구분은 탭 줄 경계선과
     // 한 톤 어두운 내용 영역 배경으로 준다(내용 속 카드들은 그 위에 떠 보인다).
-    <div className="overflow-hidden rounded-xl border border-bg-tertiary bg-bg-secondary">
-      {/* ──────────── Section 1: Match Header (Scoreboard) ──────────── */}
-      <div>
-        {/* Team color gradient bar */}
-        <div className="h-1 flex">
-          <div
-            className="flex-1"
-            style={{
-              background: `linear-gradient(to right, ${TEAM_A_COLOR}, ${TEAM_A_COLOR}88)`,
-            }}
-          />
-          <div
-            className="flex-1"
-            style={{
-              background: `linear-gradient(to left, ${TEAM_B_COLOR}, ${TEAM_B_COLOR}88)`,
-            }}
-          />
-        </div>
-
-        {/* 폰에서는 여백을 줄인다 — 이 카드는 스트리머 페이지·전적 목록 안에 펼쳐져 상자가 여러 겹 쌓인다 */}
-        <div className="px-3 py-4 sm:p-6">
-          <div className="flex items-center justify-between">
-            {/* Team A */}
-            <div className="flex-1 text-center">
-              {/* 승패는 둥근 배지 대신 굵고 큰 글자로, 팀 이름 위에 */}
-              <div
-                className={`text-sm sm:text-lg font-black tracking-wide mb-1 ${
-                  isTeamAWinner ? "text-accent-success" : "text-accent-danger"
-                }`}
-              >
-                {isTeamAWinner ? "승리" : "패배"}
-              </div>
-              <h2
-                className={`break-keep text-base sm:text-xl font-bold ${isTeamAWinner ? "text-text-primary" : "text-text-tertiary"}`}
-              >
-                {match.teamA.name}
-              </h2>
-            </div>
-
-            {/* Score */}
-            <div className="flex-shrink-0 px-2 sm:px-4 md:px-8 text-center">
-              <div className="flex items-center gap-2 sm:gap-3">
-                {/* 트로피 대신 진 쪽 점수·팀 이름을 흐리게 해 이긴 쪽이 앞으로 나와 보이게 */}
-                <span
-                  className={`text-3xl md:text-4xl font-black ${isTeamAWinner ? "" : "opacity-40"}`}
-                  style={{ color: TEAM_A_COLOR }}
-                >
-                  {aggA.kills}
-                </span>
-                <span className="text-xl md:text-2xl text-text-tertiary font-light">
-                  -
-                </span>
-                <span
-                  className={`text-3xl md:text-4xl font-black ${!isTeamAWinner ? "" : "opacity-40"}`}
-                  style={{ color: TEAM_B_COLOR }}
-                >
-                  {aggB.kills}
-                </span>
-              </div>
-            </div>
-
-            {/* Team B */}
-            <div className="flex-1 text-center">
-              <div
-                className={`text-sm sm:text-lg font-black tracking-wide mb-1 ${
-                  !isTeamAWinner ? "text-accent-success" : "text-accent-danger"
-                }`}
-              >
-                {!isTeamAWinner ? "승리" : "패배"}
-              </div>
-              <h2
-                className={`break-keep text-base sm:text-xl font-bold ${!isTeamAWinner ? "text-text-primary" : "text-text-tertiary"}`}
-              >
-                {match.teamB.name}
-              </h2>
-            </div>
+    <div
+      className={
+        embedded
+          ? ""
+          : "overflow-hidden rounded-xl border border-bg-tertiary bg-bg-secondary"
+      }
+    >
+      {/* ──────────── Section 1: Match Header (Scoreboard) — 목록에 펼친 모양에서는 탭 줄 오른쪽의 한 줄로 줄인다 ──────────── */}
+      {!embedded && (
+        <div>
+          {/* Team color gradient bar */}
+          <div className="h-1 flex">
+            <div
+              className="flex-1"
+              style={{
+                background: `linear-gradient(to right, ${TEAM_A_COLOR}, ${TEAM_A_COLOR}88)`,
+              }}
+            />
+            <div
+              className="flex-1"
+              style={{
+                background: `linear-gradient(to left, ${TEAM_B_COLOR}, ${TEAM_B_COLOR}88)`,
+              }}
+            />
           </div>
 
-          {/* Meta info — 좁으면 줄을 넘기되 항목 하나(날짜 등)는 한 줄로 */}
-          <div className="mt-4 flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-xs text-text-tertiary sm:gap-x-4 [&>span]:whitespace-nowrap">
-            <span className="flex items-center gap-1">
-              <Clock className="h-3 w-3" />
-              {formatDuration(gameDuration)}
-            </span>
-            <span>•</span>
-            <span>
-              {new Date(match.completedAt).toLocaleDateString("ko-KR", {
-                year: "numeric",
-                month: "long",
-                day: "numeric",
-              })}
-            </span>
-            <span>•</span>
-            <span>{kindLabel}</span>
-            {match.bracketRound && (
-              <>
-                <span>•</span>
-                <span>{match.bracketRound}</span>
-              </>
-            )}
+          {/* 폰에서는 여백을 줄인다 — 이 카드는 스트리머 페이지·전적 목록 안에 펼쳐져 상자가 여러 겹 쌓인다 */}
+          <div className="px-3 py-4 sm:p-6">
+            <div className="flex items-center justify-between">
+              {/* Team A */}
+              <div className="flex-1 text-center">
+                {/* 승패는 둥근 배지 대신 굵고 큰 글자로, 팀 이름 위에 */}
+                <div
+                  className={`text-sm sm:text-lg font-black tracking-wide mb-1 ${
+                    isTeamAWinner ? "text-accent-success" : "text-accent-danger"
+                  }`}
+                >
+                  {isTeamAWinner ? "승리" : "패배"}
+                </div>
+                <h2
+                  className={`break-keep text-base sm:text-xl font-bold ${isTeamAWinner ? "text-text-primary" : "text-text-tertiary"}`}
+                >
+                  {match.teamA.name}
+                </h2>
+              </div>
+
+              {/* Score */}
+              <div className="flex-shrink-0 px-2 sm:px-4 md:px-8 text-center">
+                <div className="flex items-center gap-2 sm:gap-3">
+                  {/* 트로피 대신 진 쪽 점수·팀 이름을 흐리게 해 이긴 쪽이 앞으로 나와 보이게 */}
+                  <span
+                    className={`text-3xl md:text-4xl font-black ${isTeamAWinner ? "" : "opacity-40"}`}
+                    style={{ color: TEAM_A_COLOR }}
+                  >
+                    {aggA.kills}
+                  </span>
+                  <span className="text-xl md:text-2xl text-text-tertiary font-light">
+                    -
+                  </span>
+                  <span
+                    className={`text-3xl md:text-4xl font-black ${!isTeamAWinner ? "" : "opacity-40"}`}
+                    style={{ color: TEAM_B_COLOR }}
+                  >
+                    {aggB.kills}
+                  </span>
+                </div>
+              </div>
+
+              {/* Team B */}
+              <div className="flex-1 text-center">
+                <div
+                  className={`text-sm sm:text-lg font-black tracking-wide mb-1 ${
+                    !isTeamAWinner
+                      ? "text-accent-success"
+                      : "text-accent-danger"
+                  }`}
+                >
+                  {!isTeamAWinner ? "승리" : "패배"}
+                </div>
+                <h2
+                  className={`break-keep text-base sm:text-xl font-bold ${!isTeamAWinner ? "text-text-primary" : "text-text-tertiary"}`}
+                >
+                  {match.teamB.name}
+                </h2>
+              </div>
+            </div>
+
+            {/* Meta info — 좁으면 줄을 넘기되 항목 하나(날짜 등)는 한 줄로 */}
+            <div className="mt-4 flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-xs text-text-tertiary sm:gap-x-4 [&>span]:whitespace-nowrap">
+              <span className="flex items-center gap-1">
+                <Clock className="h-3 w-3" />
+                {formatDuration(gameDuration)}
+              </span>
+              <span>•</span>
+              <span>
+                {new Date(match.completedAt).toLocaleDateString("ko-KR", {
+                  year: "numeric",
+                  month: "long",
+                  day: "numeric",
+                })}
+              </span>
+              <span>•</span>
+              <span>{kindLabel}</span>
+              {match.bracketRound && (
+                <>
+                  <span>•</span>
+                  <span>{match.bracketRound}</span>
+                </>
+              )}
+            </div>
           </div>
         </div>
-      </div>
+      )}
 
       {/* ──────────── 탭 ──────────── */}
       <div
-        role="tablist"
-        aria-label="경기 정보"
-        className="flex gap-4 border-t border-bg-tertiary px-3 sm:gap-6 sm:px-5"
+        className={
+          embedded
+            ? "flex flex-wrap items-center gap-x-4 border-b border-bg-tertiary px-2"
+            : "border-t border-bg-tertiary px-3 sm:px-5"
+        }
       >
-        {MATCH_TABS.map((item) => {
-          const active = tab === item.value;
-          return (
-            <button
-              key={item.value}
-              type="button"
-              role="tab"
-              aria-selected={active}
-              onClick={(e) => {
-                // 전적 목록에서 펼친 상태라면 줄 접기로 번지지 않게 한다
-                e.stopPropagation();
-                setTab(item.value);
-              }}
-              className={`-mb-px border-b-2 py-2.5 text-sm font-semibold transition-colors ${
-                active
-                  ? "border-accent-primary text-text-primary"
-                  : "border-transparent text-text-tertiary hover:text-text-secondary"
-              }`}
+        <div
+          role="tablist"
+          aria-label="경기 정보"
+          className="flex gap-4 sm:gap-6"
+        >
+          {MATCH_TABS.map((item) => {
+            const active = tab === item.value;
+            return (
+              <button
+                key={item.value}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={(e) => {
+                  // 전적 목록에서 펼친 상태라면 줄 접기로 번지지 않게 한다
+                  e.stopPropagation();
+                  setTab(item.value);
+                }}
+                className={`-mb-px border-b-2 py-2.5 text-sm font-semibold transition-colors ${
+                  active
+                    ? "border-accent-primary text-text-primary"
+                    : "border-transparent text-text-tertiary hover:text-text-secondary"
+                }`}
+              >
+                {item.label}
+              </button>
+            );
+          })}
+        </div>
+        {/* 목록에 펼친 모양: 큰 점수판 대신 킬 점수·경기 시간 한 줄 */}
+        {embedded && (
+          <div className="ml-auto flex items-center gap-2 py-1.5 text-xs text-text-tertiary whitespace-nowrap">
+            <span
+              className={`max-w-[120px] truncate font-bold ${isTeamAWinner ? "" : "opacity-60"}`}
+              style={{ color: TEAM_A_COLOR }}
             >
-              {item.label}
-            </button>
-          );
-        })}
+              {match.teamA.name}
+            </span>
+            <span className="text-sm font-black tabular-nums text-text-primary">
+              {aggA.kills} : {aggB.kills}
+            </span>
+            <span
+              className={`max-w-[120px] truncate font-bold ${!isTeamAWinner ? "" : "opacity-60"}`}
+              style={{ color: TEAM_B_COLOR }}
+            >
+              {match.teamB.name}
+            </span>
+            <span className="flex items-center gap-1 tabular-nums">
+              <Clock className="h-3 w-3" />
+              {formatDuration(gameDuration)}
+            </span>
+            {trailing}
+          </div>
+        )}
       </div>
 
       <div
         role="tabpanel"
-        className="space-y-2 border-t border-bg-tertiary bg-bg-primary/40 p-2 sm:space-y-4 sm:p-4"
+        className={
+          embedded
+            ? // 속 카드(data-card)도 상자를 벗긴다 — 테두리·바탕·둥근 모서리를 빼고, 묶음 사이는 가는 줄 하나로만 나눈다
+              "space-y-3 pt-2 [&_[data-card]]:rounded-none [&_[data-card]]:border-0 [&_[data-card]]:bg-transparent [&_[data-card=pad]]:px-2 [&_[data-card=pad]]:py-1 [&>[data-card]+[data-card]]:border-t [&>[data-card]+[data-card]]:border-bg-tertiary/60 [&>[data-card]+[data-card]]:pt-3"
+            : "space-y-2 border-t border-bg-tertiary bg-bg-primary/40 p-2 sm:space-y-4 sm:p-4"
+        }
       >
         {tab === "build" && focus && (
           <MatchBuildTab
@@ -1868,7 +1940,10 @@ export function InternalMatchView({
 
             {/* ──────────── 선수별 흐름·오브젝트 (일반·랭크 상세의 옛 「타임라인」 탭) ──────────── */}
             {timeline && focusRiotLike && (
-              <div className="rounded-xl bg-bg-secondary p-3 sm:p-4">
+              <div
+                data-card="pad"
+                className="rounded-xl bg-bg-secondary p-3 sm:p-4"
+              >
                 <TimelineGraphs
                   tl={timeline}
                   match={{ info: { participants: riotLike } }}
@@ -1882,7 +1957,10 @@ export function InternalMatchView({
             )}
 
             {/* ──────────── Section 2: Team Comparison Bars ──────────── */}
-            <div className="bg-bg-secondary border border-bg-tertiary rounded-xl p-3 sm:p-5 space-y-3">
+            <div
+              data-card="pad"
+              className="bg-bg-secondary border border-bg-tertiary rounded-xl p-3 sm:p-5 space-y-3"
+            >
               <ComparisonBar
                 label="총 킬"
                 icon={<Crosshair className="h-3 w-3" />}
@@ -1916,7 +1994,10 @@ export function InternalMatchView({
             {/* ──────────── Section 3: Objectives & Firsts ──────────── */}
             {/* 팀당 한 줄: 팀 이름 · 공식 오브젝트 아이콘 · 달성한 "첫 ~" 배지만 */}
             {(teamAStats || teamBStats) && (
-              <div className="bg-bg-secondary border border-bg-tertiary rounded-xl divide-y divide-bg-tertiary">
+              <div
+                data-card="flush"
+                className="bg-bg-secondary border border-bg-tertiary rounded-xl divide-y divide-bg-tertiary"
+              >
                 {(
                   [
                     {
@@ -1995,7 +2076,10 @@ export function InternalMatchView({
 
             {/* ──────────── Section 4: Bans ──────────── */}
             {(teamABans.length > 0 || teamBBans.length > 0) && (
-              <div className="bg-bg-secondary border border-bg-tertiary rounded-xl p-3 sm:p-5">
+              <div
+                data-card="pad"
+                className="bg-bg-secondary border border-bg-tertiary rounded-xl p-3 sm:p-5"
+              >
                 <h3 className="text-sm font-semibold text-text-secondary mb-3">
                   밴
                 </h3>
@@ -2071,7 +2155,7 @@ export function InternalMatchView({
               isLargeMatch ? "" : "overflow-x-auto [container-type:inline-size]"
             }
           >
-            <div className={`${isLargeMatch ? "" : "min-w-[652px]"} space-y-4`}>
+            <div className={`${isLargeMatch ? "" : "min-w-[620px]"} space-y-2`}>
               <TeamSection
                 teamName={winTeamName}
                 teamColor={winTeamColor}

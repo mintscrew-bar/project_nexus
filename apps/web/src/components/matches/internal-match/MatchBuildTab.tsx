@@ -85,7 +85,7 @@ export function MatchBuildTab({
   ];
 
   return (
-    <div className="rounded-xl bg-bg-secondary p-3 sm:p-4">
+    <div data-card="pad" className="rounded-xl bg-bg-secondary p-3 sm:p-4">
       {/* 선수 고르기 — 팀색 밑줄로 진영을 나눈다 */}
       <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="선수">
         {players.map((p) => {
