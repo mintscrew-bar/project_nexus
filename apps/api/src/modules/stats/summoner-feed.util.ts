@@ -10,6 +10,8 @@
  * (match_participants)과 보관본(riot_match_archives)으로 같은 모양을 되살린다.
  */
 
+import { roleQuestItemOf } from "../riot/role-quest-item.util";
+
 /** 참가자 숫자 값 — 없으면 0 (보관본은 0 인 키를 지워서 저장한다) */
 const PARTICIPANT_NUMBERS = [
   "participantId",
@@ -137,7 +139,9 @@ function slimParticipant(p: Record<string, unknown>): SlimParticipant {
   for (const key of PARTICIPANT_NUMBERS) out[key] = num(p[key]);
   for (const key of PARTICIPANT_STRINGS) out[key] = str(p[key]);
   for (const key of PARTICIPANT_BOOLEANS) out[key] = p[key] === true;
-  if (typeof p.item7 === "number") out.item7 = p.item7;
+  // 역할 퀘스트 칸 — Riot 은 roleBoundItem 으로 준다(원딜 신발). 화면은 item7 로 읽는다.
+  const questItem = roleQuestItemOf(p);
+  if (questItem !== null) out.item7 = questItem;
   out.perks = p.perks ?? null;
 
   const source = (p.challenges ?? {}) as Record<string, unknown>;
@@ -317,7 +321,8 @@ export function rebuildStoredMatch(
       teamPosition: POSITION_TO_RIOT[str(row.position)] ?? "",
     };
     for (const key of SAME_NAME_COLUMNS) out[key] = row[key];
-    if (typeof row.item7 === "number") out.item7 = row.item7;
+    // 칼럼에 있으면 그 값, 없으면 위에서 펼친 보관본의 roleBoundItem 을 slimMatch 가 읽는다
+    if (typeof row.item7 === "number" && row.item7 > 0) out.item7 = row.item7;
     // challenges — 칼럼으로 뽑아 둔 값이 먼저, 보관본 값으로 메운다
     const challenges: Record<string, unknown> = { ...(found?.c ?? {}) };
     for (const key of CHALLENGE_KEYS) {

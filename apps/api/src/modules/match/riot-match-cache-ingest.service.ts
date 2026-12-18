@@ -3,6 +3,7 @@ import { OnEvent } from "@nestjs/event-emitter";
 import { Cron } from "@nestjs/schedule";
 import { PrismaService } from "../prisma/prisma.service";
 import type { MatchDto, ParticipantDto } from "../riot/riot-match.service";
+import { roleQuestItemOf } from "../riot/role-quest-item.util";
 import { normalizeRiotPosition } from "./position-normalizer";
 
 /**
@@ -303,7 +304,8 @@ export class RiotMatchCacheIngestService {
         item4: p.item4,
         item5: p.item5,
         item6: p.item6,
-        ...(p.item7 != null ? { item7: p.item7 } : {}),
+        // 역할 퀘스트 칸 — Riot 이름은 roleBoundItem (원딜 신발)
+        ...(roleQuestItemOf(p) !== null ? { item7: roleQuestItemOf(p)! } : {}),
         perks: p.perks as any,
         champLevel: p.champLevel,
         largestKillingSpree: p.largestKillingSpree,

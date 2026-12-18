@@ -179,3 +179,59 @@ describe("전적 저장 때 승패 대조", () => {
     ).resolves.toBeUndefined();
   });
 });
+
+/** Riot 은 역할 퀘스트 칸을 roleBoundItem 으로 준다 — 내전 전적에도 item7 칼럼으로 저장한다(원딜 신발) */
+describe("전적 저장 때 역할 퀘스트 칸", () => {
+  it("roleBoundItem 을 item7 로 저장하고, 빈 칸은 저장하지 않는다", async () => {
+    const tx = {
+      matchParticipant: {
+        deleteMany: jest.fn(),
+        create: jest.fn(),
+        findMany: jest.fn().mockResolvedValue([]),
+      },
+      matchTeamStats: { deleteMany: jest.fn(), create: jest.fn() },
+      match: { update: jest.fn() },
+      team: {
+        findMany: jest.fn().mockResolvedValue([{ id: "a" }, { id: "b" }]),
+      },
+    };
+    const service = new MatchDataCollectionService(
+      {
+        riotAccount: { findMany: jest.fn().mockResolvedValue([]) },
+        $transaction: jest.fn(async (cb: (t: unknown) => unknown) => cb(tx)),
+        statsRecomputeQueue: { upsert: jest.fn() },
+      } as never,
+      {} as never,
+    );
+    const member = (userId: string, puuid: string) => ({
+      userId,
+      user: { riotAccounts: [{ puuid }] },
+    });
+    await (service as any).saveMatchData(
+      "match-1",
+      {
+        id: "match-1",
+        teamAId: "a",
+        teamBId: "b",
+        teamA: { id: "a", members: [member("user-a", "pa")] },
+        teamB: { id: "b", members: [member("user-b", "pb")] },
+      },
+      {
+        info: {
+          participants: [
+            { puuid: "pa", teamId: 100, roleBoundItem: 3006 },
+            { puuid: "pb", teamId: 200, roleBoundItem: 0 },
+          ],
+          teams: [],
+        },
+      },
+      "KR_1",
+    );
+
+    const saved = tx.matchParticipant.create.mock.calls.map(
+      ([arg]: [any]) => arg.data,
+    );
+    expect(saved[0].item7).toBe(3006);
+    expect(saved[1]).not.toHaveProperty("item7");
+  });
+});

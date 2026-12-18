@@ -149,6 +149,18 @@ describe("slimMatch", () => {
     expect(after).toBeLessThan(before / 5);
   });
 
+  it("역할 퀘스트 칸(Riot 이름 roleBoundItem)을 item7 로 싣는다 — 원딜 신발이 여기 들어온다", () => {
+    // Riot 은 이 칸을 roleBoundItem 으로 준다. 예전에는 item7 이라는 이름만 읽어서
+    // 퀘스트를 끝낸 원딜의 신발이 어디에도 안 떴다(운영 원본: 원딜 48줄 중 46줄).
+    const raw = rawMatch();
+    const p = raw.info.participants[0] as Record<string, unknown>;
+    p.roleBoundItem = 3006;
+
+    expect(slimMatch(raw).info.participants[0].item7).toBe(3006);
+    // 칸이 빈 참가자(옛 패치·칼바람)는 item7 을 만들지 않는다
+    expect(slimMatch(raw).info.participants[1]).not.toHaveProperty("item7");
+  });
+
   it("빠진 숫자·참거짓 값은 0·false 로 채운다(보관본은 0 인 키를 지운다)", () => {
     const raw = rawMatch();
     const p = raw.info.participants[0] as Record<string, unknown>;
@@ -265,6 +277,14 @@ describe("rebuildStoredMatch", () => {
       soloKills: 2,
     });
     expect(slim.info.teams[1].objectives.champion.kills).toBe(20);
+  });
+
+  it("저장 칼럼에 퀘스트 칸이 없는 옛 줄은 보관본의 roleBoundItem 으로 메운다", () => {
+    const a = archive();
+    (a.p[3].x as Record<string, unknown>).roleBoundItem = 3158;
+    const slim = slimMatch(rebuildStoredMatch(stored(), a));
+
+    expect(slim.info.participants[3].item7).toBe(3158);
   });
 
   it("보관본이 없으면(내전 판) 이름은 저장해 둔 라이엇 아이디에서, 팀 킬은 참가자 합으로", () => {

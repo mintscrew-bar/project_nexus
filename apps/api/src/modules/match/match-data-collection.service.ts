@@ -3,6 +3,7 @@ import { Injectable, Logger, Optional } from "@nestjs/common";
 import { OnEvent } from "@nestjs/event-emitter";
 import { PrismaService } from "../prisma/prisma.service";
 import { RiotMatchService, MatchDto } from "../riot/riot-match.service";
+import { roleQuestItemOf } from "../riot/role-quest-item.util";
 import {
   eogToMatchDto,
   hasFullClientStats,
@@ -725,8 +726,9 @@ export class MatchDataCollectionService {
               item4: participant.item4,
               item5: participant.item5,
               item6: participant.item6,
-              ...(participant.item7 != null
-                ? { item7: participant.item7 }
+              // 역할 퀘스트 칸 — Riot 이름은 roleBoundItem (원딜 신발)
+              ...(roleQuestItemOf(participant) !== null
+                ? { item7: roleQuestItemOf(participant)! }
                 : {}),
               perks: participant.perks,
               champLevel: participant.champLevel,

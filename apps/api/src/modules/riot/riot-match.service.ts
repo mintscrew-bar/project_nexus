@@ -79,7 +79,10 @@ export interface ParticipantDto {
   item4: number;
   item5: number;
   item6: number;
-  item7?: number; // Quest reward slot (Role Quest - boots/wards)
+  /** 우리 쪽 이름(DB 칼럼·앱 결과창). Riot 응답에는 없다 — Riot 은 같은 칸을 roleBoundItem 으로 준다 */
+  item7?: number;
+  /** 역할 퀘스트 칸(Riot 이름). 원딜은 퀘스트를 끝내면 신발이 여기로 옮겨 간다 */
+  roleBoundItem?: number;
 
   // Perks
   perks: {
