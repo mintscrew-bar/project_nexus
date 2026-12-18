@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Controller,
   Get,
   Param,
@@ -17,15 +18,21 @@ import {
   MatchHistoryQueryDto,
   RefreshStatsQueryDto,
   SearchUsersQueryDto,
+  SummonerFeedQueryDto,
   UserMatchHistoryQueryDto,
 } from "./dto/stats-query.dto";
 import { QueueGroup } from "./stats.service";
+import { SummonerFeedService } from "./summoner-feed.service";
+
+/** Riot PUUID — 78자 안팎의 URL-safe base64 */
+const PUUID_PATTERN = /^[A-Za-z0-9_-]{40,100}$/;
 
 @Controller("stats")
 export class StatsController {
   constructor(
     private readonly statsService: StatsService,
     private readonly dataDragon: DataDragonService,
+    private readonly summonerFeed: SummonerFeedService,
   ) {}
 
   /**
@@ -197,6 +204,28 @@ export class StatsController {
     const queueGroup = query.queueGroup ?? "ranked";
     await this.statsService.enqueueStatsRefresh(userId, queueGroup);
     return { queued: true, queueGroup };
+  }
+
+  /**
+   * 소환사 전적 목록 — 저장된 판을 바로 주고 새 판은 뒤에서 받는다.
+   * 응답의 sync.active 가 true 인 동안 화면이 같은 주소를 2초마다 다시 읽으므로
+   * 한도를 넉넉히 둔다(요약·목록 두 곳 × 분당 30번).
+   */
+  @Get("feed/:puuid")
+  @Throttle({ default: { limit: 150, ttl: 60000 } })
+  async getSummonerFeed(
+    @Param("puuid") puuid: string,
+    @Query() query: SummonerFeedQueryDto,
+  ) {
+    if (!PUUID_PATTERN.test(puuid)) {
+      throw new BadRequestException("잘못된 소환사 식별자입니다.");
+    }
+    return this.summonerFeed.getFeed(puuid, {
+      queueIds: query.queueIds?.split(",").map(Number),
+      start: query.start,
+      count: query.count,
+      refresh: query.refresh === "1",
+    });
   }
 
   /**
