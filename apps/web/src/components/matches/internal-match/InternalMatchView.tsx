@@ -513,7 +513,7 @@ function PlayerRow({
   return (
     <div
       // 왼쪽 색 막대 대신 승패 색을 옅게 깐 둥근 칸 + 줄 간격으로 구분한다 (내전 기록 줄과 같은 방식)
-      className={`flex items-center gap-2 px-3 py-2 rounded-xl transition-colors hover:bg-bg-elevated/50 ${
+      className={`flex items-center gap-1.5 [@container(min-width:940px)]:gap-2 px-3 py-2 rounded-xl transition-colors hover:bg-bg-elevated/50 ${
         isWinner ? "bg-accent-success/[0.07]" : "bg-accent-danger/[0.07]"
       }`}
     >
@@ -586,7 +586,7 @@ function PlayerRow({
       </div>
 
       {/* KDA */}
-      <div className="w-[90px] text-center flex-shrink-0">
+      <div className="w-[80px] [@container(min-width:940px)]:w-[90px] text-center flex-shrink-0">
         <p className="text-sm text-text-primary font-medium">
           {participant.kills} /{" "}
           <span className="text-red-400">{participant.deaths}</span> /{" "}
@@ -598,20 +598,20 @@ function PlayerRow({
       </div>
 
       {/* CS */}
-      <div className="w-[60px] text-center flex-shrink-0 hidden md:block">
+      <div className="w-[52px] [@container(min-width:940px)]:w-[60px] text-center flex-shrink-0 hidden md:block">
         <p className="text-sm font-medium text-text-primary">{cs}</p>
         <p className="text-[10px] text-text-tertiary">{csPerMin}/분</p>
       </div>
 
-      {/* Gold */}
-      <div className="w-[55px] text-center flex-shrink-0 hidden md:block">
+      {/* Gold — 칸이 좁으면(앱 내 전적 화면의 펼침) 뺀다 */}
+      <div className="w-[55px] text-center flex-shrink-0 hidden md:block [@container(max-width:779px)]:!hidden">
         <p className="text-sm font-medium text-text-primary">
           {(participant.goldEarned / 1000).toFixed(1)}k
         </p>
       </div>
 
       {/* Damage Bar */}
-      <div className="w-[130px] flex-shrink-0 hidden lg:block">
+      <div className="w-[90px] [@container(min-width:940px)]:w-[130px] flex-shrink-0 hidden lg:block">
         <div className="h-3 bg-bg-tertiary rounded-full overflow-hidden">
           <div
             className="h-full rounded-full bg-gradient-to-r from-red-600 to-orange-500"
@@ -624,15 +624,16 @@ function PlayerRow({
       </div>
 
       {/* Vision */}
-      <div className="w-[40px] text-center flex-shrink-0 hidden lg:block">
+      <div className="w-[36px] [@container(min-width:940px)]:w-[40px] text-center flex-shrink-0 hidden lg:block">
         <p className="text-sm font-medium text-text-primary">
           {participant.visionScore}
         </p>
         <p className="text-[10px] text-text-tertiary">시야</p>
       </div>
 
-      {/* Items */}
-      <div className="flex gap-0.5 flex-shrink-0 ml-auto">
+      {/* Items — 칸이 좁으면 네 칸씩 두 줄(아이템 여섯 + 장신구 + 퀘스트 칸), 넓으면 한 줄.
+          한 줄 여덟 칸이 폭을 가장 많이 먹어, 좁은 칸에서는 표 전체가 가로로 넘쳤다 */}
+      <div className="grid grid-cols-4 [@container(min-width:940px)]:flex gap-0.5 flex-shrink-0 ml-auto">
         {items.map((itemId, idx) => {
           const icon = getItemIconUrl(itemId);
           return (
@@ -653,7 +654,7 @@ function PlayerRow({
           );
         })}
         {/* Trinket separated */}
-        <div className="w-7 h-7 bg-bg-elevated rounded-full border border-bg-tertiary/50 ml-0.5">
+        <div className="w-7 h-7 bg-bg-elevated rounded-full border border-bg-tertiary/50 [@container(min-width:940px)]:ml-0.5">
           {trinket !== 0 && (
             <Image
               src={getItemIcon(trinket)}
@@ -666,7 +667,7 @@ function PlayerRow({
         </div>
         {/* Quest item */}
         {questItem != null && questItem !== 0 && (
-          <div className="w-7 h-7 bg-bg-elevated rounded border border-amber-500/40 ml-0.5">
+          <div className="w-7 h-7 bg-bg-elevated rounded border border-amber-500/40 [@container(min-width:940px)]:ml-0.5">
             <Image
               src={getItemIcon(questItem)}
               alt="quest"
@@ -892,21 +893,23 @@ function TeamSection({
       {expanded && (
         <div className="px-4 pb-4 pt-2">
           {!isLargeMatch && (
-            <div className="flex items-center gap-2 px-3 py-1.5 text-[10px] text-text-tertiary font-medium uppercase tracking-wider">
+            <div className="flex items-center gap-1.5 [@container(min-width:940px)]:gap-2 px-3 py-1.5 text-[10px] text-text-tertiary font-medium uppercase tracking-wider">
               <div className="w-12 flex-shrink-0" />
               <div className="w-5 flex-shrink-0" />
               <div className="w-[110px] flex-shrink-0">플레이어</div>
-              <div className="w-[90px] text-center flex-shrink-0">KDA</div>
-              <div className="w-[60px] text-center flex-shrink-0 hidden md:block">
+              <div className="w-[80px] [@container(min-width:940px)]:w-[90px] text-center flex-shrink-0">
+                KDA
+              </div>
+              <div className="w-[52px] [@container(min-width:940px)]:w-[60px] text-center flex-shrink-0 hidden md:block">
                 CS
               </div>
-              <div className="w-[55px] text-center flex-shrink-0 hidden md:block">
+              <div className="w-[55px] text-center flex-shrink-0 hidden md:block [@container(max-width:779px)]:!hidden">
                 골드
               </div>
-              <div className="w-[130px] text-center flex-shrink-0 hidden lg:block">
+              <div className="w-[90px] [@container(min-width:940px)]:w-[130px] text-center flex-shrink-0 hidden lg:block">
                 딜량
               </div>
-              <div className="w-[40px] text-center flex-shrink-0 hidden lg:block">
+              <div className="w-[36px] [@container(min-width:940px)]:w-[40px] text-center flex-shrink-0 hidden lg:block">
                 시야
               </div>
               <div className="ml-auto flex-shrink-0">아이템</div>
@@ -1894,8 +1897,14 @@ export function InternalMatchView({ match }: { match: MatchDetails }) {
 
         {/* ──────────── Section 5: Player Cards (Winner first) ──────────── */}
         {tab === "overview" && (
-          <div className={isLargeMatch ? "" : "overflow-x-auto"}>
-            <div className={`${isLargeMatch ? "" : "min-w-[900px]"} space-y-4`}>
+          // 선수 줄의 칸 폭은 이 틀의 폭을 기준으로 줄어든다(940px 아래: 아이템 두 줄·칸 좁힘, 780px 아래: 골드 뺌).
+          // 예전에는 최소 폭 900px 고정이라 앱 내 전적 화면(펼침 폭 약 700px)에서 표가 잘려 가로로 밀어 봐야 했다.
+          <div
+            className={
+              isLargeMatch ? "" : "overflow-x-auto [container-type:inline-size]"
+            }
+          >
+            <div className={`${isLargeMatch ? "" : "min-w-[652px]"} space-y-4`}>
               <TeamSection
                 teamName={winTeamName}
                 teamColor={winTeamColor}
