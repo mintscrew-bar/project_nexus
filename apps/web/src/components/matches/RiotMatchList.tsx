@@ -346,6 +346,57 @@ export default function RiotMatchList({
                       onError={(e) => { e.currentTarget.style.display = 'none'; }}
                     />
 
+                    {/* 소환사 주문 둘 + 핵심 룬·보조 룬 계열 — 초상화 옆 두 칸씩 두 줄(폰에서는 숨김).
+                        예전에는 챔피언 이름 아래 14px 한 줄이라 작고, 줄이 하나 더 늘었다 */}
+                    <div className="hidden sm:grid grid-cols-2 gap-0.5 flex-shrink-0 -ml-2">
+                      <Image
+                        src={getSummonerSpellIcon(participant.summoner1Id)}
+                        alt="소환사 주문"
+                        width={22}
+                        height={22}
+                        className="h-[22px] w-[22px] rounded"
+                        onError={(e) => { e.currentTarget.style.opacity = '0.3'; }}
+                      />
+                      {participant.perks?.styles?.[0]?.selections?.[0]?.perk ? (
+                        <RuneTooltip runeId={participant.perks.styles[0].selections[0].perk}>
+                          <Image
+                            src={runeIconUrl({ runeId: participant.perks.styles[0].selections[0].perk })}
+                            unoptimized
+                            alt="핵심 룬"
+                            width={22}
+                            height={22}
+                            className="h-[22px] w-[22px] rounded-full bg-bg-tertiary cursor-help"
+                            onError={(e) => { e.currentTarget.style.display = 'none'; }}
+                          />
+                        </RuneTooltip>
+                      ) : (
+                        <span className="h-[22px] w-[22px]" />
+                      )}
+                      <Image
+                        src={getSummonerSpellIcon(participant.summoner2Id)}
+                        alt="소환사 주문"
+                        width={22}
+                        height={22}
+                        className="h-[22px] w-[22px] rounded"
+                        onError={(e) => { e.currentTarget.style.opacity = '0.3'; }}
+                      />
+                      {participant.perks?.styles?.[1]?.style ? (
+                        <RuneTooltip runeId={participant.perks.styles[1].style}>
+                          <Image
+                            src={runeIconUrl({ runeId: participant.perks.styles[1].style })}
+                            unoptimized
+                            alt="보조 룬 계열"
+                            width={22}
+                            height={22}
+                            className="h-[22px] w-[22px] rounded-full bg-bg-tertiary p-0.5 cursor-help"
+                            onError={(e) => { e.currentTarget.style.display = 'none'; }}
+                          />
+                        </RuneTooltip>
+                      ) : (
+                        <span className="h-[22px] w-[22px]" />
+                      )}
+                    </div>
+
                     <div className="min-w-0 flex-shrink-0">
                       <div className="flex items-center gap-1 sm:gap-1.5 mb-0.5">
                         <span className={`font-bold text-xs sm:text-sm ${isRemake ? "text-text-tertiary" : participant.win ? "text-accent-success" : "text-accent-danger"}`}>
@@ -356,40 +407,6 @@ export default function RiotMatchList({
                       <div className="text-[10px] sm:text-xs text-text-tertiary">{gameDurationMin}:{gameDurationSec.toString().padStart(2, '0')} · {timeAgo}</div>
                       <div className="text-[10px] sm:text-xs text-text-tertiary truncate">{getChampionKoreanName(participant.championName)}</div>
 
-                      {/* 데스크탑: 소환사 주문 + 룬 (sm 이상) */}
-                      <div className="hidden sm:flex gap-0.5 items-center mt-1">
-                        <Image
-                          src={getSummonerSpellIcon(participant.summoner1Id)}
-                          alt="spell1"
-                          width={14}
-                          height={14}
-                          className="w-3.5 h-3.5 rounded"
-                          title="소환사 주문"
-                          onError={(e) => { e.currentTarget.style.opacity = '0.3'; }}
-                        />
-                        <Image
-                          src={getSummonerSpellIcon(participant.summoner2Id)}
-                          alt="spell2"
-                          width={14}
-                          height={14}
-                          className="w-3.5 h-3.5 rounded"
-                          title="소환사 주문"
-                          onError={(e) => { e.currentTarget.style.opacity = '0.3'; }}
-                        />
-                        {participant.perks?.styles?.[0]?.selections?.[0]?.perk && (
-                          <RuneTooltip runeId={participant.perks.styles[0].selections[0].perk}>
-                            <Image
-                              src={runeIconUrl({ runeId: participant.perks.styles[0].selections[0].perk })}
-                                unoptimized
-                              alt="keystone"
-                              width={14}
-                              height={14}
-                              className="w-3.5 h-3.5 rounded-full bg-bg-tertiary cursor-help hover:opacity-80 transition-opacity"
-                              onError={(e) => { e.currentTarget.style.display = 'none'; }}
-                            />
-                          </RuneTooltip>
-                        )}
-                      </div>
                     </div>
 
                     <div className="text-center flex-shrink-0">

@@ -21,7 +21,7 @@ import { useSummonerFeed, type FeedMatch } from "./summoner-feed";
 /**
  * 앱 소환사 전적 화면의 본문(2026-12-18).
  *
- *   왼쪽 단 — 내전 점수(흐름 그래프)·랭크, 고른 큐의 최근 20판 요약, 챔피언, 내전에서 같이 한 사람, 라인
+ *   왼쪽 단 — 내전 라인별 점수와 종합 점수 흐름 그래프·랭크, 고른 큐의 최근 20판 요약, 챔피언, 내전에서 같이 한 사람, 라인
  *   오른쪽 — 큐 탭(전체·내전·일반·솔로·자유·칼바람) 한 줄과 경기 목록
  *
  * 예전 화면은 큐 탭이 세 군데(최근 요약·경기 목록·챔피언 통계)에 따로 있었고, 기본이 솔로 랭크라
@@ -65,8 +65,16 @@ export interface BoardChampionRow {
 
 interface NexusRanking {
   globalRank?: number | null;
-  /** 내전 점수(0~100, 시작 50) */
+  /** 내전 종합 점수(0~100, 시작 50) */
   score?: number | null;
+  /** 라인별 내전 기록 — 뛴 라인만, 탑→서폿 순 */
+  byRole?: {
+    role: string;
+    totalGames: number;
+    wins: number;
+    losses: number;
+    score: number;
+  }[];
   totalGames: number;
   wins: number;
   losses: number;
@@ -417,6 +425,9 @@ export function SummonerBoard({
     retry: false,
   });
   const scorePoints = scoreHistory ?? [];
+  const roleScores = (nexusRanking?.byRole ?? []).filter(
+    (record) => record.totalGames > 0,
+  );
   const scoreChange =
     scorePoints.length >= 2
       ? scorePoints[scorePoints.length - 1].score - scorePoints[0].score
@@ -445,45 +456,76 @@ export function SummonerBoard({
         >
           {nexusGames > 0 ? (
             <>
-              <div className="flex items-end gap-2">
-                <b className="text-2xl font-extrabold tabular-nums leading-none text-text-primary">
-                  {nexusRanking?.score != null
-                    ? nexusRanking.score.toFixed(1)
-                    : "—"}
-                </b>
-                <span className="pb-0.5 text-xs text-text-muted">점</span>
+              {/* 라인별 점수 — 종합 점수 하나보다 어느 라인에서 얼마나 하는지가 먼저 보이게(사용자 결정) */}
+              {roleScores.length > 0 && (
+                <ul className="space-y-1.5">
+                  {roleScores.map((record) => {
+                    const rate = rateOf(record.wins, record.totalGames);
+                    return (
+                      <li
+                        key={record.role}
+                        className="flex items-center gap-2 text-xs"
+                      >
+                        <span className="w-9 flex-none whitespace-nowrap text-text-secondary">
+                          {getRoleLabel(record.role) ?? record.role}
+                        </span>
+                        <b className="text-base font-extrabold tabular-nums leading-none text-text-primary">
+                          {record.score.toFixed(1)}
+                        </b>
+                        <span className="ml-auto flex-none tabular-nums text-text-muted">
+                          {record.totalGames}판
+                        </span>
+                        <span
+                          className={cn(
+                            "w-9 flex-none text-right font-bold tabular-nums",
+                            rate >= 50
+                              ? "text-accent-success"
+                              : "text-accent-danger",
+                          )}
+                        >
+                          {rate}%
+                        </span>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+              {scorePoints.length >= 2 ? (
+                <div className={cn(roleScores.length > 0 && "mt-3")}>
+                  <ScoreLine points={scorePoints} />
+                </div>
+              ) : null}
+              <p className="mt-1.5 flex items-center gap-1.5 text-[11px] text-text-muted">
+                <span>
+                  종합{" "}
+                  <b className="tabular-nums text-text-secondary">
+                    {nexusRanking?.score != null
+                      ? nexusRanking.score.toFixed(1)
+                      : "—"}
+                  </b>
+                </span>
                 {nexusRanking?.globalRank && (
-                  <span className="pb-0.5 text-xs font-bold text-accent-primary">
+                  <b className="text-accent-primary">
                     #{nexusRanking.globalRank}
-                  </span>
+                  </b>
                 )}
                 {scoreChange !== null && (
-                  <span
-                    title={`최근 ${scorePoints.length}판 동안의 변화`}
-                    className={cn(
-                      "ml-auto pb-0.5 text-xs font-bold tabular-nums",
-                      scoreChange >= 0
-                        ? "text-accent-success"
-                        : "text-accent-danger",
-                    )}
-                  >
-                    {scoreChange >= 0 ? "+" : ""}
-                    {scoreChange.toFixed(1)}
+                  <span className="ml-auto whitespace-nowrap">
+                    최근 {scorePoints.length}판{" "}
+                    <b
+                      className={cn(
+                        "tabular-nums",
+                        scoreChange >= 0
+                          ? "text-accent-success"
+                          : "text-accent-danger",
+                      )}
+                    >
+                      {scoreChange >= 0 ? "+" : ""}
+                      {scoreChange.toFixed(1)}
+                    </b>
                   </span>
                 )}
-              </div>
-              {scorePoints.length >= 2 ? (
-                <div className="mt-2">
-                  <ScoreLine points={scorePoints} />
-                  <p className="mt-1 text-[11px] text-text-muted">
-                    최근 {scorePoints.length}판의 점수 흐름
-                  </p>
-                </div>
-              ) : (
-                <p className="mt-2 text-[11px] text-text-muted">
-                  두 판부터 점수 흐름이 그려져요
-                </p>
-              )}
+              </p>
             </>
           ) : (
             <p className="text-sm text-text-secondary">
