@@ -2986,6 +2986,15 @@ export const rankingApi = {
     const response = await apiClient.get(`/ranking/user/${userId}`);
     return response.data;
   },
+  /** 내전 점수 흐름 — 최근 30판, 판마다 그 판이 끝난 뒤의 점수(시간순) */
+  getUserScoreHistory: async (
+    userId: string,
+  ): Promise<{ at: string; score: number; win: boolean }[]> => {
+    const response = await apiClient.get(
+      `/ranking/user/${userId}/score-history`,
+    );
+    return response.data;
+  },
 
   recalculate: async () => {
     const response = await apiClient.post("/ranking/recalculate");
