@@ -23,6 +23,7 @@ import { RiotTournamentService } from "../modules/riot/riot-tournament.service";
 import { ReputationController } from "../modules/reputation/reputation.controller";
 import { MatchController } from "../modules/match/match.controller";
 import { MatchService } from "../modules/match/match.service";
+import { MatchResultFlowService } from "../modules/match/match-result-flow.service";
 import { RoleSelectionController } from "../modules/role-selection/role-selection.controller";
 import { RoleSelectionService } from "../modules/role-selection/role-selection.service";
 import { PresenceController } from "../modules/presence/presence.controller";
@@ -368,8 +369,9 @@ const cases = (): Case[] => [
     method: "POST",
     path: "/matches/m1/result",
     body: { winnerId: "t1" },
-    service: MatchService,
-    fn: "reportMatchResult",
+    // 기록 + 방에 알리기를 한곳에서 한다(결과창 자동 종료와 같이 쓴다)
+    service: MatchResultFlowService,
+    fn: "report",
     args: ["u1", "m1", "t1"],
     bad: { winnerId: { not: "" } },
   },
