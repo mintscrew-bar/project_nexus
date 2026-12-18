@@ -434,231 +434,251 @@ export function SummonerBoard({
           </div>
         </div>
 
-        {/* 지표 여섯 + 많이 한 챔피언 다섯 — 고른 큐의 최근 20판. 한 판도 없는 큐는 접는다(「—」 여섯 칸이 될 뿐이라) */}
-        {(queueLoading || gameCount > 0) && (
-          <div className="flex gap-2">
-            <div className="grid min-w-0 flex-1 grid-cols-6 gap-2">
-              <Metric
-                label="승률"
-                value={metric(stats?.winRate, (n) => `${n}%`)}
-                hint={
-                  gameCount > 0
-                    ? `최근 ${gameCount}판 ${stats!.wins}승 ${stats!.losses}패`
-                    : undefined
-                }
-                tone={
-                  gameCount > 0 && stats!.winRate >= 50
-                    ? "text-accent-success"
-                    : undefined
-                }
+        {/* 본문 — 왼쪽에 보기(경기·챔피언·라인), 오른쪽에 지표 */}
+        <div className="flex items-start gap-3">
+          <div className="min-w-0 flex-1">
+            {view === "matches" && (
+              // 큐가 바뀌면 목록을 새로 만든다(펼침·더보기 상태 초기화)
+              <RiotMatchList
+                key={queueKey}
+                gameName={gameName}
+                tagLine={tagLine}
+                puuid={puuid}
+                navigateToSummoner={navigateToSummoner}
+                nexusUserId={nexusUserId}
+                queueKey={queueKey}
               />
-              <Metric
-                label="KDA"
-                value={queueLoading ? "…" : gameCount > 0 ? stats!.avgKDA : "—"}
-                hint={
-                  gameCount > 0
-                    ? `${stats!.avgKills.toFixed(1)} / ${stats!.avgDeaths.toFixed(1)} / ${stats!.avgAssists.toFixed(1)}`
-                    : undefined
-                }
-              />
-              <Metric
-                label="킬관여"
-                value={metric(
-                  stats?.killParticipation,
-                  (n) => `${Math.round(n)}%`,
+            )}
+
+            {view === "champions" && (
+              <div>
+                <p className="mb-2 text-xs text-text-muted">
+                  {championLoading
+                    ? "챔피언 통계를 불러오는 중이에요"
+                    : usingRecentChampions
+                      ? `${TAB_LABEL[queueKey]} 최근 ${gameCount}판으로 낸 통계예요`
+                      : `${TAB_LABEL[queueKey]} 누적 통계예요`}
+                </p>
+                {tableRows.length === 0 ? (
+                  <p className="py-12 text-center text-sm text-text-secondary">
+                    {championLoading ? "" : "이 큐에서 한 챔피언이 없어요"}
+                  </p>
+                ) : (
+                  <ul className="grid grid-cols-2 gap-1.5">
+                    {tableRows.slice(0, 20).map((row) => {
+                      const rate = rateOf(row.wins, row.games);
+                      const mastery =
+                        row.championId != null
+                          ? masteryById.get(row.championId)
+                          : undefined;
+                      return (
+                        <li
+                          key={row.championName}
+                          className="flex items-center gap-3 rounded-lg bg-bg-tertiary px-3 py-2"
+                        >
+                          <ChampionIcon name={row.championName} size={36} />
+                          <span className="min-w-0 flex-1">
+                            <b className="flex items-center gap-1.5 text-sm text-text-primary">
+                              <span className="truncate">
+                                {getChampionKoreanName(row.championName)}
+                              </span>
+                              {mastery && mastery.championPoints > 0 && (
+                                <span
+                                  title={`숙련도 ${mastery.championLevel}레벨, ${mastery.championPoints.toLocaleString()}점`}
+                                  className="whitespace-nowrap rounded bg-accent-primary/15 px-1.5 py-0.5 text-[10px] font-bold text-accent-primary"
+                                >
+                                  숙련도 {formatPoints(mastery.championPoints)}
+                                </span>
+                              )}
+                            </b>
+                            <span className="block whitespace-nowrap text-xs text-text-tertiary">
+                              {row.games}판, {row.wins}승 {row.losses}패
+                            </span>
+                          </span>
+                          <span className="w-14 flex-none text-right">
+                            <b
+                              className={cn(
+                                "block text-sm tabular-nums",
+                                rate >= 60
+                                  ? "text-accent-success"
+                                  : rate >= 50
+                                    ? "text-accent-primary"
+                                    : "text-accent-danger",
+                              )}
+                            >
+                              {rate}%
+                            </b>
+                          </span>
+                          <span className="w-20 flex-none whitespace-nowrap text-right text-xs tabular-nums text-text-secondary">
+                            {kdaText(row.kills, row.deaths, row.assists)} KDA
+                          </span>
+                        </li>
+                      );
+                    })}
+                  </ul>
                 )}
-              />
-              <Metric
-                label="분당 CS"
-                value={metric(stats?.avgCsPerMin, (n) => n.toFixed(1))}
-              />
-              <Metric
-                label="분당 피해"
-                value={metric(stats?.damagePerMin, (n) =>
-                  Math.round(n).toLocaleString(),
-                )}
-                hint={
-                  stats?.teamDamageShare != null
-                    ? `팀 피해의 ${Math.round(stats.teamDamageShare)}%`
-                    : undefined
-                }
-              />
-              <Metric
-                label="분당 시야"
-                value={metric(stats?.visionPerMin, (n) => n.toFixed(1))}
-              />
-            </div>
-            {recentChampions.length > 0 && (
-              <>
-                <span className="w-px flex-none self-stretch bg-bg-tertiary" />
-                <div className="flex flex-none gap-2">
-                  {recentChampions.slice(0, 5).map((row) => (
-                    <span
-                      key={row.championName}
-                      title={getChampionKoreanName(row.championName)}
-                      className="flex items-center gap-2 rounded-lg bg-bg-tertiary px-2.5 py-2"
-                    >
-                      <ChampionIcon name={row.championName} size={32} />
-                      <span className="whitespace-nowrap text-[11px] leading-tight">
-                        <b className="block text-xs text-text-primary">
-                          {row.games}판{" "}
+              </div>
+            )}
+
+            {view === "roles" && (
+              <div>
+                <p className="mb-2 text-xs text-text-muted">
+                  {TAB_LABEL[queueKey]} 최근 {gameCount}판에서 선 라인이에요
+                </p>
+                {!stats || stats.roles.every((role) => role.games === 0) ? (
+                  <p className="py-12 text-center text-sm text-text-secondary">
+                    {queueLoading ? "" : "라인 기록이 없어요"}
+                  </p>
+                ) : (
+                  <ul className="space-y-1.5">
+                    {stats.roles.map((role) => {
+                      const share = rateOf(role.games, gameCount);
+                      const rate = rateOf(role.wins, role.games);
+                      return (
+                        <li
+                          key={role.role}
+                          className="flex items-center gap-4 rounded-lg bg-bg-tertiary px-4 py-2.5 text-sm"
+                        >
+                          <b className="w-10 flex-none text-text-primary">
+                            {getRoleLabel(role.role) ?? role.role}
+                          </b>
+                          <span className="h-2 flex-1 overflow-hidden rounded-full bg-bg-elevated">
+                            <span
+                              className="block h-full rounded-full bg-accent-primary"
+                              style={{ width: `${share}%` }}
+                            />
+                          </span>
+                          <span className="w-12 flex-none text-right tabular-nums text-text-secondary">
+                            {role.games}판
+                          </span>
                           <span
-                            className={
+                            className={cn(
+                              "w-24 flex-none whitespace-nowrap text-right tabular-nums",
+                              role.games === 0
+                                ? "text-text-muted"
+                                : rate >= 50
+                                  ? "text-accent-success"
+                                  : "text-accent-danger",
+                            )}
+                          >
+                            {role.games > 0
+                              ? `${rate}% (${role.wins}승 ${role.games - role.wins}패)`
+                              : "—"}
+                          </span>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </div>
+            )}
+          </div>
+
+          {/* 오른쪽 단 — 고른 큐의 최근 20판 지표와 많이 한 챔피언. 한 판도 없는 큐는 접는다(「—」 여섯 칸이 될 뿐이라).
+              목록 위에 한 줄로 두면 전적 한 줄이 화면 폭을 다 써서 기록과 참가자 이름 사이가 휑하게 비었다. */}
+          {(queueLoading || gameCount > 0) && (
+            <aside className="w-[232px] flex-none space-y-4">
+              <div>
+                <p className="mb-2 text-xs font-bold text-text-muted">
+                  {gameCount > 0 ? `최근 ${gameCount}판` : "최근 전적"}
+                </p>
+                <div className="grid grid-cols-2 gap-2">
+                  <Metric
+                    label="승률"
+                    value={metric(stats?.winRate, (n) => `${n}%`)}
+                    hint={
+                      gameCount > 0
+                        ? `최근 ${gameCount}판 ${stats!.wins}승 ${stats!.losses}패`
+                        : undefined
+                    }
+                    tone={
+                      gameCount > 0 && stats!.winRate >= 50
+                        ? "text-accent-success"
+                        : undefined
+                    }
+                  />
+                  <Metric
+                    label="KDA"
+                    value={
+                      queueLoading ? "…" : gameCount > 0 ? stats!.avgKDA : "—"
+                    }
+                    hint={
+                      gameCount > 0
+                        ? `${stats!.avgKills.toFixed(1)} / ${stats!.avgDeaths.toFixed(1)} / ${stats!.avgAssists.toFixed(1)}`
+                        : undefined
+                    }
+                  />
+                  <Metric
+                    label="킬관여"
+                    value={metric(
+                      stats?.killParticipation,
+                      (n) => `${Math.round(n)}%`,
+                    )}
+                  />
+                  <Metric
+                    label="분당 CS"
+                    value={metric(stats?.avgCsPerMin, (n) => n.toFixed(1))}
+                  />
+                  <Metric
+                    label="분당 피해"
+                    value={metric(stats?.damagePerMin, (n) =>
+                      Math.round(n).toLocaleString(),
+                    )}
+                    hint={
+                      stats?.teamDamageShare != null
+                        ? `팀 피해의 ${Math.round(stats.teamDamageShare)}%`
+                        : undefined
+                    }
+                  />
+                  <Metric
+                    label="분당 시야"
+                    value={metric(stats?.visionPerMin, (n) => n.toFixed(1))}
+                  />
+                </div>
+              </div>
+              {recentChampions.length > 0 && (
+                <div>
+                  <p className="mb-2 text-xs font-bold text-text-muted">
+                    많이 한 챔피언
+                  </p>
+                  <ul className="space-y-1.5">
+                    {recentChampions.slice(0, 5).map((row) => (
+                      <li
+                        key={row.championName}
+                        className="flex items-center gap-2 rounded-lg bg-bg-tertiary px-2.5 py-2"
+                      >
+                        <ChampionIcon name={row.championName} size={28} />
+                        <span className="min-w-0 flex-1 text-[11px] leading-tight">
+                          <b className="block truncate text-xs text-text-primary">
+                            {getChampionKoreanName(row.championName)}
+                          </b>
+                          <span className="block tabular-nums text-text-muted">
+                            {kdaText(row.kills, row.deaths, row.assists)} KDA
+                          </span>
+                        </span>
+                        <span className="flex-none whitespace-nowrap text-right text-[11px] leading-tight">
+                          <b
+                            className={cn(
+                              "block text-xs",
                               rateOf(row.wins, row.games) >= 50
                                 ? "text-accent-success"
-                                : "text-accent-danger"
-                            }
+                                : "text-accent-danger",
+                            )}
                           >
                             {rateOf(row.wins, row.games)}%
+                          </b>
+                          <span className="block text-text-muted">
+                            {row.games}판
                           </span>
-                        </b>
-                        <span className="block tabular-nums text-text-muted">
-                          {kdaText(row.kills, row.deaths, row.assists)} KDA
                         </span>
-                      </span>
-                    </span>
-                  ))}
+                      </li>
+                    ))}
+                  </ul>
                 </div>
-              </>
-            )}
-          </div>
-        )}
-
-        {view === "matches" && (
-          // 큐가 바뀌면 목록을 새로 만든다(펼침·더보기 상태 초기화)
-          <RiotMatchList
-            key={queueKey}
-            gameName={gameName}
-            tagLine={tagLine}
-            puuid={puuid}
-            navigateToSummoner={navigateToSummoner}
-            nexusUserId={nexusUserId}
-            queueKey={queueKey}
-          />
-        )}
-
-        {view === "champions" && (
-          <div>
-            <p className="mb-2 text-xs text-text-muted">
-              {championLoading
-                ? "챔피언 통계를 불러오는 중이에요"
-                : usingRecentChampions
-                  ? `${TAB_LABEL[queueKey]} 최근 ${gameCount}판으로 낸 통계예요`
-                  : `${TAB_LABEL[queueKey]} 누적 통계예요`}
-            </p>
-            {tableRows.length === 0 ? (
-              <p className="py-12 text-center text-sm text-text-secondary">
-                {championLoading ? "" : "이 큐에서 한 챔피언이 없어요"}
-              </p>
-            ) : (
-              <ul className="grid grid-cols-2 gap-1.5">
-                {tableRows.slice(0, 20).map((row) => {
-                  const rate = rateOf(row.wins, row.games);
-                  const mastery =
-                    row.championId != null
-                      ? masteryById.get(row.championId)
-                      : undefined;
-                  return (
-                    <li
-                      key={row.championName}
-                      className="flex items-center gap-3 rounded-lg bg-bg-tertiary px-3 py-2"
-                    >
-                      <ChampionIcon name={row.championName} size={36} />
-                      <span className="min-w-0 flex-1">
-                        <b className="flex items-center gap-1.5 text-sm text-text-primary">
-                          <span className="truncate">
-                            {getChampionKoreanName(row.championName)}
-                          </span>
-                          {mastery && mastery.championPoints > 0 && (
-                            <span
-                              title={`숙련도 ${mastery.championLevel}레벨, ${mastery.championPoints.toLocaleString()}점`}
-                              className="whitespace-nowrap rounded bg-accent-primary/15 px-1.5 py-0.5 text-[10px] font-bold text-accent-primary"
-                            >
-                              숙련도 {formatPoints(mastery.championPoints)}
-                            </span>
-                          )}
-                        </b>
-                        <span className="block whitespace-nowrap text-xs text-text-tertiary">
-                          {row.games}판, {row.wins}승 {row.losses}패
-                        </span>
-                      </span>
-                      <span className="w-14 flex-none text-right">
-                        <b
-                          className={cn(
-                            "block text-sm tabular-nums",
-                            rate >= 60
-                              ? "text-accent-success"
-                              : rate >= 50
-                                ? "text-accent-primary"
-                                : "text-accent-danger",
-                          )}
-                        >
-                          {rate}%
-                        </b>
-                      </span>
-                      <span className="w-20 flex-none whitespace-nowrap text-right text-xs tabular-nums text-text-secondary">
-                        {kdaText(row.kills, row.deaths, row.assists)} KDA
-                      </span>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-          </div>
-        )}
-
-        {view === "roles" && (
-          <div>
-            <p className="mb-2 text-xs text-text-muted">
-              {TAB_LABEL[queueKey]} 최근 {gameCount}판에서 선 라인이에요
-            </p>
-            {!stats || stats.roles.every((role) => role.games === 0) ? (
-              <p className="py-12 text-center text-sm text-text-secondary">
-                {queueLoading ? "" : "라인 기록이 없어요"}
-              </p>
-            ) : (
-              <ul className="space-y-1.5">
-                {stats.roles.map((role) => {
-                  const share = rateOf(role.games, gameCount);
-                  const rate = rateOf(role.wins, role.games);
-                  return (
-                    <li
-                      key={role.role}
-                      className="flex items-center gap-4 rounded-lg bg-bg-tertiary px-4 py-2.5 text-sm"
-                    >
-                      <b className="w-10 flex-none text-text-primary">
-                        {getRoleLabel(role.role) ?? role.role}
-                      </b>
-                      <span className="h-2 flex-1 overflow-hidden rounded-full bg-bg-elevated">
-                        <span
-                          className="block h-full rounded-full bg-accent-primary"
-                          style={{ width: `${share}%` }}
-                        />
-                      </span>
-                      <span className="w-12 flex-none text-right tabular-nums text-text-secondary">
-                        {role.games}판
-                      </span>
-                      <span
-                        className={cn(
-                          "w-24 flex-none whitespace-nowrap text-right tabular-nums",
-                          role.games === 0
-                            ? "text-text-muted"
-                            : rate >= 50
-                              ? "text-accent-success"
-                              : "text-accent-danger",
-                        )}
-                      >
-                        {role.games > 0
-                          ? `${rate}% (${role.wins}승 ${role.games - role.wins}패)`
-                          : "—"}
-                      </span>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-          </div>
-        )}
+              )}
+            </aside>
+          )}
+        </div>
       </div>
     </div>
   );
