@@ -12,6 +12,7 @@ import {
 } from "./match-utils";
 import { getDdragonVersion, itemIconUrl, runeIconUrl, fallbackTo } from "@/lib/ddragon";
 import { ItemTooltip } from "@/components/ItemTooltip";
+import { MatchItemSlots } from "./MatchItemSlots";
 import { RuneTooltip } from "@/components/RuneTooltip";
 import {
   TimelineGraphs,
@@ -410,57 +411,13 @@ export default function RiotMatchList({
                       </div>
                     </div>
 
-                    {/* 아이템 — 모바일에서 축소 표시 */}
-                    <div className="hidden sm:flex gap-1 flex-shrink-0 items-center">
-                      {[participant.item0, participant.item1, participant.item2, participant.item3, participant.item4, participant.item5].map((item: number, idx: number) => (
-                        <div key={idx} className="w-6 h-6 [@container(min-width:900px)]:w-8 [@container(min-width:900px)]:h-8 rounded-md bg-bg-tertiary border border-bg-elevated">
-                          {item !== 0 && (
-                            <ItemTooltip itemId={String(item)}>
-                              <Image
-                                src={ddragonVersion ? itemIconUrl(item, ddragonVersion) : "/icons/items/" + item + ".png"}
-                                unoptimized
-                                alt="item"
-                                width={32}
-                                height={32}
-                                className="w-full h-full rounded-md"
-                                onError={fallbackTo("/icons/items/" + item + ".png")}
-                              />
-                            </ItemTooltip>
-                          )}
-                        </div>
-                      ))}
-                      {/* 장신구 — 툴팁 적용 */}
-                      <div className="w-6 h-6 [@container(min-width:900px)]:w-8 [@container(min-width:900px)]:h-8 rounded-full bg-bg-tertiary border border-bg-elevated">
-                        {participant.item6 !== 0 && (
-                          <ItemTooltip itemId={String(participant.item6)}>
-                            <Image
-                              src={ddragonVersion ? itemIconUrl(participant.item6, ddragonVersion) : "/icons/items/" + participant.item6 + ".png"}
-                                unoptimized
-                              alt="trinket"
-                              width={32}
-                              height={32}
-                              className="w-full h-full rounded-full"
-                              onError={fallbackTo("/icons/items/" + participant.item6 + ".png")}
-                            />
-                          </ItemTooltip>
-                        )}
-                      </div>
-                      {participant.item7 != null && participant.item7 !== 0 && (
-                        <div className="w-6 h-6 [@container(min-width:900px)]:w-8 [@container(min-width:900px)]:h-8 rounded-md bg-bg-tertiary border border-amber-500/40">
-                          <ItemTooltip itemId={String(participant.item7)}>
-                            <Image
-                              src={ddragonVersion ? itemIconUrl(participant.item7, ddragonVersion) : "/icons/items/" + participant.item7 + ".png"}
-                                unoptimized
-                              alt="quest"
-                              width={32}
-                              height={32}
-                              className="w-full h-full rounded-md"
-                              onError={fallbackTo("/icons/items/" + participant.item7 + ".png")}
-                            />
-                          </ItemTooltip>
-                        </div>
-                      )}
-                    </div>
+                    {/* 아이템 — 네 칸씩 두 줄(아이템 여섯 + 장신구 + 역할 퀘스트 칸). 폰은 아래 둘째 줄에 한 줄로 */}
+                    <MatchItemSlots
+                      participant={participant}
+                      version={ddragonVersion}
+                      layout="grid"
+                      className="hidden sm:grid flex-shrink-0"
+                    />
 
                     <div className="flex-1" />
 
@@ -522,41 +479,13 @@ export default function RiotMatchList({
 
                   {/* 모바일 전용 2행: 아이템 + CS · 킬관여 · 딜량 */}
                   <div className="flex items-center gap-2 mt-1.5 sm:hidden">
-                    {/* 아이템 (item0~item5 + 장신구) */}
-                    <div className="flex gap-0.5 items-center flex-shrink-0">
-                      {[participant.item0, participant.item1, participant.item2, participant.item3, participant.item4, participant.item5].map((item: number, idx: number) => (
-                        <div key={idx} className="w-5 h-5 rounded bg-bg-tertiary border border-bg-elevated">
-                          {item !== 0 && (
-                            <ItemTooltip itemId={String(item)}>
-                              <Image
-                                src={ddragonVersion ? itemIconUrl(item, ddragonVersion) : "/icons/items/" + item + ".png"}
-                                unoptimized
-                                alt="item"
-                                width={20}
-                                height={20}
-                                className="w-full h-full rounded"
-                                onError={fallbackTo("/icons/items/" + item + ".png")}
-                              />
-                            </ItemTooltip>
-                          )}
-                        </div>
-                      ))}
-                      <div className="w-5 h-5 rounded-full bg-bg-tertiary border border-bg-elevated">
-                        {participant.item6 !== 0 && (
-                          <ItemTooltip itemId={String(participant.item6)}>
-                            <Image
-                              src={ddragonVersion ? itemIconUrl(participant.item6, ddragonVersion) : "/icons/items/" + participant.item6 + ".png"}
-                                unoptimized
-                              alt="trinket"
-                              width={20}
-                              height={20}
-                              className="w-full h-full rounded-full"
-                              onError={fallbackTo("/icons/items/" + participant.item6 + ".png")}
-                            />
-                          </ItemTooltip>
-                        )}
-                      </div>
-                    </div>
+                    {/* 아이템 (item0~item5 + 장신구 + 역할 퀘스트 칸) */}
+                    <MatchItemSlots
+                      participant={participant}
+                      version={ddragonVersion}
+                      layout="row"
+                      className="flex-shrink-0"
+                    />
 
                     {/* CS */}
                     <div className="flex items-center gap-0.5 flex-shrink-0">
