@@ -167,6 +167,8 @@ interface GetMatchByIdOptions {
 
 interface GetMatchIdsOptions {
   throwOnFailure?: boolean;
+  /** 3분짜리 목록 캐시를 읽지 않고 Riot 에서 새로 받는다(「새로고침」). 받은 목록은 캐시에 다시 쓴다. */
+  fresh?: boolean;
 }
 
 @Injectable()
@@ -189,6 +191,11 @@ export class RiotMatchService {
   private readonly backgroundMatchRequestDelayMs: number;
   private lastMatchRequestAt = 0;
   private lastBackgroundMatchRequestAt = 0;
+  /** 우선순위별 대기 줄의 끝 — waitForMatchRateLimit 참고 */
+  private readonly rateLimitTail: Record<
+    RiotMatchRequestPriority,
+    Promise<void>
+  > = { foreground: Promise.resolve(), background: Promise.resolve() };
 
   // In-memory cache for match data (matches don't change after the game ends)
   private readonly matchCache = new Map<
@@ -220,9 +227,15 @@ export class RiotMatchService {
       "RIOT_MATCH_RATE_LIMIT_WINDOW_SECONDS",
       120,
     );
+    // 전경(사람이 기다리는 조회) 호출 사이 간격.
+    //
+    // 예전 값 1350ms 는 호출을 2분에 고르게 펴려는 것이었는데, 그 탓에 10판을 받는 데
+    // 14.8초가 걸렸다(2026-12-18 운영 실측). 실제 한도(20건/1초·100건/2분)는 아래
+    // 전역 예산(RiotRateLimiterService)과 2분 창 상한(matchRateLimitMax)이 지키므로,
+    // 여기서는 한꺼번에 몰리지 않을 만큼만 띄운다(250ms = 초당 4건).
     this.matchRequestDelayMs = this.getPositiveIntConfig(
       "RIOT_MATCH_REQUEST_DELAY_MS",
-      1350,
+      250,
     );
     // ── 배경 수집이 쓰는 몫 ──
     //
@@ -281,7 +294,25 @@ export class RiotMatchService {
     return Math.floor(parsed);
   }
 
-  private async waitForMatchRateLimit(
+  /**
+   * 다음 Riot 호출 차례를 기다린다 — 우선순위별로 한 줄로 선다.
+   *
+   * 예전에는 동시에 들어온 호출들이 같은 "마지막 호출 시각"을 읽고 같은 시각까지
+   * 잔 뒤 한꺼번에 나갔다(전적 화면은 요약 20판과 목록 10판을 동시에 부른다).
+   * 간격이 지켜지지 않아 Riot 429 가 났고, 429 는 조용한 누락으로 이어졌다.
+   */
+  private waitForMatchRateLimit(
+    priority: RiotMatchRequestPriority,
+  ): Promise<void> {
+    const turn = this.rateLimitTail[priority].then(() =>
+      this.takeMatchRateLimitSlot(priority),
+    );
+    // 앞 차례가 실패해도 뒷줄이 막히지 않게 한다
+    this.rateLimitTail[priority] = turn.catch(() => undefined);
+    return turn;
+  }
+
+  private async takeMatchRateLimitSlot(
     priority: RiotMatchRequestPriority,
   ): Promise<void> {
     const isBackground = priority === "background";
@@ -315,7 +346,8 @@ export class RiotMatchService {
         `Riot Match API ${priority} local limit reached (${limit}/${this.matchRateLimitWindowSeconds}s), waiting ${waitMs}ms`,
       );
       await new Promise((resolve) => setTimeout(resolve, waitMs));
-      return this.waitForMatchRateLimit(priority);
+      // 이미 줄의 맨 앞이므로 줄을 다시 서지 않는다(다시 서면 자기 자신을 기다린다)
+      return this.takeMatchRateLimitSlot(priority);
     }
 
     // 전역 예산(퍼스널 키 100/2분·20/1초) — 모든 Riot 호출이 공유하는 권위 캡.
@@ -323,7 +355,7 @@ export class RiotMatchService {
     const acquired = await this.rateLimiter.acquireWaiting();
     if (!acquired) {
       this.logger.warn(`Riot 전역 예산 대기 한도 초과 (${priority}), 재시도`);
-      return this.waitForMatchRateLimit(priority);
+      return this.takeMatchRateLimitSlot(priority);
     }
 
     if (isBackground) {
@@ -679,6 +711,10 @@ export class RiotMatchService {
 
       this.logger.log(`Fetching match timeline: ${matchId}`);
 
+      // 타임라인도 같은 Riot 예산을 쓴다. 예전에는 이 호출만 한도 장치를 거치지 않아
+      // 전역 예산 계산에서 빠졌고, 그만큼 다른 호출이 Riot 429 를 맞았다.
+      await this.waitForMatchRateLimit("foreground");
+
       const response = await axios.get(url, {
         headers: {
           "X-Riot-Token": this.apiKey,
@@ -785,7 +821,7 @@ export class RiotMatchService {
 
     // Redis 캐시 확인 (3분 TTL)
     const cacheKey = `riot:matchids:${puuid}:${start}:${count}:${queueId ?? "all"}:${type ?? "all"}:${startTime ?? 0}:${endTime ?? 0}`;
-    const cached = await this.redis.get(cacheKey);
+    const cached = options.fresh ? null : await this.redis.get(cacheKey);
     if (cached) {
       return JSON.parse(cached);
     }

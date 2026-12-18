@@ -176,3 +176,152 @@ describe("TasksService 밸런스 점수 복구", () => {
     );
   });
 });
+
+describe("TasksService 시간별 티어 동기화", () => {
+  const account = (id: string, over: Record<string, unknown> = {}) => ({
+    id,
+    puuid: `puuid-${id}`,
+    gameName: id,
+    tagLine: "KR1",
+    tier: "GOLD",
+    rank: "II",
+    soloWins: 10,
+    soloLosses: 8,
+    peakTier: "GOLD",
+    peakRank: "II",
+    ...over,
+  });
+  const ranked = (over: Record<string, unknown> = {}) => ({
+    tier: "GOLD",
+    rank: "II",
+    lp: 40,
+    wins: 10,
+    losses: 8,
+    flex: { tier: "SILVER", rank: "I", lp: 12, wins: 3, losses: 4 },
+    ...over,
+  });
+
+  const makeService = (accounts: any[], riotService: any) => {
+    const prisma = {
+      riotAccount: {
+        findMany: jest.fn().mockResolvedValue(accounts),
+        update: jest.fn().mockResolvedValue({}),
+      },
+    };
+    const balanceScores = { refreshAccount: jest.fn().mockResolvedValue(null) };
+    const service = Object.create(TasksService.prototype) as TasksService;
+    Object.assign(service as object, {
+      prisma,
+      riotService,
+      balanceScores,
+      tierSyncGapMs: 0,
+      logger: { log: jest.fn(), warn: jest.fn(), error: jest.fn() },
+    });
+    return { service, prisma, balanceScores };
+  };
+
+  afterEach(() => jest.restoreAllMocks());
+
+  it("Riot 을 직접 부르지 않고 전역 예산을 거치는 조회로 받는다", async () => {
+    const direct = jest.spyOn(global, "fetch");
+    const riotService = {
+      getRankedInfoByPuuid: jest.fn().mockResolvedValue(ranked()),
+    };
+    const { service } = makeService([account("a"), account("b")], riotService);
+
+    await service.handleTierSync();
+
+    expect(direct).not.toHaveBeenCalled();
+    expect(riotService.getRankedInfoByPuuid.mock.calls).toEqual([
+      ["puuid-a"],
+      ["puuid-b"],
+    ]);
+  });
+
+  it("솔로 티어뿐 아니라 승패와 자유 랭크도 같이 저장한다", async () => {
+    const riotService = {
+      getRankedInfoByPuuid: jest
+        .fn()
+        .mockResolvedValue(ranked({ tier: "PLATINUM", rank: "IV", wins: 14 })),
+    };
+    const { service, prisma, balanceScores } = makeService(
+      [account("a")],
+      riotService,
+    );
+
+    await service.handleTierSync();
+
+    expect(prisma.riotAccount.update.mock.calls[0][0]).toMatchObject({
+      where: { id: "a" },
+      data: {
+        tier: "PLATINUM",
+        rank: "IV",
+        lp: 40,
+        soloWins: 14,
+        soloLosses: 8,
+        flexTier: "SILVER",
+        flexRank: "I",
+        flexLp: 12,
+        flexWins: 3,
+        flexLosses: 4,
+        peakTier: "PLATINUM",
+      },
+    });
+    // 티어·전적이 바뀌었으니 밸런스 점수도 다시 계산한다
+    expect(balanceScores.refreshAccount).toHaveBeenCalledWith("a");
+  });
+
+  it("바뀐 게 없으면 밸런스 점수를 다시 계산하지 않는다", async () => {
+    const riotService = {
+      getRankedInfoByPuuid: jest.fn().mockResolvedValue(ranked()),
+    };
+    const { service, balanceScores } = makeService([account("a")], riotService);
+
+    await service.handleTierSync();
+
+    expect(balanceScores.refreshAccount).not.toHaveBeenCalled();
+  });
+
+  it("Riot 예산이 바닥나면(429) 남은 계정은 다음 시간으로 미룬다", async () => {
+    const tooMany = Object.assign(new Error("Rate limit exceeded"), {
+      getStatus: () => 429,
+    });
+    const riotService = {
+      getRankedInfoByPuuid: jest
+        .fn()
+        .mockResolvedValueOnce(ranked())
+        .mockRejectedValueOnce(tooMany),
+    };
+    const { service, prisma } = makeService(
+      [account("a"), account("b"), account("c")],
+      riotService,
+    );
+
+    await service.handleTierSync();
+
+    expect(riotService.getRankedInfoByPuuid).toHaveBeenCalledTimes(2);
+    expect(prisma.riotAccount.update).toHaveBeenCalledTimes(1);
+  });
+
+  it("한 계정이 실패해도(없는 계정 등) 나머지는 계속한다", async () => {
+    const riotService = {
+      getRankedInfoByPuuid: jest
+        .fn()
+        .mockRejectedValueOnce(
+          Object.assign(new Error("not found"), { getStatus: () => 404 }),
+        )
+        .mockResolvedValueOnce(ranked()),
+    };
+    const { service, prisma } = makeService(
+      [account("a"), account("b")],
+      riotService,
+    );
+
+    await service.handleTierSync();
+
+    expect(prisma.riotAccount.update).toHaveBeenCalledTimes(1);
+    expect(prisma.riotAccount.update.mock.calls[0][0].where).toEqual({
+      id: "b",
+    });
+  });
+});

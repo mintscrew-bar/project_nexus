@@ -24,7 +24,7 @@ Project Nexus는 Riot Games API를 사용하여 다음 기능을 제공합니다
    RIOT_API_KEY="RGAPI-xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
    RIOT_MATCH_RATE_LIMIT_MAX=70
    RIOT_MATCH_RATE_LIMIT_WINDOW_SECONDS=120
-   RIOT_MATCH_REQUEST_DELAY_MS=1350
+   RIOT_MATCH_REQUEST_DELAY_MS=250
    ```
 
 **제한사항:**

@@ -23,6 +23,11 @@ export class TasksService {
    * 예산을 먹으면 전적 검색이 429로 튕긴다. 이 수 이하일 때만 백필한다.
    */
   private readonly scanBackfillOnlineMax: number;
+  /**
+   * 시간별 티어 동기화에서 계정 사이에 두는 간격(ms).
+   * 2.5초면 50계정이 2분 남짓에 걸쳐 나가, 2분 예산(95건)의 절반쯤만 쓴다.
+   */
+  private readonly tierSyncGapMs = 2500;
 
   constructor(
     private readonly configService: ConfigService,
@@ -554,6 +559,10 @@ export class TasksService {
           puuid: true,
           gameName: true,
           tagLine: true,
+          tier: true,
+          rank: true,
+          soloWins: true,
+          soloLosses: true,
           peakTier: true,
           peakRank: true,
         },
@@ -568,51 +577,62 @@ export class TasksService {
 
       let synced = 0;
 
-      for (const account of staleAccounts) {
+      for (const [index, account] of staleAccounts.entries()) {
+        // 계정 사이를 띄운다 — 50계정을 한꺼번에 부르면 2분 예산의 절반을 한 번에 쓴다
+        if (index > 0 && this.tierSyncGapMs > 0) {
+          await new Promise((r) => setTimeout(r, this.tierSyncGapMs));
+        }
+
         try {
-          const apiKey = process.env.RIOT_API_KEY;
-          if (!apiKey) break;
-
-          const res = await fetch(
-            `https://kr.api.riotgames.com/lol/league/v4/entries/by-puuid/${account.puuid}`,
-            { headers: { "X-Riot-Token": apiKey } },
+          // 전역 Riot 예산(100건/2분)을 거치는 조회. 예전에는 여기서 Riot 을 직접 불러
+          // (50건을 50ms 간격으로) 예산 계산에서 통째로 빠졌고, 그 시각에 전적을 보던
+          // 사람의 호출이 Riot 429 를 맞았다.
+          const ranked = await this.riotService.getRankedInfoByPuuid(
+            account.puuid,
           );
-
-          if (!res.ok) {
-            this.logger.warn(
-              `Riot API error for account ${account.id} (puuid: ${account.puuid}): ${res.status} ${res.statusText}`,
-            );
-            continue;
-          }
-
-          const entries: any[] = await res.json();
-          const soloQ = entries.find(
-            (e: any) => e.queueType === "RANKED_SOLO_5x5",
-          );
-          const tier = soloQ?.tier ?? "UNRANKED";
-          const rank = soloQ?.rank ?? "";
 
           await this.prisma.riotAccount.update({
             where: { id: account.id },
             data: {
-              tier,
-              rank,
-              lp: soloQ?.leaguePoints ?? 0,
+              tier: ranked.tier,
+              rank: ranked.rank,
+              lp: ranked.lp,
+              soloWins: ranked.wins,
+              soloLosses: ranked.losses,
+              flexTier: ranked.flex.tier,
+              flexRank: ranked.flex.rank,
+              flexLp: ranked.flex.lp,
+              flexWins: ranked.flex.wins,
+              flexLosses: ranked.flex.losses,
               ...getPeakTierUpdate(
-                tier,
-                rank,
+                ranked.tier,
+                ranked.rank,
                 account.peakTier,
                 account.peakRank,
               ),
               lastSyncedAt: new Date(),
             },
           });
-
           synced++;
 
-          // entries/by-puuid → HIGH 그룹: 20,000 req/10s — 딜레이 불필요
-          await new Promise((r) => setTimeout(r, 50));
-        } catch {
+          // 티어·솔랭 전적이 바뀌면 밸런스 점수도 다시 계산한다(안 바뀌었으면 그대로)
+          const changed =
+            ranked.tier !== account.tier ||
+            ranked.rank !== account.rank ||
+            ranked.wins !== account.soloWins ||
+            ranked.losses !== account.soloLosses;
+          if (changed) {
+            await this.balanceScores.refreshAccount(account.id);
+          }
+        } catch (error) {
+          const status = (error as { getStatus?: () => number })?.getStatus?.();
+          if (status === 429) {
+            // 예산이 바닥났다 — 사람이 쓸 몫을 남기고 나머지는 다음 시간에 한다
+            this.logger.warn(
+              `Tier sync: Riot 예산 부족으로 ${staleAccounts.length - index}계정을 다음 시간으로 미룬다`,
+            );
+            break;
+          }
           this.logger.warn(
             `Failed to sync account ${account.gameName}#${account.tagLine}`,
           );
