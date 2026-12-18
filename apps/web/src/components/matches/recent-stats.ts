@@ -1,8 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { statsApi } from "@/lib/api-client";
+import { useSummonerFeed } from "./summoner-feed";
 import { normalizeRole, ROLE_ORDER, type RoleKey } from "@/lib/role-icon";
 import { formatKDA } from "./match-utils";
 import type { NexusMatchHistory } from "./match-utils";
@@ -220,8 +219,6 @@ export function computeNexusStats(matches: NexusMatchHistory[]): SummaryStats {
   };
 }
 
-const STALE = 3 * 60 * 1000;
-
 /**
  * 탭 하나의 최근 20판 요약. 탭이 바뀔 때만 그 큐를 받는다(불필요한 첫 호출 방지).
  * 일반은 일반(400)·드래프트(430)를 합쳐 최신 20판.
@@ -238,55 +235,31 @@ export function useRecentStats({
   puuid?: string;
   nexusMatches?: NexusMatchHistory[];
   tab: RecentTab;
-}): { stats: SummaryStats | null; isLoading: boolean } {
+}): {
+  stats: SummaryStats | null;
+  isLoading: boolean;
+  /** 서버가 뒤에서 새 판을 받는 중 — 숫자가 곧 바뀔 수 있다 */
+  isSyncing: boolean;
+} {
   const hasRiot = !!(gameName && tagLine && puuid);
   const riotTab = hasRiot && tab !== "nexus" ? tab : null;
-  const queueId: Record<
-    Exclude<RecentTab, "nexus" | "normal">,
-    number | undefined
-  > = {
+  // 탭 → 큐 번호. 일반은 일반(400)·드래프트(430)를 함께 본다.
+  const queueIds: Record<Exclude<RecentTab, "nexus">, number[] | undefined> = {
     all: undefined,
-    soloRanked: 420,
-    flexRanked: 440,
-    aram: 450,
-  };
-  // 예전 컴포넌트와 같은 queryKey — 다른 곳의 캐시와 그대로 맞물린다
-  const key: Record<Exclude<RecentTab, "nexus">, string> = {
-    all: "recentAllStats",
-    soloRanked: "recentSoloRankedStats",
-    flexRanked: "recentFlexRankedStats",
-    normal: "recentNormalStats",
-    aram: "recentAramStats",
+    soloRanked: [420],
+    flexRanked: [440],
+    normal: [400, 430],
+    aram: [450],
   };
 
-  const { data: matches, isLoading } = useQuery<unknown[]>({
-    queryKey: [riotTab ? key[riotTab] : "recentNone", gameName, tagLine],
-    queryFn: async () => {
-      if (riotTab === "normal") {
-        const [blind, draft] = await Promise.all([
-          statsApi.getSummonerRiotMatches(gameName!, tagLine!, 20, 400),
-          statsApi.getSummonerRiotMatches(gameName!, tagLine!, 20, 430),
-        ]);
-        // 두 큐를 시작 시간 내림차순으로 섞어 최신 20판
-        return [...(blind || []), ...(draft || [])]
-          .sort(
-            (a, b) =>
-              (b.info?.gameStartTimestamp || 0) -
-              (a.info?.gameStartTimestamp || 0),
-          )
-          .slice(0, 20);
-      }
-      return statsApi.getSummonerRiotMatches(
-        gameName!,
-        tagLine!,
-        20,
-        queueId[riotTab as keyof typeof queueId],
-      );
-    },
-    staleTime: STALE,
-    retry: false,
+  // 저장된 판은 바로 오고 새 판은 서버가 뒤에서 받는다 — 받는 동안 요약도 따라 바뀐다
+  const { data: feed, isLoading } = useSummonerFeed({
+    puuid,
+    queueIds: riotTab ? queueIds[riotTab] : undefined,
+    count: 20,
     enabled: !!riotTab,
   });
+  const matches = feed?.matches;
 
   const stats = useMemo(() => {
     if (riotTab)
@@ -294,5 +267,9 @@ export function useRecentStats({
     return nexusMatches ? computeNexusStats(nexusMatches) : null;
   }, [riotTab, matches, puuid, nexusMatches]);
 
-  return { stats, isLoading: !!riotTab && isLoading };
+  return {
+    stats,
+    isLoading: !!riotTab && isLoading,
+    isSyncing: !!riotTab && !!feed?.sync.active,
+  };
 }

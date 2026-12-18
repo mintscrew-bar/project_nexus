@@ -54,6 +54,8 @@ interface SummonerHeaderProps {
   /** 앱에서만 — 페이지의 검색창(최근 검색 펼침 포함) */
   searchBox?: ReactNode;
   refreshButton: ReactNode;
+  /** false 면 첫 줄(이름·검색·새로고침)만 — 앱은 아래 본문(SummonerBoard)이 숫자를 보여 준다 */
+  tiles?: boolean;
 }
 
 const tierText = (tier?: string, rank?: string) => {
@@ -141,6 +143,7 @@ export function SummonerHeader({
   recent,
   searchBox,
   refreshButton,
+  tiles = true,
 }: SummonerHeaderProps) {
   const ranked = !!summoner.tier && summoner.tier !== "UNRANKED";
   const flex = summoner.flex;
@@ -251,134 +254,138 @@ export function SummonerHeader({
         </div>
       </div>
 
-      <div
-        className={cn(
-          "grid",
-          app
-            ? "h-[96px] grid-cols-6 gap-3"
-            : "grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3 min-[1400px]:grid-cols-6 [&>*]:min-h-[88px]",
-        )}
-      >
-        <Stat
-          label="솔로 랭크"
-          value={
-            <TierValue
-              app={app}
-              tier={summoner.tier}
-              rank={summoner.rank}
-              rate={ranked ? winRate : null}
-            />
-          }
-          valueClassName={valueSize}
-          sub={
-            ranked ? (
-              <>
-                <SubRate rate={winRate} app={app} />
-                {summoner.leaguePoints ?? 0} LP · {summoner.wins ?? 0}승{" "}
-                {summoner.losses ?? 0}패
-              </>
-            ) : (
-              "배치 전"
-            )
-          }
-        />
-        <Stat
-          label="자유 랭크"
-          value={
-            <TierValue
-              app={app}
-              tier={flex?.tier}
-              rank={flex?.rank}
-              rate={
-                flexRanked ? Math.round((flex!.wins / flexGames) * 100) : null
-              }
-            />
-          }
-          valueClassName={valueSize}
-          sub={
-            flexRanked ? (
-              <>
-                <SubRate
-                  rate={Math.round((flex!.wins / flexGames) * 100)}
-                  app={app}
-                />
-                {flex!.wins}승 {flex!.losses}패
-              </>
-            ) : (
-              "배치 전"
-            )
-          }
-        />
-        <Stat
-          label="Nexus 내전"
-          value={nexusRanking?.globalRank ? `#${nexusRanking.globalRank}` : "—"}
-          valueClassName={cn(
-            valueSize,
-            nexusRanking?.globalRank && "text-accent-primary",
+      {tiles && (
+        <div
+          className={cn(
+            "grid",
+            app
+              ? "h-[96px] grid-cols-6 gap-3"
+              : "grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3 min-[1400px]:grid-cols-6 [&>*]:min-h-[88px]",
           )}
-          sub={
-            nexusRanking
-              ? `${nexusRanking.totalGames}전 ${nexusRanking.wins}승 ${nexusRanking.losses}패${
-                  mainRoleLabel ? ` · 주 라인 ${mainRoleLabel}` : ""
-                }`
-              : isNexusUser
-                ? "기록 부족"
-                : "넥서스 미가입"
-          }
-        />
-        <Stat
-          label="최고 숙련도"
-          value={
-            topKey ? (
-              <span className="flex min-w-0 items-center gap-2">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={getChampionIcon(topKey)}
-                  alt=""
-                  className="h-6 w-6 shrink-0 rounded-full sm:h-7 sm:w-7"
-                />
-                <span className="truncate">
-                  {getChampionKoreanName(topKey)}
-                </span>
-              </span>
-            ) : (
-              "—"
-            )
-          }
-          valueClassName={valueSize}
-          sub={
-            top
-              ? `${top.championLevel}레벨 · ${formatPoints(top.championPoints)}점`
-              : ""
-          }
-        />
-        <Stat
-          label={basisLabel("킬 관여")}
-          value={metric(rs?.killParticipation, (v) => `${Math.round(v)}%`)}
-          valueClassName={valueSize}
-          sub={killSub}
-        />
-        <Stat
-          label="분당 골드 · 시야"
-          value={
-            recent.isLoading || rs?.goldPerMin == null ? (
-              metric(rs?.goldPerMin, String)
-            ) : (
-              <>
-                {Math.round(rs.goldPerMin)}
-                {rs.visionPerMin != null && (
-                  <span className="text-[15px] text-text-secondary">
-                    {" "}
-                    · {rs.visionPerMin.toFixed(2)}
+        >
+          <Stat
+            label="솔로 랭크"
+            value={
+              <TierValue
+                app={app}
+                tier={summoner.tier}
+                rank={summoner.rank}
+                rate={ranked ? winRate : null}
+              />
+            }
+            valueClassName={valueSize}
+            sub={
+              ranked ? (
+                <>
+                  <SubRate rate={winRate} app={app} />
+                  {summoner.leaguePoints ?? 0} LP · {summoner.wins ?? 0}승{" "}
+                  {summoner.losses ?? 0}패
+                </>
+              ) : (
+                "배치 전"
+              )
+            }
+          />
+          <Stat
+            label="자유 랭크"
+            value={
+              <TierValue
+                app={app}
+                tier={flex?.tier}
+                rank={flex?.rank}
+                rate={
+                  flexRanked ? Math.round((flex!.wins / flexGames) * 100) : null
+                }
+              />
+            }
+            valueClassName={valueSize}
+            sub={
+              flexRanked ? (
+                <>
+                  <SubRate
+                    rate={Math.round((flex!.wins / flexGames) * 100)}
+                    app={app}
+                  />
+                  {flex!.wins}승 {flex!.losses}패
+                </>
+              ) : (
+                "배치 전"
+              )
+            }
+          />
+          <Stat
+            label="Nexus 내전"
+            value={
+              nexusRanking?.globalRank ? `#${nexusRanking.globalRank}` : "—"
+            }
+            valueClassName={cn(
+              valueSize,
+              nexusRanking?.globalRank && "text-accent-primary",
+            )}
+            sub={
+              nexusRanking
+                ? `${nexusRanking.totalGames}전 ${nexusRanking.wins}승 ${nexusRanking.losses}패${
+                    mainRoleLabel ? ` · 주 라인 ${mainRoleLabel}` : ""
+                  }`
+                : isNexusUser
+                  ? "기록 부족"
+                  : "넥서스 미가입"
+            }
+          />
+          <Stat
+            label="최고 숙련도"
+            value={
+              topKey ? (
+                <span className="flex min-w-0 items-center gap-2">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={getChampionIcon(topKey)}
+                    alt=""
+                    className="h-6 w-6 shrink-0 rounded-full sm:h-7 sm:w-7"
+                  />
+                  <span className="truncate">
+                    {getChampionKoreanName(topKey)}
                   </span>
-                )}
-              </>
-            )
-          }
-          valueClassName={valueSize}
-          sub={goldSub}
-        />
-      </div>
+                </span>
+              ) : (
+                "—"
+              )
+            }
+            valueClassName={valueSize}
+            sub={
+              top
+                ? `${top.championLevel}레벨 · ${formatPoints(top.championPoints)}점`
+                : ""
+            }
+          />
+          <Stat
+            label={basisLabel("킬 관여")}
+            value={metric(rs?.killParticipation, (v) => `${Math.round(v)}%`)}
+            valueClassName={valueSize}
+            sub={killSub}
+          />
+          <Stat
+            label="분당 골드 · 시야"
+            value={
+              recent.isLoading || rs?.goldPerMin == null ? (
+                metric(rs?.goldPerMin, String)
+              ) : (
+                <>
+                  {Math.round(rs.goldPerMin)}
+                  {rs.visionPerMin != null && (
+                    <span className="text-[15px] text-text-secondary">
+                      {" "}
+                      · {rs.visionPerMin.toFixed(2)}
+                    </span>
+                  )}
+                </>
+              )
+            }
+            valueClassName={valueSize}
+            sub={goldSub}
+          />
+        </div>
+      )}
     </div>
   );
 }

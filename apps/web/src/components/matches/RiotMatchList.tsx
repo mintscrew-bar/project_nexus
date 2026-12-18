@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useMemo } from "react";
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { statsApi, matchApi } from "@/lib/api-client";
 import {
   QUEUE_TABS,
@@ -31,6 +31,7 @@ import {
 import { Button } from "@/components/ui";
 import { getChampionKoreanName } from "@nexus/types";
 import { InternalMatchExpand } from "@/components/matches/internal-match/InternalMatchExpand";
+import { useSummonerFeed } from "./summoner-feed";
 
 
 // ─── Main Component ──────────────────────────────────
@@ -42,6 +43,11 @@ interface RiotMatchListProps {
   navigateToSummoner: (gameName: string, tagLine: string) => void;
   /** Nexus 유저 ID. 있으면 내전 여부를 대조해 "내전" 배지를 붙인다. */
   nexusUserId?: string | null;
+  /**
+   * 큐를 바깥에서 정한다(앱 전적 화면 — 큐 탭 하나가 지표·챔피언·목록을 함께 바꾼다).
+   * 주면 이 목록은 제목·큐 탭·바깥 상자 없이 줄만 그린다. QUEUE_TABS 의 key.
+   */
+  queueKey?: string;
 }
 
 const RIOT_MATCH_COUNT = 10;
@@ -52,6 +58,7 @@ export default function RiotMatchList({
   puuid,
   navigateToSummoner,
   nexusUserId,
+  queueKey,
 }: RiotMatchListProps) {
   // Nexus 내전으로 확인된 Riot 매치 ID 전체.
   // 화면용 매치 히스토리는 페이지네이션되지만 Riot 전적은 무한 스크롤되므로,
@@ -94,34 +101,47 @@ export default function RiotMatchList({
     getDdragonVersion().then(setDdragonVersion).catch(() => {});
   }, []);
 
+  // 바깥에서 큐를 정해 주면 그 큐를 쓴다(큐가 바뀌면 부모가 key 로 이 목록을 새로 만든다)
+  const embedded = queueKey !== undefined;
+  const activeQueueId = embedded
+    ? QUEUE_TABS.find((tab) => tab.key === queueKey)?.queueId
+    : selectedQueueId;
+  // 보여 줄 판 수 — 「더보기」마다 10판씩 늘린다
+  const [visibleCount, setVisibleCount] = useState(RIOT_MATCH_COUNT);
+
+  // 저장된 판은 바로 오고, 새 판은 서버가 뒤에서 받아 다시 읽을 때 채워진다
   const {
-    data: riotMatchPages,
+    data: feed,
     isLoading: isLoadingRiotMatches,
     isError: isRiotMatchError,
+    isPlaceholderData: isLoadingMoreRiotMatches,
     refetch: refetchRiotMatches,
-    isFetchingNextPage: isLoadingMoreRiotMatches,
-    fetchNextPage: loadMoreRiotMatches,
-    hasNextPage: hasMoreRiotMatches,
-  } = useInfiniteQuery({
-    queryKey: ["riotMatches", gameName, tagLine, selectedQueueId],
-    queryFn: ({ pageParam = 0 }) =>
-      statsApi.getSummonerRiotMatches(gameName, tagLine, RIOT_MATCH_COUNT, selectedQueueId, pageParam),
-    getNextPageParam: (lastPage: any[], _allPages: any[][], lastPageParam: number) => {
-      // 반환된 항목이 요청 수보다 적으면 마지막 페이지
-      if (lastPage.length < RIOT_MATCH_COUNT) return undefined;
-      return lastPageParam + RIOT_MATCH_COUNT;
-    },
-    initialPageParam: 0,
-    staleTime: 3 * 60 * 1000,
-    retry: false,
+  } = useSummonerFeed({
+    puuid,
+    // 일반 탭은 일반(400)과 드래프트(430)를 함께 본다
+    queueIds:
+      activeQueueId === undefined
+        ? undefined
+        : activeQueueId === 400
+          ? [400, 430]
+          : [activeQueueId],
+    count: visibleCount,
     enabled: !!gameName && !!tagLine,
   });
 
-  const riotMatches = riotMatchPages?.pages.flat() ?? [];
+  const riotMatches: any[] = feed?.matches ?? [];
+  const hasMoreRiotMatches = !!feed?.hasMore && visibleCount < 100;
+  const loadMoreRiotMatches = () =>
+    setVisibleCount((count) => Math.min(100, count + RIOT_MATCH_COUNT));
+  /** 서버가 뒤에서 새 판을 받는 중 */
+  const isSyncing = !!feed?.sync.active;
+  /** 저장분이 하나도 없는데 Riot 목록도 못 받았다 — 「전적 없음」과 구분한다 */
+  const syncFailed = !!feed?.sync.failed && !isSyncing;
 
   // 큐 탭 변경 시 카드 확장·탭·타임라인 상태 초기화
   const handleQueueChange = (queueId: number | undefined) => {
     setSelectedQueueId(queueId);
+    setVisibleCount(RIOT_MATCH_COUNT);
     setExpandedMatches(new Set());
     setMatchDetailTabs(new Map());
     setStatsSubTabs(new Map());
@@ -165,30 +185,46 @@ export default function RiotMatchList({
   };
 
   return (
-    <div className="bg-bg-secondary border border-bg-tertiary rounded-xl p-3 sm:p-6">
-      <div className="flex items-center justify-between mb-3 sm:mb-4">
-        <h2 className="text-sm sm:text-xl font-bold text-text-primary flex items-center gap-2">
-          <Gamepad2 className="h-4 w-4 sm:h-5 sm:w-5 text-accent-primary" />
-          Riot 게임 전적
-        </h2>
-      </div>
+    <div
+      className={
+        embedded
+          ? "min-w-0"
+          : "bg-bg-secondary border border-bg-tertiary rounded-xl p-3 sm:p-6"
+      }
+    >
+      {!embedded && (
+        <>
+          <div className="flex items-center justify-between mb-3 sm:mb-4">
+            <h2 className="text-sm sm:text-xl font-bold text-text-primary flex items-center gap-2">
+              <Gamepad2 className="h-4 w-4 sm:h-5 sm:w-5 text-accent-primary" />
+              Riot 게임 전적
+            </h2>
+            {isSyncing && riotMatches.length > 0 && (
+              <span className="flex items-center gap-1.5 whitespace-nowrap text-xs text-text-tertiary">
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                새 전적 받는 중
+              </span>
+            )}
+          </div>
 
-      {/* Queue Type Tabs */}
-      <div className="flex gap-0.5 sm:gap-1 bg-bg-tertiary/50 rounded-lg p-0.5 sm:p-1 mb-3 sm:mb-4 overflow-x-auto">
-        {QUEUE_TABS.map((tab) => (
-          <button
-            key={tab.key}
-            onClick={() => handleQueueChange(tab.queueId)}
-            className={`px-2 sm:px-3 py-1 sm:py-1.5 rounded-md text-[11px] sm:text-xs font-medium transition-colors whitespace-nowrap ${
-              selectedQueueId === tab.queueId
-                ? "bg-accent-primary text-accent-on"
-                : "text-text-secondary hover:text-text-primary hover:bg-bg-elevated"
-            }`}
-          >
-            {tab.label}
-          </button>
-        ))}
-      </div>
+          {/* Queue Type Tabs */}
+          <div className="flex gap-0.5 sm:gap-1 bg-bg-tertiary/50 rounded-lg p-0.5 sm:p-1 mb-3 sm:mb-4 overflow-x-auto">
+            {QUEUE_TABS.map((tab) => (
+              <button
+                key={tab.key}
+                onClick={() => handleQueueChange(tab.queueId)}
+                className={`px-2 sm:px-3 py-1 sm:py-1.5 rounded-md text-[11px] sm:text-xs font-medium transition-colors whitespace-nowrap ${
+                  selectedQueueId === tab.queueId
+                    ? "bg-accent-primary text-accent-on"
+                    : "text-text-secondary hover:text-text-primary hover:bg-bg-elevated"
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
 
       {/* Match List */}
       {isLoadingRiotMatches ? (
@@ -203,12 +239,29 @@ export default function RiotMatchList({
           <p className="text-text-secondary mb-4">Riot 전적을 불러올 수 없습니다</p>
           <Button onClick={() => refetchRiotMatches()}>다시 시도</Button>
         </div>
-      ) : riotMatches.length === 0 ? (
-        <div className="text-center py-16">
-          <Target className="h-16 w-16 text-text-tertiary mx-auto mb-4 opacity-50" />
-          <h3 className="text-lg font-semibold text-text-primary mb-2">최근 전적이 없습니다</h3>
-          <p className="text-text-secondary">최근 플레이한 게임이 없습니다</p>
+      ) : riotMatches.length === 0 && isSyncing ? (
+        // 저장해 둔 판이 없는 소환사 — 서버가 Riot 에서 받는 중이다(받는 대로 줄이 채워진다)
+        <div className={embedded ? "py-10 text-center" : "text-center py-16"}>
+          <Loader2 className={`${embedded ? "h-8 w-8 mb-3" : "h-12 w-12 mb-4"} text-text-tertiary mx-auto animate-spin`} />
+          <p className="text-sm text-text-secondary">전적을 받아 오는 중이에요</p>
         </div>
+      ) : riotMatches.length === 0 && syncFailed ? (
+        <div className={embedded ? "py-10 text-center" : "text-center py-16"}>
+          {!embedded && <Gamepad2 className="h-16 w-16 text-text-tertiary mx-auto mb-4 opacity-50" />}
+          <h3 className={`${embedded ? "text-sm" : "text-lg"} font-semibold text-text-primary mb-2`}>전적을 받아 오지 못했어요</h3>
+          <p className="text-sm text-text-secondary mb-4">Riot 응답이 늦어지고 있어요. 조금 뒤 다시 받아 보세요.</p>
+          <Button onClick={() => refetchRiotMatches()}>다시 받기</Button>
+        </div>
+      ) : riotMatches.length === 0 ? (
+        embedded ? (
+          <p className="py-10 text-center text-sm text-text-secondary">이 큐에서 한 게임이 없어요</p>
+        ) : (
+          <div className="text-center py-16">
+            <Target className="h-16 w-16 text-text-tertiary mx-auto mb-4 opacity-50" />
+            <h3 className="text-lg font-semibold text-text-primary mb-2">최근 전적이 없습니다</h3>
+            <p className="text-text-secondary">최근 플레이한 게임이 없습니다</p>
+          </div>
+        )
       ) : (
         // 줄 안의 크기는 화면 폭이 아니라 이 목록 칸의 폭으로 정한다(container query).
         // 전적 페이지에서 이 목록은 화면의 2/3 칸(1280 화면에서 763px)에 들어가는데, 화면 폭 기준(lg)으로
@@ -414,7 +467,7 @@ export default function RiotMatchList({
                     {/* 참가자 목록 — 모바일 숨김 */}
                     {/* 참가자 목록 — 목록 칸이 좁으면 숨기고, 중간 폭에서는 조금 좁혀서 보인다 */}
                     <div className="hidden [@container(min-width:700px)]:flex gap-2 flex-shrink-0" onClick={e => e.stopPropagation()}>
-                      <div className="flex flex-col justify-center gap-0.5 w-16 [@container(min-width:780px)]:w-20 [@container(min-width:900px)]:w-24">
+                      <div className="flex flex-col justify-center gap-0.5 w-16 [@container(min-width:780px)]:w-20 [@container(min-width:900px)]:w-24 [@container(min-width:1000px)]:w-36 [@container(min-width:1100px)]:w-44">
                         {myTeam.map((p: any) => {
                           const isMvp = p.puuid === mvpPuuid;
                           const isAce = p.puuid === acePuuid;
@@ -427,6 +480,9 @@ export default function RiotMatchList({
                               onClick={() => { if (p.riotIdGameName && p.riotIdTagline) navigateToSummoner(p.riotIdGameName, p.riotIdTagline); }}
                               title={`${p.riotIdGameName || p.summonerName}#${p.riotIdTagline || ''}`}
                             >
+                              {/* 목록 칸이 넓을 때만(앱 전적 화면) — 누가 뭘 했는지 이름만으로는 안 보인다 */}
+                              {/* eslint-disable-next-line @next/next/no-img-element */}
+                              <img src={getChampionIcon(p.championName)} alt="" className="hidden [@container(min-width:1000px)]:block h-3.5 w-3.5 rounded-sm shrink-0" />
                               {isMvp && <span className="text-[9px] font-bold bg-yellow-500/90 text-yellow-950 px-0.5 rounded shrink-0">MVP</span>}
                               {isAce && <span className="text-[9px] font-bold bg-purple-500/80 text-white px-0.5 rounded shrink-0">ACE</span>}
                               <span className="truncate">{name}</span>
@@ -435,7 +491,7 @@ export default function RiotMatchList({
                         })}
                       </div>
                       <div className="w-px bg-bg-tertiary/50 self-stretch" />
-                      <div className="flex flex-col justify-center gap-0.5 w-16 [@container(min-width:780px)]:w-20 [@container(min-width:900px)]:w-24 min-w-0">
+                      <div className="flex flex-col justify-center gap-0.5 w-16 [@container(min-width:780px)]:w-20 [@container(min-width:900px)]:w-24 [@container(min-width:1000px)]:w-36 [@container(min-width:1100px)]:w-44 min-w-0">
                         {enemyTeam.map((p: any) => {
                           const isMvp = p.puuid === mvpPuuid;
                           const isAce = p.puuid === acePuuid;
@@ -447,6 +503,9 @@ export default function RiotMatchList({
                               onClick={() => { if (p.riotIdGameName && p.riotIdTagline) navigateToSummoner(p.riotIdGameName, p.riotIdTagline); }}
                               title={`${p.riotIdGameName || p.summonerName}#${p.riotIdTagline || ''}`}
                             >
+                              {/* 목록 칸이 넓을 때만(앱 전적 화면) — 누가 뭘 했는지 이름만으로는 안 보인다 */}
+                              {/* eslint-disable-next-line @next/next/no-img-element */}
+                              <img src={getChampionIcon(p.championName)} alt="" className="hidden [@container(min-width:1000px)]:block h-3.5 w-3.5 rounded-sm shrink-0" />
                               {isMvp && <span className="text-[9px] font-bold bg-yellow-500/90 text-yellow-950 px-0.5 rounded shrink-0">MVP</span>}
                               {isAce && <span className="text-[9px] font-bold bg-purple-500/80 text-white px-0.5 rounded shrink-0">ACE</span>}
                               <span className="truncate">{name}</span>
@@ -605,7 +664,7 @@ export default function RiotMatchList({
                             key={p.puuid}
                             className={`py-1.5 lg:py-2 px-2 lg:px-4 transition-all text-xs ${
                               isMe
-                                ? "bg-accent-primary/[0.12] border-l-2 border-accent-primary"
+                                ? "bg-accent-primary/[0.14]"
                                 : index % 2 === 0
                                 ? (teamWon ? "bg-accent-success/[0.01]" : "bg-accent-danger/[0.01]")
                                 : (teamWon ? "bg-accent-success/[0.05]" : "bg-accent-danger/[0.05]")

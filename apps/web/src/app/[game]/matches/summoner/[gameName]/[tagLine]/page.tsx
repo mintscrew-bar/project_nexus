@@ -40,6 +40,8 @@ import { getChampionKoreanName } from "@nexus/types";
 import RecentStatsSummary from "@/components/matches/RecentStatsSummary";
 import { RoleRecordList } from "@/components/domain/RoleRecordList";
 import RiotMatchList from "@/components/matches/RiotMatchList";
+import { useRefreshSummonerFeed } from "@/components/matches/summoner-feed";
+import { SummonerBoard } from "@/components/matches/SummonerBoard";
 import { AdSlotCard } from "@/components/ads/AdSlot";
 import { useDesktopMode } from "@/hooks/useDesktopMode";
 import { SummonerHeader } from "@/components/matches/SummonerHeader";
@@ -112,9 +114,22 @@ export default function SummonerStatsPage() {
   const [searchInput, setSearchInput] = useState("");
   const [showHistory, setShowHistory] = useState(false);
   const [historyVersion, setHistoryVersion] = useState(0); // 히스토리 변경 시 리렌더 트리거
-  const [champStatTab, setChampStatTab] = useState<QueueGroup | "nexus">(
+  const [champStatTabState, setChampStatTab] = useState<QueueGroup | "nexus">(
     "ranked",
   );
+  // 앱(시안 B2) — 큐 탭 하나가 지표·챔피언·목록을 함께 바꾼다. 챔피언 누적 통계도 그 큐를 따른다.
+  const [boardQueue, setBoardQueue] = useState("all");
+  const BOARD_CHAMP_TAB: Record<string, QueueGroup | "nexus"> = {
+    all: "all",
+    custom: "nexus",
+    normal: "normal",
+    solo: "ranked",
+    flex: "ranked",
+    aram: "aram",
+  };
+  const champStatTab = desktop
+    ? (BOARD_CHAMP_TAB[boardQueue] ?? "all")
+    : champStatTabState;
 
   // 최근 검색 히스토리 (localStorage, 최대 10개)
   const HISTORY_KEY = "summoner_search_history";
@@ -262,9 +277,10 @@ export default function SummonerStatsPage() {
   const recentSummary = useRecentStats({
     gameName,
     tagLine,
-    puuid: summoner?.puuid,
+    // 앱은 본문(SummonerBoard)이 고른 큐의 최근 판을 직접 받으므로 여기서는 받지 않는다
+    puuid: desktop ? undefined : summoner?.puuid,
     nexusMatches,
-    tab: summoner?.puuid ? summaryTab : "nexus",
+    tab: summoner?.puuid && !desktop ? summaryTab : "nexus",
   });
 
   const { data: fetchStatus } = useQuery<FetchStatusResponse>({
@@ -341,6 +357,8 @@ export default function SummonerStatsPage() {
   };
 
   const REFRESH_COOLDOWN_SEC = 30; // 갱신 쿨다운 30초
+  // 전적 목록·요약 — 서버가 Riot 목록을 다시 받게 하고 열려 있는 피드를 다시 읽는다
+  const refreshFeed = useRefreshSummonerFeed(summoner?.puuid);
 
   const handleRefresh = async () => {
     if (isRefreshing || refreshCooldown > 0) return;
@@ -356,26 +374,9 @@ export default function SummonerStatsPage() {
         queryKey: ["summoner", gameName, tagLine],
       });
       await queryClient.invalidateQueries({
-        queryKey: ["riotMatches", gameName, tagLine],
-      });
-      await queryClient.invalidateQueries({
         queryKey: ["championStatsCache", gameName, tagLine],
       });
-      await queryClient.invalidateQueries({
-        queryKey: ["recentAllStats", gameName, tagLine],
-      });
-      await queryClient.invalidateQueries({
-        queryKey: ["recentSoloRankedStats", gameName, tagLine],
-      });
-      await queryClient.invalidateQueries({
-        queryKey: ["recentFlexRankedStats", gameName, tagLine],
-      });
-      await queryClient.invalidateQueries({
-        queryKey: ["recentNormalStats", gameName, tagLine],
-      });
-      await queryClient.invalidateQueries({
-        queryKey: ["recentAramStats", gameName, tagLine],
-      });
+      await refreshFeed();
       // 갱신 성공 시 쿨다운 시작
       setRefreshCooldown(REFRESH_COOLDOWN_SEC);
       const timer = setInterval(() => {
@@ -698,13 +699,15 @@ export default function SummonerStatsPage() {
         })()}
     </div>
   );
+  // 「수집 요청」 강조는 웹의 챔피언 통계 칸(부분 집계 안내)과 짝이다. 앱 본문에는 그 안내가 없다.
+  const emphasizeCollect = isCurrentPartial && !desktop;
   const refreshButton = (
     <Button
       onClick={handleRefresh}
-      variant={isCurrentPartial ? "primary" : "secondary"}
+      variant={emphasizeCollect ? "primary" : "secondary"}
       size="sm"
       disabled={isRefreshing || refreshCooldown > 0}
-      className={`ml-auto ${isCurrentPartial ? "shadow-lg shadow-amber-500/10" : ""}`}
+      className={`ml-auto ${emphasizeCollect ? "shadow-lg shadow-amber-500/10" : ""}`}
       title={
         refreshCooldown > 0 ? `${refreshCooldown}초 후 갱신 가능` : undefined
       }
@@ -717,7 +720,7 @@ export default function SummonerStatsPage() {
           ? "새로고침 중..."
           : refreshCooldown > 0
             ? `${refreshCooldown}초`
-            : isCurrentPartial
+            : emphasizeCollect
               ? "수집 요청"
               : "새로고침"}
       </span>
@@ -745,7 +748,11 @@ export default function SummonerStatsPage() {
         </div>
       )}
 
-      <div className="max-w-screen-2xl mx-auto px-3 sm:px-6 py-4 sm:py-8">
+      <div
+        className={
+          desktop ? "p-4" : "max-w-screen-2xl mx-auto px-3 sm:px-6 py-4 sm:py-8"
+        }
+      >
         {/* Summoner Header — 앱·웹 공통 시안 B: 이름 한 줄 + 같은 크기 칸 여섯(웹은 폭 따라 2·3·6칸) */}
         <div className="mb-4 sm:mb-6">
           <SummonerHeader
@@ -782,301 +789,326 @@ export default function SummonerStatsPage() {
             recent={{ tab: summaryTab, ...recentSummary }}
             searchBox={searchBox}
             refreshButton={refreshButton}
+            // 앱은 머리 첫 줄만 — 랭크·내전·지표는 아래 본문이 보여 준다
+            tiles={!desktop}
           />
         </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-6">
-          {/* Main Column */}
-          <div className="lg:col-span-2 space-y-6">
-            {/* Recent Stats Summary (Ranked / Nexus tabs) */}
-            <RecentStatsSummary
-              gameName={gameName}
-              tagLine={tagLine}
-              puuid={summoner.puuid}
-              nexusMatches={nexusMatches}
-              tab={summaryTab}
-              onTabChange={setSummaryTab}
-            />
+        {desktop && (
+          <SummonerBoard
+            summoner={summoner}
+            gameName={gameName}
+            tagLine={tagLine}
+            navigateToSummoner={navigateToSummoner}
+            nexusUserId={nexusUserId}
+            nexusRanking={nexusRanking}
+            queueKey={boardQueue}
+            onQueueChange={setBoardQueue}
+            championRows={resolvedStats}
+            championLoading={isChampionTabLoading}
+            masteryById={masteryById}
+          />
+        )}
 
-            {/* Riot Match List with Queue Type Tabs */}
-            <RiotMatchList
-              gameName={gameName}
-              tagLine={tagLine}
-              puuid={summoner.puuid}
-              navigateToSummoner={navigateToSummoner}
-              nexusUserId={nexusUserId}
-            />
+        {!desktop && (
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-6">
+            {/* Main Column */}
+            <div className="lg:col-span-2 space-y-6">
+              {/* Recent Stats Summary (Ranked / Nexus tabs) */}
+              <RecentStatsSummary
+                gameName={gameName}
+                tagLine={tagLine}
+                puuid={summoner.puuid}
+                nexusMatches={nexusMatches}
+                tab={summaryTab}
+                onTabChange={setSummaryTab}
+              />
 
-            {/* 광고 — 전적 목록을 다 본 뒤 문서 흐름 안에만 둔다 */}
-            <AdSlotCard slotKey="profile" minHeight={90} />
-          </div>
+              {/* Riot Match List with Queue Type Tabs */}
+              <RiotMatchList
+                gameName={gameName}
+                tagLine={tagLine}
+                puuid={summoner.puuid}
+                navigateToSummoner={navigateToSummoner}
+                nexusUserId={nexusUserId}
+              />
 
-          {/* Sidebar */}
-          <div className="space-y-6">
-            {/* Champion Stats (tabbed) */}
-            <div className="bg-bg-secondary border border-bg-tertiary rounded-xl p-4 sm:p-6">
-              {/* 제목과 큐 탭은 두 줄 — 한 줄에 두면 옆 칸 폭에서 제목이 「챔피언 통/계」로 꺾이고 끝 탭이 잘렸다.
+              {/* 광고 — 전적 목록을 다 본 뒤 문서 흐름 안에만 둔다 */}
+              <AdSlotCard slotKey="profile" minHeight={90} />
+            </div>
+
+            {/* Sidebar */}
+            <div className="space-y-6">
+              {/* Champion Stats (tabbed) */}
+              <div className="bg-bg-secondary border border-bg-tertiary rounded-xl p-4 sm:p-6">
+                {/* 제목과 큐 탭은 두 줄 — 한 줄에 두면 옆 칸 폭에서 제목이 「챔피언 통/계」로 꺾이고 끝 탭이 잘렸다.
                   탭은 넘치면 다음 줄로(앱 1280×720·웹 1280 옆 칸 ~330px 에서 「Nexus」가 잘렸다) */}
-              <div className="flex flex-col gap-3 mb-3 sm:mb-4">
-                <h2 className="text-sm sm:text-xl font-bold text-text-primary flex items-center gap-2 whitespace-nowrap">
-                  <Sword className="h-4 w-4 sm:h-5 sm:w-5 text-accent-primary" />
-                  챔피언 통계
-                </h2>
-                <div className="flex flex-wrap gap-1 bg-bg-tertiary/50 rounded-lg p-0.5">
-                  {queueTabs.map((tab) => {
-                    const tabStatus =
-                      tab.key === "nexus" || !fetchStatus
-                        ? null
-                        : fetchStatus.queueGroups.find(
-                            (entry) => entry.queueGroup === tab.key,
-                          );
+                <div className="flex flex-col gap-3 mb-3 sm:mb-4">
+                  <h2 className="text-sm sm:text-xl font-bold text-text-primary flex items-center gap-2 whitespace-nowrap">
+                    <Sword className="h-4 w-4 sm:h-5 sm:w-5 text-accent-primary" />
+                    챔피언 통계
+                  </h2>
+                  <div className="flex flex-wrap gap-1 bg-bg-tertiary/50 rounded-lg p-0.5">
+                    {queueTabs.map((tab) => {
+                      const tabStatus =
+                        tab.key === "nexus" || !fetchStatus
+                          ? null
+                          : fetchStatus.queueGroups.find(
+                              (entry) => entry.queueGroup === tab.key,
+                            );
 
-                    return (
-                      <button
-                        key={tab.key}
-                        onClick={() => setChampStatTab(tab.key)}
-                        className={`flex flex-auto items-center justify-center gap-1.5 px-2.5 py-1 rounded text-xs font-medium transition-colors whitespace-nowrap ${
-                          champStatTab === tab.key
-                            ? "bg-accent-primary text-accent-on"
-                            : "text-text-secondary hover:text-text-primary"
-                        }`}
-                      >
-                        {tab.label}
-                        {tab.key !== "nexus" && tabStatus && (
-                          <span
-                            className={`text-[10px] ${champStatTab === tab.key ? "text-white/70" : "text-text-tertiary"}`}
-                          >
-                            {tabStatus.matchCount}
-                          </span>
-                        )}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* 랭크 탭: 시즌 누적(최근 100판) 상태 배너 — 등록 무관 표시 */}
-              {champStatTab === "ranked" && (
-                <div
-                  className={`mb-4 rounded-lg border px-3 py-2 text-xs ${
-                    isSeasonScanning || isRankedUsingFallback
-                      ? "border-amber-500/30 bg-amber-500/10 text-amber-200"
-                      : "border-bg-tertiary bg-bg-tertiary/40 text-text-secondary"
-                  }`}
-                >
-                  <div className="flex items-center gap-2">
-                    {isSeasonScanning ? (
-                      <AlertCircle className="h-3.5 w-3.5 flex-shrink-0 animate-pulse" />
-                    ) : (
-                      <Clock3 className="h-3.5 w-3.5 flex-shrink-0" />
-                    )}
-                    <span>
-                      {/*
-                        어떤 수치를 보고 있는지 분명히 한다. 대체값은 우리가
-                        수집해 둔 매치 범위의 집계라 시즌 전체보다 표본이 적다.
-                      */}
-                      {isRankedUsingFallback
-                        ? "수집된 전적 기준으로 먼저 보여드립니다. 시즌 전체는 수집이 끝나면 자동으로 갱신됩니다."
-                        : isSeasonScanning
-                          ? "전적을 수집 중입니다. 잠시 후 자동으로 갱신됩니다."
-                          : "랭크 시즌 누적 통계 (최근 100판 기준)"}
-                    </span>
-                  </div>
-                  <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-text-tertiary">
-                    <span>
-                      마지막 수집: {formatRelativeTime(currentComputedAt)}
-                    </span>
-                    <span>{currentMatchCount}게임 집계</span>
+                      return (
+                        <button
+                          key={tab.key}
+                          onClick={() => setChampStatTab(tab.key)}
+                          className={`flex flex-auto items-center justify-center gap-1.5 px-2.5 py-1 rounded text-xs font-medium transition-colors whitespace-nowrap ${
+                            champStatTab === tab.key
+                              ? "bg-accent-primary text-accent-on"
+                              : "text-text-secondary hover:text-text-primary"
+                          }`}
+                        >
+                          {tab.label}
+                          {tab.key !== "nexus" && tabStatus && (
+                            <span
+                              className={`text-[10px] ${champStatTab === tab.key ? "text-white/70" : "text-text-tertiary"}`}
+                            >
+                              {tabStatus.matchCount}
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
-              )}
 
-              {champStatTab !== "nexus" &&
-                champStatTab !== "ranked" &&
-                nexusUserId && (
+                {/* 랭크 탭: 시즌 누적(최근 100판) 상태 배너 — 등록 무관 표시 */}
+                {champStatTab === "ranked" && (
                   <div
                     className={`mb-4 rounded-lg border px-3 py-2 text-xs ${
-                      isCurrentPartial
+                      isSeasonScanning || isRankedUsingFallback
                         ? "border-amber-500/30 bg-amber-500/10 text-amber-200"
                         : "border-bg-tertiary bg-bg-tertiary/40 text-text-secondary"
                     }`}
                   >
-                    <div className="flex items-center justify-between gap-3">
-                      <div className="flex items-center gap-2">
-                        {isCurrentPartial ? (
-                          <AlertCircle className="h-3.5 w-3.5 flex-shrink-0" />
-                        ) : (
-                          <Clock3 className="h-3.5 w-3.5 flex-shrink-0" />
-                        )}
-                        <span>
-                          {isCurrentPartial
-                            ? "수집 중인 전적이 있어 통계가 부분 집계 상태입니다."
-                            : "캐시된 통계를 표시하고 있습니다."}
-                        </span>
-                      </div>
-                      {fetchStatus?.queuedAt && (
-                        <Badge variant="secondary" className="text-[10px]">
-                          대기열 {formatRelativeTime(fetchStatus.queuedAt)}
-                        </Badge>
+                    <div className="flex items-center gap-2">
+                      {isSeasonScanning ? (
+                        <AlertCircle className="h-3.5 w-3.5 flex-shrink-0 animate-pulse" />
+                      ) : (
+                        <Clock3 className="h-3.5 w-3.5 flex-shrink-0" />
                       )}
+                      <span>
+                        {/*
+                        어떤 수치를 보고 있는지 분명히 한다. 대체값은 우리가
+                        수집해 둔 매치 범위의 집계라 시즌 전체보다 표본이 적다.
+                      */}
+                        {isRankedUsingFallback
+                          ? "수집된 전적 기준으로 먼저 보여드립니다. 시즌 전체는 수집이 끝나면 자동으로 갱신됩니다."
+                          : isSeasonScanning
+                            ? "전적을 수집 중입니다. 잠시 후 자동으로 갱신됩니다."
+                            : "랭크 시즌 누적 통계 (최근 100판 기준)"}
+                      </span>
                     </div>
                     <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-text-tertiary">
                       <span>
-                        마지막 계산: {formatRelativeTime(currentComputedAt)}
+                        마지막 수집: {formatRelativeTime(currentComputedAt)}
                       </span>
-                      {currentQueueGroup !== "all" && (
-                        <span>
-                          마지막 수집: {formatRelativeTime(currentFetchedAt)}
-                        </span>
-                      )}
                       <span>{currentMatchCount}게임 집계</span>
                     </div>
                   </div>
                 )}
 
-              {(() => {
-                const stats = resolvedStats;
-                const emptyMsg =
-                  champStatTab === "ranked" && isSeasonScanning
-                    ? "전적 수집 중입니다… 잠시만 기다려주세요"
-                    : champStatTab === "nexus"
-                      ? "Nexus 챔피언 통계가 없습니다"
-                      : "해당 큐 챔피언 통계가 없습니다";
+                {champStatTab !== "nexus" &&
+                  champStatTab !== "ranked" &&
+                  nexusUserId && (
+                    <div
+                      className={`mb-4 rounded-lg border px-3 py-2 text-xs ${
+                        isCurrentPartial
+                          ? "border-amber-500/30 bg-amber-500/10 text-amber-200"
+                          : "border-bg-tertiary bg-bg-tertiary/40 text-text-secondary"
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-3">
+                        <div className="flex items-center gap-2">
+                          {isCurrentPartial ? (
+                            <AlertCircle className="h-3.5 w-3.5 flex-shrink-0" />
+                          ) : (
+                            <Clock3 className="h-3.5 w-3.5 flex-shrink-0" />
+                          )}
+                          <span>
+                            {isCurrentPartial
+                              ? "수집 중인 전적이 있어 통계가 부분 집계 상태입니다."
+                              : "캐시된 통계를 표시하고 있습니다."}
+                          </span>
+                        </div>
+                        {fetchStatus?.queuedAt && (
+                          <Badge variant="secondary" className="text-[10px]">
+                            대기열 {formatRelativeTime(fetchStatus.queuedAt)}
+                          </Badge>
+                        )}
+                      </div>
+                      <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-text-tertiary">
+                        <span>
+                          마지막 계산: {formatRelativeTime(currentComputedAt)}
+                        </span>
+                        {currentQueueGroup !== "all" && (
+                          <span>
+                            마지막 수집: {formatRelativeTime(currentFetchedAt)}
+                          </span>
+                        )}
+                        <span>{currentMatchCount}게임 집계</span>
+                      </div>
+                    </div>
+                  )}
 
-                if (isChampionTabLoading) {
+                {(() => {
+                  const stats = resolvedStats;
+                  const emptyMsg =
+                    champStatTab === "ranked" && isSeasonScanning
+                      ? "전적 수집 중입니다… 잠시만 기다려주세요"
+                      : champStatTab === "nexus"
+                        ? "Nexus 챔피언 통계가 없습니다"
+                        : "해당 큐 챔피언 통계가 없습니다";
+
+                  if (isChampionTabLoading) {
+                    return (
+                      <div className="space-y-2">
+                        {[...Array(5)].map((_, i) => (
+                          <div
+                            key={i}
+                            className="flex items-center justify-between p-3 bg-bg-tertiary rounded-lg animate-pulse"
+                          >
+                            <div className="flex items-center gap-3">
+                              <div className="w-10 h-10 rounded-full bg-bg-elevated" />
+                              <div className="space-y-1.5">
+                                <div className="h-3 w-20 bg-bg-elevated rounded" />
+                                <div className="h-2.5 w-14 bg-bg-elevated rounded" />
+                              </div>
+                            </div>
+                            <div className="space-y-1.5 items-end flex flex-col">
+                              <div className="h-3 w-10 bg-bg-elevated rounded" />
+                              <div className="h-2.5 w-12 bg-bg-elevated rounded" />
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    );
+                  }
+
+                  if (stats.length === 0) {
+                    return (
+                      <div className="text-center py-8">
+                        <p className="text-text-secondary text-sm">
+                          {emptyMsg}
+                        </p>
+                      </div>
+                    );
+                  }
+
                   return (
                     <div className="space-y-2">
-                      {[...Array(5)].map((_, i) => (
-                        <div
-                          key={i}
-                          className="flex items-center justify-between p-3 bg-bg-tertiary rounded-lg animate-pulse"
-                        >
-                          <div className="flex items-center gap-3">
-                            <div className="w-10 h-10 rounded-full bg-bg-elevated" />
-                            <div className="space-y-1.5">
-                              <div className="h-3 w-20 bg-bg-elevated rounded" />
-                              <div className="h-2.5 w-14 bg-bg-elevated rounded" />
+                      {stats.slice(0, 5).map((stat: any) => {
+                        const champWinRate = Math.round(
+                          (stat.wins / stat.games) * 100,
+                        );
+                        const avgKDA =
+                          stat.deaths === 0
+                            ? stat.kills + stat.assists
+                            : (
+                                (stat.kills + stat.assists) /
+                                stat.deaths
+                              ).toFixed(2);
+
+                        return (
+                          <div
+                            key={stat.championId}
+                            className="flex items-center justify-between p-3 bg-bg-tertiary rounded-lg"
+                          >
+                            <div className="flex items-center gap-3">
+                              <Image
+                                src={getChampionIcon(stat.championName)}
+                                alt={stat.championName}
+                                width={40}
+                                height={40}
+                                className="w-10 h-10 rounded-full flex-shrink-0"
+                                onError={(e) => {
+                                  e.currentTarget.style.display = "none";
+                                }}
+                              />
+                              <div>
+                                <p className="font-semibold text-text-primary text-sm flex items-center gap-1.5">
+                                  {getChampionKoreanName(stat.championName)}
+                                  {(() => {
+                                    const m = masteryById.get(stat.championId);
+                                    if (!m || m.championPoints <= 0)
+                                      return null;
+                                    return (
+                                      <span
+                                        className="inline-flex items-center gap-0.5 rounded bg-accent-primary/15 px-1.5 py-0.5 text-[10px] font-bold text-accent-primary"
+                                        title={`숙련도 ${m.championLevel}레벨 · ${m.championPoints.toLocaleString()}점`}
+                                      >
+                                        M{m.championLevel} ·{" "}
+                                        {formatMasteryPoints(m.championPoints)}
+                                      </span>
+                                    );
+                                  })()}
+                                </p>
+                                <p className="text-xs text-text-tertiary">
+                                  {stat.games}게임 · {stat.wins}승 {stat.losses}
+                                  패
+                                </p>
+                              </div>
                             </div>
-                          </div>
-                          <div className="space-y-1.5 items-end flex flex-col">
-                            <div className="h-3 w-10 bg-bg-elevated rounded" />
-                            <div className="h-2.5 w-12 bg-bg-elevated rounded" />
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  );
-                }
-
-                if (stats.length === 0) {
-                  return (
-                    <div className="text-center py-8">
-                      <p className="text-text-secondary text-sm">{emptyMsg}</p>
-                    </div>
-                  );
-                }
-
-                return (
-                  <div className="space-y-2">
-                    {stats.slice(0, 5).map((stat: any) => {
-                      const champWinRate = Math.round(
-                        (stat.wins / stat.games) * 100,
-                      );
-                      const avgKDA =
-                        stat.deaths === 0
-                          ? stat.kills + stat.assists
-                          : ((stat.kills + stat.assists) / stat.deaths).toFixed(
-                              2,
-                            );
-
-                      return (
-                        <div
-                          key={stat.championId}
-                          className="flex items-center justify-between p-3 bg-bg-tertiary rounded-lg"
-                        >
-                          <div className="flex items-center gap-3">
-                            <Image
-                              src={getChampionIcon(stat.championName)}
-                              alt={stat.championName}
-                              width={40}
-                              height={40}
-                              className="w-10 h-10 rounded-full flex-shrink-0"
-                              onError={(e) => {
-                                e.currentTarget.style.display = "none";
-                              }}
-                            />
-                            <div>
-                              <p className="font-semibold text-text-primary text-sm flex items-center gap-1.5">
-                                {getChampionKoreanName(stat.championName)}
-                                {(() => {
-                                  const m = masteryById.get(stat.championId);
-                                  if (!m || m.championPoints <= 0) return null;
-                                  return (
-                                    <span
-                                      className="inline-flex items-center gap-0.5 rounded bg-accent-primary/15 px-1.5 py-0.5 text-[10px] font-bold text-accent-primary"
-                                      title={`숙련도 ${m.championLevel}레벨 · ${m.championPoints.toLocaleString()}점`}
-                                    >
-                                      M{m.championLevel} ·{" "}
-                                      {formatMasteryPoints(m.championPoints)}
-                                    </span>
-                                  );
-                                })()}
+                            <div className="text-right">
+                              <p
+                                className={`font-bold text-sm ${
+                                  champWinRate >= 60
+                                    ? "text-accent-success"
+                                    : champWinRate >= 50
+                                      ? "text-accent-primary"
+                                      : "text-accent-danger"
+                                }`}
+                              >
+                                {champWinRate}%
                               </p>
                               <p className="text-xs text-text-tertiary">
-                                {stat.games}게임 · {stat.wins}승 {stat.losses}패
+                                {avgKDA} KDA
                               </p>
                             </div>
                           </div>
-                          <div className="text-right">
-                            <p
-                              className={`font-bold text-sm ${
-                                champWinRate >= 60
-                                  ? "text-accent-success"
-                                  : champWinRate >= 50
-                                    ? "text-accent-primary"
-                                    : "text-accent-danger"
-                              }`}
-                            >
-                              {champWinRate}%
-                            </p>
-                            <p className="text-xs text-text-tertiary">
-                              {avgKDA} KDA
-                            </p>
-                          </div>
-                        </div>
-                      );
-                    })}
+                        );
+                      })}
+                    </div>
+                  );
+                })()}
+              </div>
+
+              {/* Overall Stats */}
+              <div className="bg-bg-secondary border border-bg-tertiary rounded-xl p-4 sm:p-6">
+                <h2 className="text-sm sm:text-xl font-bold text-text-primary mb-3 sm:mb-4 flex items-center gap-2">
+                  <TrendingUp className="h-4 w-4 sm:h-5 sm:w-5 text-accent-primary" />
+                  종합 통계
+                </h2>
+
+                <div className="space-y-3">
+                  <div className="flex justify-between items-center">
+                    <span className="text-sm text-text-secondary">총 게임</span>
+                    <span className="font-bold text-text-primary">
+                      {nexusMatches.length}
+                    </span>
                   </div>
-                );
-              })()}
-            </div>
-
-            {/* Overall Stats */}
-            <div className="bg-bg-secondary border border-bg-tertiary rounded-xl p-4 sm:p-6">
-              <h2 className="text-sm sm:text-xl font-bold text-text-primary mb-3 sm:mb-4 flex items-center gap-2">
-                <TrendingUp className="h-4 w-4 sm:h-5 sm:w-5 text-accent-primary" />
-                종합 통계
-              </h2>
-
-              <div className="space-y-3">
-                <div className="flex justify-between items-center">
-                  <span className="text-sm text-text-secondary">총 게임</span>
-                  <span className="font-bold text-text-primary">
-                    {nexusMatches.length}
-                  </span>
-                </div>
-                <div className="flex justify-between items-center">
-                  <span className="text-sm text-text-secondary">
-                    플레이한 챔피언
-                  </span>
-                  <span className="font-bold text-text-primary">
-                    {championStats.length}
-                  </span>
+                  <div className="flex justify-between items-center">
+                    <span className="text-sm text-text-secondary">
+                      플레이한 챔피언
+                    </span>
+                    <span className="font-bold text-text-primary">
+                      {championStats.length}
+                    </span>
+                  </div>
                 </div>
               </div>
             </div>
           </div>
-        </div>
+        )}
       </div>
     </div>
   );

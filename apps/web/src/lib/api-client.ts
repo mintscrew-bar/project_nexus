@@ -2890,6 +2890,37 @@ export const statsApi = {
     return response.data;
   },
 
+  /**
+   * 소환사 전적 피드 — 저장된 판을 바로 주고 새 판은 서버가 뒤에서 받는다.
+   * 응답의 sync.active 가 true 면 조금 뒤 다시 읽는다(components/matches/summoner-feed.ts).
+   */
+  getSummonerFeed: async (
+    puuid: string,
+    options: {
+      /** 비우면 전체 큐 */
+      queueIds?: number[];
+      start?: number;
+      count?: number;
+      /** 3분이 안 지났어도 Riot 목록을 다시 받는다 */
+      refresh?: boolean;
+    } = {},
+  ) => {
+    const response = await apiClient.get(
+      `/stats/feed/${encodeURIComponent(puuid)}`,
+      {
+        params: {
+          queueIds: options.queueIds?.length
+            ? options.queueIds.join(",")
+            : undefined,
+          start: options.start,
+          count: options.count,
+          refresh: options.refresh ? 1 : undefined,
+        },
+      },
+    );
+    return response.data;
+  },
+
   getUserRiotMatches: async (
     userId: string,
     count: number = 20,
