@@ -109,6 +109,9 @@ function WinRateRing({
 
 /** 목록 머리줄·행이 같이 쓰는 열: 챔피언 | 승패(판수) | KDA | 분당 CS */
 const COLUMNS = "grid-cols-[minmax(0,1fr)_76px_48px_44px]";
+/** 탭 하나를 통째로 쓰는 넓은 모양(bare)에서는 숫자 칸을 넉넉히 — 폰은 좁은 칸 그대로 */
+const COLUMNS_WIDE =
+  "grid-cols-[minmax(0,1fr)_76px_48px_44px] sm:grid-cols-[minmax(0,1fr)_120px_80px_72px]";
 
 /**
  * 넥서스 유저 전적 화면의 "내전 챔피언" 카드.
@@ -123,6 +126,7 @@ const COLUMNS = "grid-cols-[minmax(0,1fr)_76px_48px_44px]";
 export function ChampionStatsCard({
   stats,
   fill = false,
+  bare = false,
 }: {
   stats: ChampionStat[];
   /**
@@ -131,7 +135,13 @@ export function ChampionStatsCard({
    * 좁은 화면에서는 목록 높이를 정해 두고 스크롤한다.
    */
   fill?: boolean;
+  /**
+   * 프로필 「챔피언」 탭처럼 이미 제목이 있는 자리에 놓일 때 true — 바깥 상자·큰 제목·주력 칸 테두리를 빼고,
+   * 목록은 카드 안 스크롤 없이 한 묶음으로 끝까지 편다. 탭 안에 카드, 카드 안에 칸이 겹쳤다(2026-12-18).
+   */
+  bare?: boolean;
 }) {
+  const columns = bare ? COLUMNS_WIDE : COLUMNS;
   const totalGames = stats.reduce((sum, stat) => sum + stat.games, 0);
   const [top, ...rest] = stats;
   const topSummary = top ? summarize(top) : null;
@@ -139,15 +149,26 @@ export function ChampionStatsCard({
   return (
     <div
       className={cn(
-        "bg-bg-secondary border border-bg-tertiary rounded-xl p-5",
+        bare
+          ? "min-w-0"
+          : "bg-bg-secondary border border-bg-tertiary rounded-xl p-5",
         fill && "lg:flex lg:h-full lg:flex-col",
       )}
     >
-      <div className="mb-4 flex shrink-0 items-center justify-between gap-2">
-        <h2 className="text-xl font-bold text-text-primary flex items-center gap-2">
-          <Swords className="h-5 w-5 text-accent-primary" />
-          내전 챔피언
-        </h2>
+      <div
+        className={cn(
+          "flex shrink-0 items-baseline justify-between gap-2",
+          bare ? "mb-2" : "mb-4 items-center",
+        )}
+      >
+        {bare ? (
+          <h2 className="text-sm font-bold text-text-secondary">내전 챔피언</h2>
+        ) : (
+          <h2 className="text-xl font-bold text-text-primary flex items-center gap-2">
+            <Swords className="h-5 w-5 text-accent-primary" />
+            내전 챔피언
+          </h2>
+        )}
         {stats.length > 0 && (
           <span className="text-xs text-text-tertiary">
             {stats.length}챔피언 · {totalGames}판
@@ -162,7 +183,14 @@ export function ChampionStatsCard({
       ) : (
         <>
           {/* 주력 챔피언 */}
-          <div className="mb-3 flex shrink-0 items-center gap-4 rounded-lg bg-gradient-to-r from-accent-primary/15 to-transparent p-3 ring-1 ring-accent-primary/30">
+          <div
+            className={cn(
+              "flex shrink-0 items-center gap-4 rounded-lg bg-gradient-to-r from-accent-primary/15 p-3",
+              bare
+                ? "mb-2 to-bg-secondary"
+                : "mb-3 to-transparent ring-1 ring-accent-primary/30",
+            )}
+          >
             <WinRateRing
               championName={top.championName}
               winRate={topSummary.winRate}
@@ -219,12 +247,19 @@ export function ChampionStatsCard({
           </div>
 
           {rest.length > 0 && (
-            <>
+            <div
+              className={cn(
+                bare
+                  ? "overflow-hidden rounded-lg bg-bg-secondary"
+                  : "contents",
+              )}
+            >
               {/* 머리줄 */}
               <div
                 className={cn(
-                  "grid shrink-0 items-center gap-x-2 px-2 pb-1.5 text-[10px] font-medium text-text-tertiary",
-                  COLUMNS,
+                  "grid shrink-0 items-center gap-x-2 text-[10px] font-medium text-text-tertiary",
+                  bare ? "px-3 py-1.5" : "px-2 pb-1.5",
+                  columns,
                 )}
               >
                 <span>챔피언</span>
@@ -236,7 +271,9 @@ export function ChampionStatsCard({
               {/* 나머지 — 카드 안에서 스크롤 (오른쪽 여백은 스크롤바 자리) */}
               <ul
                 className={cn(
-                  "-mr-2 max-h-[320px] space-y-0.5 overflow-y-auto pr-2",
+                  bare
+                    ? ""
+                    : "-mr-2 max-h-[320px] space-y-0.5 overflow-y-auto pr-2",
                   fill && "lg:max-h-none lg:min-h-0 lg:flex-1",
                 )}
               >
@@ -246,8 +283,9 @@ export function ChampionStatsCard({
                     <li
                       key={stat.championId}
                       className={cn(
-                        "grid items-center gap-x-2 rounded-md px-2 py-1.5 transition-colors hover:bg-bg-tertiary/50",
-                        COLUMNS,
+                        "grid items-center gap-x-2 py-1.5 transition-colors hover:bg-bg-tertiary/50",
+                        bare ? "px-3" : "rounded-md px-2",
+                        columns,
                       )}
                     >
                       <div className="flex min-w-0 items-center gap-2.5">
@@ -298,7 +336,7 @@ export function ChampionStatsCard({
                   );
                 })}
               </ul>
-            </>
+            </div>
           )}
         </>
       )}

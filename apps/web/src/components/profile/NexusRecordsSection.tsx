@@ -108,5 +108,5 @@ export function NexusChampionsPanel({ userId }: { userId: string }) {
     queryFn: () => statsApi.getUserChampionStats(userId),
     staleTime: 5 * 60 * 1000,
   });
-  return <ChampionStatsCard stats={championStats} />;
+  return <ChampionStatsCard stats={championStats} bare />;
 }
