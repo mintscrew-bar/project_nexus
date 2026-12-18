@@ -102,11 +102,21 @@ export interface RatingState {
   games: number;
 }
 
+/** 한 사람의 점수 흐름 한 점 — 그 판이 끝난 뒤의 표시 점수 */
+export interface RatingHistoryPoint {
+  matchId: string;
+  at: Date;
+  score: number;
+  win: boolean;
+}
+
 export interface RatingResult {
   /** 사람별 종합 점수 */
   overall: Map<string, RatingState>;
   /** 사람·라인별 점수 — 키는 `${userId}:${role}` */
   byRole: Map<string, RatingState>;
+  /** historyOf 로 고른 사람이 뛴 판마다의 점수(시간순). 고르지 않으면 빈 배열 */
+  history: RatingHistoryPoint[];
 }
 
 function freshState(): RatingState {
@@ -217,9 +227,13 @@ export function matchPerformance(
  * 모든 내전을 끝난 순서대로 돌려 점수를 만든다.
  * 같은 입력이면 늘 같은 결과다 — 저장값 없이 언제든 처음부터 다시 계산한다.
  */
-export function computeRatings(matches: RatingMatch[]): RatingResult {
+export function computeRatings(
+  matches: RatingMatch[],
+  opts: { historyOf?: string } = {},
+): RatingResult {
   const overall = new Map<string, RatingState>();
   const byRole = new Map<string, RatingState>();
+  const history: RatingHistoryPoint[] = [];
   const pairCounts = new Map<string, number>();
 
   const sorted = [...matches].sort(
@@ -283,6 +297,15 @@ export function computeRatings(matches: RatingMatch[]): RatingResult {
         const own = overall.get(m.userId) ?? freshState();
         update(own);
         overall.set(m.userId, own);
+        // 점수는 저장할 때마다 전체를 다시 돌려 매기므로 흐름도 여기서만 나온다(따로 쌓아 둔 기록이 없다)
+        if (m.userId === opts.historyOf) {
+          history.push({
+            matchId: match.id,
+            at: match.completedAt,
+            score: displayRating(own),
+            win: win === 1,
+          });
+        }
 
         // 라인 점수: 팀 전력은 종합 점수로 재고, 이 사람의 그 라인 값만 고친다
         if (m.role) {
@@ -295,7 +318,7 @@ export function computeRatings(matches: RatingMatch[]): RatingResult {
     }
   }
 
-  return { overall, byRole };
+  return { overall, byRole, history };
 }
 
 /** 표시 점수 — 시작 50, 0~100 */

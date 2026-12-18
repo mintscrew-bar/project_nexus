@@ -34,6 +34,9 @@ const BOOT_RECALC_DELAY_MS = 60 * 1000;
 /** 리더보드에 보일 사람 — 봇 행이 남아 있어도(재계산 전) 목록·순위에서 뺀다 */
 const NOT_BOT_USER = { NOT: TEST_BOT_USER_WHERE };
 
+/** 점수 흐름 — 기억해 두는 시간과 한 사람당 최대 점 수 */
+const SCORE_HISTORY_TTL_MS = 2 * 60 * 1000;
+const SCORE_HISTORY_MAX = 60;
 /** 리더보드 정렬 — 랭킹 점수 → 같으면 판수 많은 순 (ranking-rating.ts) */
 const RANKING_ORDER = [
   { score: "desc" as const },
@@ -69,6 +72,11 @@ export class RankingService implements OnApplicationBootstrap {
   private static readonly MIN_GAMES_FOR_RANK = 1;
   private static readonly RECENT_GAMES_COUNT = 20;
 
+  /** 점수 흐름 조회 결과를 사람별로 잠깐 기억한다(내전 전체를 다시 돌리는 계산이라) */
+  private readonly scoreHistoryCache = new Map<
+    string,
+    { points: { at: string; score: number; win: boolean }[]; expires: number }
+  >();
   /** 점수 재계산 예약 타이머 — 여러 번 불려도 한 번만 돈다 */
   private ratingRefreshTimer: NodeJS.Timeout | null = null;
   /** 재계산이 도는 중에 또 요청이 오면 끝난 뒤 한 번 더 돈다 */
@@ -687,6 +695,36 @@ export class RankingService implements OnApplicationBootstrap {
       globalRank,
       byRole,
     };
+  }
+
+  /**
+   * 한 사람의 내전 점수 흐름 — 뛴 판마다 그 판이 끝난 뒤의 점수(시간순, 최근 limit 판).
+   *
+   * 점수는 모든 내전을 처음부터 다시 돌려 매기고 중간값을 저장하지 않는다. 그래서 흐름도 같은
+   * 계산을 한 번 더 돌려 얻는다. 내전 전체를 읽는 일이라 사람별로 잠깐 기억해 둔다.
+   */
+  async getUserScoreHistory(
+    userId: string,
+    limit = 30,
+  ): Promise<{ at: string; score: number; win: boolean }[]> {
+    const cached = this.scoreHistoryCache.get(userId);
+    if (cached && cached.expires > Date.now()) {
+      return cached.points.slice(-limit);
+    }
+    const { history } = computeRatings(await this.loadRatingMatches(), {
+      historyOf: userId,
+    });
+    const points = history.slice(-SCORE_HISTORY_MAX).map((point) => ({
+      at: point.at.toISOString(),
+      score: point.score,
+      win: point.win,
+    }));
+    if (this.scoreHistoryCache.size >= 200) this.scoreHistoryCache.clear();
+    this.scoreHistoryCache.set(userId, {
+      points,
+      expires: Date.now() + SCORE_HISTORY_TTL_MS,
+    });
+    return points.slice(-limit);
   }
 
   /**

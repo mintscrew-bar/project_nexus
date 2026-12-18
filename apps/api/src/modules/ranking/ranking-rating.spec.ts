@@ -281,3 +281,27 @@ describe("개인 기여", () => {
     expect(perf.get("a1")).toBe(0.5);
   });
 });
+
+describe("computeRatings — 한 사람의 점수 흐름", () => {
+  it("그 사람이 뛴 판마다 경기 뒤 표시 점수를 시간순으로 남긴다", () => {
+    const games = [
+      match(TEAM_A, TEAM_B, "A"),
+      match(["x1", "x2", "x3", "x4", "x5"], TEAM_B, "A"), // a1 이 안 뛴 판
+      match(TEAM_A, TEAM_B, "B"),
+    ];
+    const { overall, history } = computeRatings(games, { historyOf: "a1" });
+
+    expect(history.map((h) => h.matchId)).toEqual([games[0].id, games[2].id]);
+    expect(history.map((h) => h.win)).toEqual([true, false]);
+    // 이기면 오르고 지면 내린다
+    expect(history[0].score).toBeGreaterThan(RATING_DISPLAY_START);
+    expect(history[1].score).toBeLessThan(history[0].score);
+    // 마지막 점수는 지금 점수와 같다
+    expect(history[1].score).toBe(displayRating(overall.get("a1")));
+    expect(history[0].at).toEqual(games[0].completedAt);
+  });
+
+  it("누구 것인지 정하지 않으면 흐름은 비어 있다", () => {
+    expect(computeRatings([match(TEAM_A, TEAM_B, "A")]).history).toEqual([]);
+  });
+});

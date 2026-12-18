@@ -1,3 +1,4 @@
+import { Throttle } from "@nestjs/throttler";
 import {
   Controller,
   Get,
@@ -50,6 +51,15 @@ export class RankingController {
   @Get("user/:userId")
   async getUserRanking(@Param("userId") userId: string) {
     return this.rankingService.getUserRanking(userId);
+  }
+
+  /**
+   * 특정 유저의 내전 점수 흐름 — 최근 30판, 판마다 그 판이 끝난 뒤의 점수
+   */
+  @Get("user/:userId/score-history")
+  @Throttle({ default: { limit: 30, ttl: 60000 } })
+  async getUserScoreHistory(@Param("userId") userId: string) {
+    return this.rankingService.getUserScoreHistory(userId);
   }
 
   /**
