@@ -81,6 +81,7 @@ describe("GET /stats/feed/:puuid", () => {
     ["소환사 식별자 모양이 아님", "/stats/feed/abc"],
     ["큐 번호가 숫자가 아님", `/stats/feed/${PUUID}?queueIds=solo`],
     ["개수가 한도를 넘음", `/stats/feed/${PUUID}?count=500`],
+    ["모르는 큐 번호", `/stats/feed/${PUUID}?queueIds=420,999`],
     ["모르는 조건", `/stats/feed/${PUUID}?queueId=420`],
   ])("잘못된 요청은 400 — %s", async (_name, path) => {
     const res = await get(path);

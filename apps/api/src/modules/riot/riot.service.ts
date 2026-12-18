@@ -426,6 +426,9 @@ export class RiotService {
 
     // 캐시 저장 (2분)
     await this.redis.set(cacheKey, JSON.stringify(result), 120);
+    // 우리가 조회해 준 소환사라는 표시(6시간) — 전적 피드는 이 표시가 있거나 저장된 판이
+    // 있는 PUUID 만 Riot 과 동기화한다(stats/summoner-feed.service.ts SEEN_PUUID_KEY).
+    await this.redis.set(`riot:puuid-seen:${account.puuid}`, "1", 6 * 60 * 60);
 
     return result;
   }

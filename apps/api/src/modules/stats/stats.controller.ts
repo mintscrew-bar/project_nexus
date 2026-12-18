@@ -24,6 +24,8 @@ import {
 import { QueueGroup } from "./stats.service";
 import { SummonerFeedService } from "./summoner-feed.service";
 
+/** 전적 피드가 받는 큐 번호 — 솔로·자유·일반·드래프트·칼바람·사용자 설정 */
+const FEED_QUEUE_IDS = new Set([420, 440, 400, 430, 450, 3130]);
 /** Riot PUUID — 78자 안팎의 URL-safe base64 */
 const PUUID_PATTERN = /^[A-Za-z0-9_-]{40,100}$/;
 
@@ -220,8 +222,13 @@ export class StatsController {
     if (!PUUID_PATTERN.test(puuid)) {
       throw new BadRequestException("잘못된 소환사 식별자입니다.");
     }
+    const queueIds = query.queueIds?.split(",").map(Number);
+    // 모르는 큐 번호는 받지 않는다 — 번호만 바꿔 가며 동기화를 새로 일으키지 못하게
+    if (queueIds?.some((id) => !FEED_QUEUE_IDS.has(id))) {
+      throw new BadRequestException("지원하지 않는 큐입니다.");
+    }
     return this.summonerFeed.getFeed(puuid, {
-      queueIds: query.queueIds?.split(",").map(Number),
+      queueIds,
       start: query.start,
       count: query.count,
       refresh: query.refresh === "1",

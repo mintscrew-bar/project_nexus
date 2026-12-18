@@ -39,6 +39,7 @@ describe("SummonerFeedService", () => {
   let service: SummonerFeedService;
   let prisma: any;
   let riot: any;
+  let redis: any;
   /** 저장된 판(정규화 테이블에 있는 것) — 최신이 앞 */
   let storedIds: string[];
   /** 원본 JSON 이 남아 있는 판 */
@@ -79,7 +80,15 @@ describe("SummonerFeedService", () => {
       },
       riotMatchArchive: { findMany: jest.fn(async () => []) },
       knownPuuid: { updateMany: jest.fn(async () => ({ count: 1 })) },
+      riotAccount: { findFirst: jest.fn(async () => null) },
+      matchParticipant: {
+        findFirst: jest.fn(async () =>
+          storedIds.length > 0 ? { id: "p" } : null,
+        ),
+      },
     };
+    // 소환사 조회가 남기는 표시 — 기본은 없음(저장된 판이 있어 아는 소환사)
+    redis = { exists: jest.fn(async () => false) };
 
     riot = {
       getMatchIdsByPuuid: jest.fn(async () => [...storedIds]),
@@ -91,7 +100,7 @@ describe("SummonerFeedService", () => {
       }),
     };
 
-    service = new SummonerFeedService(prisma, riot);
+    service = new SummonerFeedService(prisma, riot, redis);
     (service as any).ingestPollMs = 1;
   });
 
@@ -252,6 +261,60 @@ describe("SummonerFeedService", () => {
     await settle(service);
 
     expect(prisma.knownPuuid.updateMany).not.toHaveBeenCalled();
+  });
+
+  it("비공개 방 내전을 빼는 조건이 목록 조회에 들어 있다", async () => {
+    await service.getFeed(PUUID, {});
+    await settle(service);
+
+    const sql = prisma.$queryRaw.mock.calls[0][0].strings.join("?");
+    expect(sql).toContain('pm."isInternal" = true');
+    expect(sql).toContain('COALESCE(pm."roomIsPrivate", r."isPrivate", true)');
+  });
+
+  it("모르는 소환사(등록 계정도, 저장된 판도, 조회한 적도 없음)는 Riot 을 부르지 않는다", async () => {
+    storedIds = [];
+
+    const feed = await service.getFeed(PUUID, {});
+    await new Promise((r) => setTimeout(r, 5));
+
+    expect(feed).toMatchObject({
+      matches: [],
+      sync: { active: false, failed: false },
+    });
+    expect(riot.getMatchIdsByPuuid).not.toHaveBeenCalled();
+  });
+
+  it("방금 우리가 조회해 준 소환사는 저장된 판이 없어도 받아 온다", async () => {
+    storedIds = [];
+    redis.exists.mockResolvedValue(true);
+    riot.getMatchIdsByPuuid.mockResolvedValue(["KR_7"]);
+
+    await service.getFeed(PUUID, {});
+    const done = await settle(service);
+
+    expect(redis.exists).toHaveBeenCalledWith(`riot:puuid-seen:${PUUID}`);
+    expect(done.matches.map((m) => m.metadata.matchId)).toEqual(["KR_7"]);
+  });
+
+  it("한 번에 받는 판 수를 묶고, 남은 판은 다음 동기화로 넘긴다", async () => {
+    const many = Array.from({ length: 45 }, (_, i) => `KR_${1000 - i}`);
+    riot.getMatchIdsByPuuid.mockResolvedValue(many);
+
+    await service.getFeed(PUUID, { count: 100 });
+    await settle(service);
+
+    expect(riot.getMatchById).toHaveBeenCalledTimes(30);
+    // 다 못 받았으니 받아 왔다고 적지 않는다
+    expect(prisma.knownPuuid.updateMany).not.toHaveBeenCalled();
+  });
+
+  it("주소의 개수만 키워도 한 번에 20판씩만 더 깊이 받는다", async () => {
+    await service.getFeed(PUUID, { count: 100 });
+    await settle(service);
+
+    // 첫 동기화는 20판, 그다음 요청에서 40판
+    expect(riot.getMatchIdsByPuuid.mock.calls[0][2]).toBe(20);
   });
 
   it("더 가져올 판이 있는지 알려 준다", async () => {

@@ -1,6 +1,7 @@
 import { Injectable, Logger } from "@nestjs/common";
 import { Prisma } from "@nexus/database";
 import { PrismaService } from "../prisma/prisma.service";
+import { RedisService } from "../redis/redis.service";
 import { RiotMatchService } from "../riot/riot-match.service";
 import {
   CUSTOM_QUEUE_ID,
@@ -23,6 +24,18 @@ const MAX_SYNC_DEPTH = 100;
 const MIN_SYNC_DEPTH = 20;
 /** 동시에 도는 동기화 수 — 주소만 바꿔 가며 불러 Riot 예산을 태우는 것을 막는다 */
 const MAX_ACTIVE_SYNCS = 4;
+/** 「더 보기」로 한 번에 더 깊이 맞출 수 있는 판 수 — 주소의 count 만 키워 깊이 받게 하는 것을 막는다 */
+const SYNC_DEPTH_STEP = 20;
+/** 동기화 한 번에 Riot 에서 새로 받는 판 수 상한 — 넘는 판은 다음 동기화가 받는다 */
+const MAX_FETCH_PER_SYNC = 30;
+/**
+ * 전적 동기화 전체가 2분 동안 Riot 에서 받을 수 있는 판 수.
+ * 전경 호출 몫(70건/2분)을 전적 조회가 다 쓰면 내전 결과 수집이 밀리므로 그보다 작게 둔다.
+ */
+const FEED_FETCH_BUDGET = 50;
+const FEED_FETCH_WINDOW_MS = 2 * 60 * 1000;
+/** 소환사 조회(RiotService)가 남기는 표시 — 우리가 조회해 준 PUUID 만 동기화한다 */
+export const SEEN_PUUID_KEY = (puuid: string) => `riot:puuid-seen:${puuid}`;
 /** 가볍게 만든 경기를 메모리에 들고 있는 수(한 판 약 15KB) */
 const SLIM_CACHE_MAX = 400;
 /** 동기화 상태를 들고 있는 소환사·큐 조합 수 */
@@ -89,12 +102,17 @@ export class SummonerFeedService {
   private readonly states = new Map<string, SyncState>();
   private readonly slimCache = new Map<string, SlimMatch>();
   private activeSyncs = 0;
+  /** 동기화해도 되는 것으로 확인한 PUUID */
+  private readonly knownPuuids = new Set<string>();
+  /** 최근 2분 동안 전적 동기화가 Riot 에서 판을 받은 시각들 */
+  private fetchedAt: number[] = [];
   /** 받은 판이 정규화 테이블에 들어갔는지 확인하는 간격(ms) — 테스트에서 줄인다 */
   private ingestPollMs = 150;
 
   constructor(
     private readonly prisma: PrismaService,
     private readonly riotMatch: RiotMatchService,
+    private readonly redis: RedisService,
   ) {}
 
   async getFeed(puuid: string, options: FeedOptions): Promise<SummonerFeed> {
@@ -102,12 +120,14 @@ export class SummonerFeedService {
     const start = Math.max(0, options.start ?? 0);
     const count = Math.max(1, options.count ?? 10);
 
-    // 뒤에서 도는 동기화 — 기다리지 않는다
+    // 뒤에서 도는 동기화 — 기다리지 않는다.
+    // 우리가 아는 소환사일 때만 시작한다(아무 글자나 넣어 Riot 예산을 태우지 못하게).
     const state = this.ensureSync(
       puuid,
       queueIds,
       start + count,
       options.refresh === true,
+      await this.isKnownPuuid(puuid),
     );
 
     const ids = await this.listStoredIds(puuid, queueIds, start, count + 1);
@@ -164,6 +184,18 @@ export class SummonerFeedService {
             OR (${wantsCustom} AND m."isInternal" = true)
           )`;
 
+    // 비공개 방에서 치른 내전은 공개 전적에 넣지 않는다(경기 상세 공개 규칙과 같다:
+    // 방이 공개였다고 확인되는 판만). 같은 Riot 경기가 외부 경기 줄로도 저장돼 있을 수
+    // 있어, 줄 단위가 아니라 Riot 경기 ID 단위로 뺀다.
+    const privateFilter = Prisma.sql`AND NOT EXISTS (
+        SELECT 1
+        FROM matches pm
+        LEFT JOIN rooms r ON r.id = pm."roomId"
+        WHERE pm."riotMatchId" = m."riotMatchId"
+          AND pm."isInternal" = true
+          AND COALESCE(pm."roomIsPrivate", r."isPrivate", true) = true
+      )`;
+
     // 같은 Riot 경기가 두 줄(외부 경기 + 내전 경기)로 저장된 경우가 있어 ID 로 묶는다
     const rows = await this.prisma.$queryRaw<{ id: string }[]>(Prisma.sql`
       SELECT m."riotMatchId" AS id,
@@ -174,6 +206,7 @@ export class SummonerFeedService {
       WHERE p.puuid = ${puuid}
         AND m."riotMatchId" IS NOT NULL
         ${queueFilter}
+        ${privateFilter}
       GROUP BY m."riotMatchId"
       ORDER BY played DESC NULLS LAST
       LIMIT ${limit} OFFSET ${start}
@@ -255,6 +288,7 @@ export class SummonerFeedService {
     queueIds: number[],
     wantedDepth: number,
     force: boolean,
+    allowed: boolean,
   ): SyncState {
     const key = `${puuid}|${queueIds.join(",") || "all"}`;
     let state = this.states.get(key);
@@ -272,11 +306,13 @@ export class SummonerFeedService {
       this.states.set(key, state);
       this.pruneStates();
     }
-    if (state.active) return state;
+    if (state.active || !allowed) return state;
 
+    // 한 번에 깊어지는 폭을 묶는다 — 20판씩 내려간다
     const depth = Math.min(
       MAX_SYNC_DEPTH,
       Math.max(MIN_SYNC_DEPTH, wantedDepth),
+      Math.max(MIN_SYNC_DEPTH, state.depth + SYNC_DEPTH_STEP),
     );
     const sinceAttempt = Date.now() - state.attemptedAt;
     const troubled = state.failed || state.incomplete;
@@ -313,6 +349,7 @@ export class SummonerFeedService {
     try {
       let exhausted = true;
       let unfetched = 0;
+      let fetched = 0;
       // 큐를 고르지 않았으면 전체 목록 한 번, 골랐으면 큐마다 한 번
       const targets: (number | undefined)[] =
         queueIds.length > 0 ? queueIds : [undefined];
@@ -333,9 +370,19 @@ export class SummonerFeedService {
         );
         if (ids.length >= depth) exhausted = false;
 
-        const missing = await this.findUnstored(ids);
+        const unstored = await this.findUnstored(ids);
+        // 한 번에 받는 판 수를 묶는다. 남은 판은 못 받은 것으로 치고 다음 동기화가 받는다.
+        const missing = unstored.slice(0, MAX_FETCH_PER_SYNC - fetched);
+        unfetched += unstored.length - missing.length;
         state.pending += missing.length;
         for (const id of missing) {
+          if (!this.takeFetchBudget()) {
+            // 전적 조회 몫을 다 썼다 — 내전 결과 수집이 쓸 예산을 남긴다
+            unfetched += state.pending;
+            state.pending = 0;
+            break;
+          }
+          fetched++;
           const match = await this.riotMatch.getMatchById(id, 3, "foreground");
           // 받았으면 정규화까지 끝나 목록에 잡힐 때를 기다린다(화면에 한 줄씩 채워진다)
           if (!match || !(await this.waitUntilStored(id))) unfetched++;
@@ -361,6 +408,41 @@ export class SummonerFeedService {
         `전적 동기화 실패 — 저장분만 보여 준다 (puuid=${puuid.slice(0, 8)}…): ${message}`,
       );
     }
+  }
+
+  /**
+   * 동기화해도 되는 소환사인가 — 등록 계정이거나, 저장된 판이 있거나, 방금 우리 소환사 조회로
+   * 찾은 PUUID 일 때만. 주소에 아무 글자나 넣으면 그때마다 Riot 호출이 한 번씩 나가
+   * 모두가 나눠 쓰는 예산(100건/2분)을 태울 수 있어서다.
+   */
+  private async isKnownPuuid(puuid: string): Promise<boolean> {
+    if (this.knownPuuids.has(puuid)) return true;
+    const known =
+      (await this.redis.exists(SEEN_PUUID_KEY(puuid))) ||
+      (await this.prisma.riotAccount.findFirst({
+        where: { puuid },
+        select: { id: true },
+      })) != null ||
+      (await this.prisma.matchParticipant.findFirst({
+        where: { puuid },
+        select: { id: true },
+      })) != null;
+    if (known) {
+      this.knownPuuids.add(puuid);
+      if (this.knownPuuids.size > STATE_MAX * 4) this.knownPuuids.clear();
+    }
+    return known;
+  }
+
+  /** 전적 동기화 몫에서 판 하나를 받을 예산을 집는다 */
+  private takeFetchBudget(): boolean {
+    const now = Date.now();
+    this.fetchedAt = this.fetchedAt.filter(
+      (at) => now - at < FEED_FETCH_WINDOW_MS,
+    );
+    if (this.fetchedAt.length >= FEED_FETCH_BUDGET) return false;
+    this.fetchedAt.push(now);
+    return true;
   }
 
   /**
