@@ -80,6 +80,7 @@ describe("StatsService", () => {
 
     riotService = {
       getSummonerByRiotId: jest.fn(),
+      resolvePuuid: jest.fn(),
     };
 
     const module: TestingModule = await Test.createTestingModule({
@@ -590,7 +591,7 @@ describe("StatsService", () => {
 
   describe("챔피언 시즌 승패 수집", () => {
     it("저장된 게임 수와 승수로 패수를 계산한다", async () => {
-      riotService.getSummonerByRiotId.mockResolvedValue({ puuid: "puuid-1" });
+      riotService.resolvePuuid.mockResolvedValue("puuid-1");
       prisma.championSeasonStat.findMany.mockResolvedValue([
         {
           championId: 103,
@@ -750,6 +751,126 @@ describe("StatsService", () => {
         ),
       ).rejects.toThrow("Incomplete champion scan");
       expect(prisma.$transaction).not.toHaveBeenCalled();
+    });
+
+    it("이미 저장된 판은 Riot 에서 다시 받지 않고 저장된 값으로 센다", async () => {
+      // 원본(riot_match_cache)은 14일 뒤 지워진다. 예전에는 다시 훑을 때마다 그 판들을
+      // Riot 에서 통째로 다시 받아, 판수 많은 계정 하나가 배경 예산을 수십 분씩 썼다.
+      riotMatchService.getMatchIdsByPuuid.mockResolvedValue([
+        "KR_1",
+        "KR_2",
+        "KR_3",
+      ]);
+      prisma.matchParticipant.findMany.mockResolvedValue([
+        {
+          championId: 103,
+          championName: "Ahri",
+          win: true,
+          kills: 5,
+          deaths: 2,
+          assists: 7,
+          match: { riotMatchId: "KR_1", queueId: 420 },
+        },
+        {
+          championId: 103,
+          championName: "Ahri",
+          win: false,
+          kills: 1,
+          deaths: 6,
+          assists: 3,
+          match: { riotMatchId: "KR_2", queueId: 440 },
+        },
+      ]);
+      riotMatchService.getMatchById.mockResolvedValue({
+        info: {
+          queueId: 420,
+          participants: [
+            {
+              puuid: "puuid-1",
+              championId: 99,
+              championName: "Lux",
+              win: true,
+              kills: 4,
+              deaths: 1,
+              assists: 9,
+            },
+          ],
+        },
+      });
+      prisma.$transaction.mockResolvedValue([]);
+
+      const result = await (service as any).scanChampionSeasonForPuuid(
+        "puuid-1",
+        "2026-S2",
+        "ranked",
+        0,
+      );
+
+      expect(result).toEqual({ fetched: 3, reachedEnd: true });
+      // 저장 안 된 한 판만 Riot 에서 받는다
+      expect(riotMatchService.getMatchById).toHaveBeenCalledTimes(1);
+      expect(riotMatchService.getMatchById).toHaveBeenCalledWith(
+        "KR_3",
+        3,
+        "background",
+      );
+      expect(prisma.matchParticipant.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            puuid: "puuid-1",
+            match: { riotMatchId: { in: ["KR_1", "KR_2", "KR_3"] } },
+          },
+        }),
+      );
+      const upserts = prisma.championSeasonStat.upsert.mock.calls.map(
+        ([arg]: [any]) => arg.create,
+      );
+      expect(upserts).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            championId: 103,
+            games: 2,
+            wins: 1,
+            kills: 6,
+            deaths: 8,
+            assists: 10,
+          }),
+          expect.objectContaining({ championId: 99, games: 1, wins: 1 }),
+        ]),
+      );
+    });
+
+    it("저장된 판이 랭크 큐가 아니면 세지 않고, 같은 판이 두 줄이어도 한 번만 센다", async () => {
+      riotMatchService.getMatchIdsByPuuid.mockResolvedValue(["KR_1", "KR_2"]);
+      const row = (riotMatchId: string, queueId: number | null) => ({
+        championId: 103,
+        championName: "Ahri",
+        win: true,
+        kills: 5,
+        deaths: 2,
+        assists: 7,
+        match: { riotMatchId, queueId },
+      });
+      prisma.matchParticipant.findMany.mockResolvedValue([
+        row("KR_1", 420),
+        row("KR_1", 420), // 같은 Riot 판을 가리키는 줄이 둘인 경우
+        row("KR_2", 450), // 칼바람 — 랭크가 아니다
+      ]);
+      prisma.$transaction.mockResolvedValue([]);
+
+      await (service as any).scanChampionSeasonForPuuid(
+        "puuid-1",
+        "2026-S2",
+        "ranked",
+        0,
+      );
+
+      expect(riotMatchService.getMatchById).not.toHaveBeenCalled();
+      const upserts = prisma.championSeasonStat.upsert.mock.calls.map(
+        ([arg]: [any]) => arg.create,
+      );
+      expect(upserts).toHaveLength(1);
+      expect(upserts[0]).toMatchObject({ championId: 103, games: 1, wins: 1 });
     });
 
     it("Riot 에 물어볼 수 없는 puuid 는 큐에 넣지 않는다", async () => {

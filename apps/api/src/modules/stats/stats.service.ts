@@ -1823,11 +1823,8 @@ export class StatsService {
     queueGroup: "ranked" = "ranked",
     options?: { priority?: number },
   ) {
-    const summoner = await this.riotService.getSummonerByRiotId(
-      gameName,
-      tagLine,
-    );
-    const puuid: string = summoner.puuid;
+    // 수집 중에는 화면이 5초마다 다시 읽는다 — PUUID 만 필요하므로 기억해 둔 값을 쓴다
+    const puuid = await this.riotService.resolvePuuid(gameName, tagLine);
     const season = this.getCurrentSeason();
 
     const [rows, state] = await Promise.all([
@@ -2108,6 +2105,69 @@ export class StatsService {
   }
 
   /**
+   * 이 puuid 가 뛴 판 가운데 이미 정규화해 저장된 것(match_participants)을 Riot 매치 ID 로 찾는다.
+   * 같은 Riot 판을 가리키는 줄이 둘이어도(내전 줄 + 외부 줄) 한 번만 담는다.
+   */
+  private async loadStoredSeasonRows(
+    puuid: string,
+    matchIds: string[],
+  ): Promise<
+    Map<
+      string,
+      {
+        queueId: number | null;
+        championId: number;
+        championName: string;
+        win: boolean;
+        kills: number;
+        deaths: number;
+        assists: number;
+      }
+    >
+  > {
+    const byMatch = new Map<
+      string,
+      {
+        queueId: number | null;
+        championId: number;
+        championName: string;
+        win: boolean;
+        kills: number;
+        deaths: number;
+        assists: number;
+      }
+    >();
+    if (matchIds.length === 0) return byMatch;
+
+    const rows = await this.prisma.matchParticipant.findMany({
+      where: { puuid, match: { riotMatchId: { in: matchIds } } },
+      select: {
+        championId: true,
+        championName: true,
+        win: true,
+        kills: true,
+        deaths: true,
+        assists: true,
+        match: { select: { riotMatchId: true, queueId: true } },
+      },
+    });
+    for (const row of rows ?? []) {
+      const id = row.match?.riotMatchId;
+      if (!id || byMatch.has(id)) continue;
+      byMatch.set(id, {
+        queueId: row.match.queueId ?? null,
+        championId: row.championId,
+        championName: row.championName,
+        win: row.win,
+        kills: row.kills,
+        deaths: row.deaths,
+        assists: row.assists,
+      });
+    }
+    return byMatch;
+  }
+
+  /**
    * 한 puuid의 ranked 시즌 매치를 한 배치(100건)만 훑어 챔피언 통계에 누적한다.
    *
    * 시즌 전체를 한 번에 받으면 1851판짜리 계정이 1.5시간 동안 큐를 잡고,
@@ -2154,7 +2214,46 @@ export class StatsService {
       }
     >();
 
+    const add = (p: {
+      championId: number;
+      championName: string;
+      win: boolean;
+      kills: number;
+      deaths: number;
+      assists: number;
+    }) => {
+      const cur = agg.get(p.championId) ?? {
+        championId: p.championId,
+        championName: p.championName,
+        games: 0,
+        wins: 0,
+        kills: 0,
+        deaths: 0,
+        assists: 0,
+      };
+      cur.games++;
+      if (p.win) cur.wins++;
+      cur.kills += p.kills;
+      cur.deaths += p.deaths;
+      cur.assists += p.assists;
+      agg.set(p.championId, cur);
+    };
+
+    // 이미 저장해 둔 판은 저장된 값으로 센다. 원본(riot_match_cache)은 14일 뒤 지워지는데
+    // getMatchById 는 원본이 없으면 Riot 에서 다시 받는다 — 시즌을 처음부터 다시 훑을 때마다
+    // (전적 화면을 열거나 방에 들어올 때, 30분 간격) 14일 지난 판 전부를 다시 받고 있었다.
+    const stored = await this.loadStoredSeasonRows(puuid, matchIds);
+
     for (const matchId of matchIds) {
+      const saved = stored.get(matchId);
+      if (saved) {
+        // 큐가 비어 있는 옛 줄은 Riot 목록(type=ranked)이 이미 걸러 준 것으로 본다
+        if (saved.queueId === null || [420, 440].includes(saved.queueId)) {
+          add(saved);
+        }
+        continue;
+      }
+
       const match = await this.riotMatchService.getMatchById(
         matchId,
         3,
@@ -2172,22 +2271,7 @@ export class StatsService {
 
       const p = match.info.participants.find((x) => x.puuid === puuid);
       if (!p) continue;
-
-      const cur = agg.get(p.championId) ?? {
-        championId: p.championId,
-        championName: p.championName,
-        games: 0,
-        wins: 0,
-        kills: 0,
-        deaths: 0,
-        assists: 0,
-      };
-      cur.games++;
-      if (p.win) cur.wins++;
-      cur.kills += p.kills;
-      cur.deaths += p.deaths;
-      cur.assists += p.assists;
-      agg.set(p.championId, cur);
+      add(p);
     }
 
     const rows = Array.from(agg.values());

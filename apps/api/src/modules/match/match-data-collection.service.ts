@@ -65,6 +65,9 @@ const CROSSREF_SWEEP_WINDOW_MS = 24 * 60 * 60 * 1000;
  */
 const CACHE_ACCEPT_MAX_DELTA_MS = 20 * 60 * 1000;
 
+/** 진행 중 게임 ID 를 관전 API 로 찾아 보는 기간 — 경기 시작(startedAt) 뒤 이만큼만 */
+const LIVE_CAPTURE_WINDOW_MS = 3 * 60 * 60 * 1000;
+
 /**
  * Riot 게임에 로스터의 "과반수"가 있으면 같은 경기로 본다.
  *
@@ -1303,6 +1306,9 @@ export class MatchDataCollectionService {
         status: "IN_PROGRESS",
         spectatorGameId: null,
         riotMatchId: null,
+        // 결과 입력 없이 버려진 경기는 IN_PROGRESS 로 남는다. 기간을 안 묶으면 그런 경기
+        // 하나가 2분마다 관전 API 를 두 번씩 끝없이 부른다. 한 판은 이 시간을 넘지 않는다.
+        startedAt: { gte: new Date(Date.now() - LIVE_CAPTURE_WINDOW_MS) },
       },
       include: {
         teamA: { include: accountInclude },

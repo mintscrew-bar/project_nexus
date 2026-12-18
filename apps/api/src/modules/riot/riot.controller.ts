@@ -254,15 +254,11 @@ export class RiotController {
     @Param("gameName") gameName: string,
     @Param("tagLine") tagLine: string,
   ) {
-    // puuid 조회 후 라이브 게임 확인
-    const summoner = await this.riotService.getSummonerByRiotId(
-      gameName,
-      tagLine,
-    );
-    if (!summoner?.puuid) return { isLive: false };
-    const gameInfo = await this.spectatorService.getActiveGameByPUUID(
-      summoner.puuid,
-    );
+    // 화면이 주기적으로 부르는 조회다 — PUUID 는 기억해 둔 값을 쓰고(소환사 전체 조회는
+    // Riot 3번), 실제 Riot 호출은 관전 API 한 번만 한다.
+    const puuid = await this.riotService.resolvePuuid(gameName, tagLine);
+    if (!puuid) return { isLive: false };
+    const gameInfo = await this.spectatorService.getActiveGameByPUUID(puuid);
     if (!gameInfo) return { isLive: false };
     return { isLive: true, gameInfo };
   }

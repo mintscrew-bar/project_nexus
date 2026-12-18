@@ -85,6 +85,11 @@ export type HighTierSoloQueuePuuidResult = {
   missingPuuidCount: number;
 };
 
+/** 이름#태그 → PUUID 를 기억해 두는 시간(초). 이름이 남에게 넘어가도 이 시간 뒤에는 바로잡힌다 */
+const PUUID_BY_ID_TTL_SEC = 60 * 60;
+const puuidByIdKey = (gameName: string, tagLine: string) =>
+  `riot:puuid-by-id:${gameName.toLowerCase()}:${tagLine.toLowerCase()}`;
+
 @Injectable()
 export class RiotService {
   private readonly logger = new Logger(RiotService.name);
@@ -359,6 +364,22 @@ export class RiotService {
     );
   }
 
+  /**
+   * 이름#태그 → PUUID 만 필요할 때 쓴다(게임 중 확인·숙련도·시즌 통계).
+   *
+   * 소환사 전체 조회는 Riot 을 세 번 부르고(계정·소환사·티어) 2분만 기억한다. 주기적으로
+   * 도는 조회가 그걸 거치면 화면 하나가 2분마다 세 번씩 PUUID 를 다시 알아낸다. PUUID 는
+   * 이름을 바꿔도 그대로라 1시간 기억해 두고, 없을 때만 전체 조회를 한다.
+   */
+  async resolvePuuid(rawGameName: string, rawTagLine: string): Promise<string> {
+    const { gameName, tagLine } = normalizeRiotId(rawGameName, rawTagLine);
+    const cached = await this.redis.get(puuidByIdKey(gameName, tagLine));
+    if (cached) return cached;
+
+    const summoner = await this.getSummonerByRiotId(gameName, tagLine);
+    return summoner.puuid;
+  }
+
   private async fetchSummonerByRiotId(
     gameName: string,
     tagLine: string,
@@ -429,6 +450,12 @@ export class RiotService {
     // 우리가 조회해 준 소환사라는 표시(6시간) — 전적 피드는 이 표시가 있거나 저장된 판이
     // 있는 PUUID 만 Riot 과 동기화한다(stats/summoner-feed.service.ts SEEN_PUUID_KEY).
     await this.redis.set(`riot:puuid-seen:${account.puuid}`, "1", 6 * 60 * 60);
+    // PUUID 만 필요한 조회(resolvePuuid)가 전체 조회를 다시 하지 않게 1시간 기억한다
+    await this.redis.set(
+      puuidByIdKey(gameName, tagLine),
+      account.puuid,
+      PUUID_BY_ID_TTL_SEC,
+    );
 
     return result;
   }
@@ -529,8 +556,7 @@ export class RiotService {
   ): Promise<
     Array<{ championId: number; championPoints: number; championLevel: number }>
   > {
-    const summoner = await this.getSummonerByRiotId(gameName, tagLine);
-    const puuid: string = summoner.puuid;
+    const puuid = await this.resolvePuuid(gameName, tagLine);
 
     const account = await this.prisma.riotAccount.findUnique({
       where: { puuid },

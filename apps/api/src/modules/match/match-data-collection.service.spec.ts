@@ -673,6 +673,32 @@ describe("MatchDataCollectionService", () => {
         });
       });
 
+      it("시작한 지 오래된 채 방치된 경기는 관전 API 로 묻지 않는다", async () => {
+        // 결과 입력 없이 버려진 경기는 IN_PROGRESS 로 남는다. 기간 조건이 없으면
+        // 그런 경기 하나가 2분마다 Riot 을 두 번씩 영원히 부른다.
+        const findMany = jest.fn().mockResolvedValue([]);
+        const service = createService(
+          { findMany, update: jest.fn() },
+          {},
+          {},
+          { getActiveGameByPUUID: jest.fn() },
+        );
+        const before = Date.now();
+
+        await service.captureLiveGameIds();
+
+        const where = findMany.mock.calls[0][0].where;
+        expect(where.status).toBe("IN_PROGRESS");
+        const since: Date = where.startedAt.gte;
+        // 한 판이 3시간을 넘지 않는다 — 그 안에 시작한 경기만 본다
+        expect(before - since.getTime()).toBeGreaterThanOrEqual(
+          3 * 60 * 60 * 1000 - 1000,
+        );
+        expect(before - since.getTime()).toBeLessThanOrEqual(
+          3 * 60 * 60 * 1000 + 1000,
+        );
+      });
+
       it("첫 사람이 다른 게임(솔랭)에 있으면 다음 사람을 본다", async () => {
         const update = jest.fn().mockResolvedValue(undefined);
         const getActiveGameByPUUID = jest
