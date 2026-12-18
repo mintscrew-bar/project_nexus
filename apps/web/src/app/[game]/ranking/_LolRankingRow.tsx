@@ -23,6 +23,7 @@ import {
 } from "@/components/cosmetics/catalog";
 import { LiveBanner } from "@/components/cosmetics/live-banner";
 import { CosmeticEffect } from "@/components/cosmetics/effects";
+import { RecordBar } from "@/components/ui/RecordBar";
 
 /** API(GET /ranking/global) 한 행. 종합·라인별이 같은 모양이다. */
 export interface LolRankingEntry {
@@ -74,12 +75,6 @@ function winRateColor(winRate: number) {
   if (winRate >= 50) return "text-accent-primary";
   return "text-accent-danger";
 }
-function winRateFill(winRate: number) {
-  if (winRate >= 60) return "bg-accent-success";
-  if (winRate >= 50) return "bg-accent-primary";
-  return "bg-accent-danger";
-}
-
 function Avatar({ entry, size }: { entry: LolRankingEntry; size: number }) {
   return (
     <div
@@ -321,12 +316,13 @@ export function LolRankingRow({
             {entry.wins}승 {entry.losses}패
           </span>
         </div>
-        <div className="mt-1 hidden h-1 overflow-hidden rounded-full bg-bg-tertiary sm:block">
-          <div
-            className={cn("h-full rounded-full", winRateFill(entry.winRate))}
-            style={{ width: `${Math.min(100, entry.winRate)}%` }}
-          />
-        </div>
+        {/* 파랑이 차지한 만큼이 승률 */}
+        <RecordBar
+          wins={entry.wins}
+          losses={entry.losses}
+          size="xs"
+          className="mt-1 hidden sm:block"
+        />
         <p className="text-[11px] tabular-nums text-text-tertiary sm:hidden">
           {entry.wins}승 {entry.losses}패
         </p>

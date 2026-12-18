@@ -7,6 +7,7 @@ import {
   commendationTagLabel,
   type CommendationSummary,
 } from "@/lib/commendation";
+import { SegmentBar } from "@/components/ui/SegmentBar";
 
 /**
  * 프로필 통계 공통 컴포넌트
@@ -183,9 +184,8 @@ export function RepBar({ label, value }: { label: string; value: number }) {
   return (
     <div className="flex items-center gap-3">
       <span className="w-9 text-xs font-semibold text-text-tertiary">{label}</span>
-      <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-bg-elevated">
-        <div className="h-full rounded-full bg-accent-primary" style={{ width: `${(safeValue / 5) * 100}%` }} />
-      </div>
+      {/* 5점 만점이라 다섯 칸 */}
+      <SegmentBar value={safeValue} max={5} segments={5} className="flex-1" />
       <span className="w-8 text-right text-xs font-bold text-text-secondary">{safeValue.toFixed(1)}</span>
     </div>
   );
@@ -239,12 +239,13 @@ export function ReputationSummary({
                 <span className="w-16 flex-shrink-0 text-xs font-semibold text-text-secondary">
                   {commendationTagLabel(tag)}
                 </span>
-                <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-bg-elevated">
-                  <div
-                    className="h-full rounded-full bg-accent-primary"
-                    style={{ width: `${Math.round((count / Math.max(1, total)) * 100)}%` }}
+                {/* 받은 횟수 — 바탕 줄 없이 길이만 견준다 */}
+                <span className="min-w-0 flex-1">
+                  <span
+                    className="block h-2.5 rounded-[3px] bg-accent-primary"
+                    style={{ width: `${Math.max(4, Math.round((count / Math.max(1, total)) * 100))}%` }}
                   />
-                </div>
+                </span>
                 <span className="w-6 text-right text-xs font-bold text-text-primary">{count}</span>
               </div>
             ))}

@@ -644,12 +644,13 @@ function CommendationCard({
               <span className="w-20 flex-shrink-0 text-text-secondary">
                 {commendationTagLabel(t.tag)}
               </span>
-              <div className="h-2 flex-1 overflow-hidden rounded-full bg-bg-tertiary">
-                <div
-                  className="h-full rounded-full bg-accent-primary"
-                  style={{ width: `${(t.count / max) * 100}%` }}
+              {/* 받은 횟수 — 바탕 줄 없이 길이만 견준다 */}
+              <span className="min-w-0 flex-1">
+                <span
+                  className="block h-2.5 rounded-[3px] bg-accent-primary"
+                  style={{ width: `${Math.max(4, (t.count / max) * 100)}%` }}
                 />
-              </div>
+              </span>
               <span className="w-8 text-right text-xs text-text-tertiary">
                 {t.count}
               </span>

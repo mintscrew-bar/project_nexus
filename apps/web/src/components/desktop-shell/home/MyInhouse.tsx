@@ -20,6 +20,7 @@ import {
   useMyRecentMatches,
   useTopRanking,
 } from "./home-data";
+import { RecordBar } from "@/components/ui/RecordBar";
 
 /** 홈에 보여 주는 최근 내전 수 — 나머지는 「전체 전적」에서 */
 const RECENT_SHOWN = 5;
@@ -174,15 +175,12 @@ export function MyInhouse({ extra }: { extra?: ReactNode }) {
                       <span className="font-bold text-text-primary">
                         {getRoleLabel(r.role)}
                       </span>
-                      {/* 막대 길이는 판 수 — 가장 많이 뛴 라인이 끝까지 */}
-                      <span className="h-1.5 overflow-hidden rounded-full bg-white/[0.06]">
-                        <span
-                          className="block h-full rounded-full bg-accent-primary/70"
-                          style={{
-                            width: `${(r.totalGames / mostRoleGames) * 100}%`,
-                          }}
-                        />
-                      </span>
+                      {/* 막대 길이는 판 수(가장 많이 뛴 라인이 끝까지), 안은 승·패 */}
+                      <RecordBar
+                        wins={r.wins}
+                        losses={r.totalGames - r.wins}
+                        max={mostRoleGames}
+                      />
                       <span className="whitespace-nowrap text-right tabular-nums text-text-muted">
                         {r.totalGames}판
                       </span>

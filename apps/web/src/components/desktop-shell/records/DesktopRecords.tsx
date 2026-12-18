@@ -22,6 +22,7 @@ import {
 } from "./records-data";
 import { Stat, TIER_KO } from "./parts";
 import { RecordsSearch } from "./RecordsSearch";
+import { RecordBar } from "@/components/ui/RecordBar";
 
 type Tab = "inhouse" | "riot";
 
@@ -305,12 +306,13 @@ export function DesktopRecords() {
                   <span className="font-bold text-text-secondary">
                     {LANE_KO[l.lane]}
                   </span>
-                  <span className="h-2 overflow-hidden rounded-sm bg-bg-elevated">
-                    <span
-                      className="block h-full bg-[#4f8cff]/70"
-                      style={{ width: `${l.winRate}%` }}
-                    />
-                  </span>
+                  {/* 길이는 판수(가장 많이 뛴 라인이 끝까지), 안은 승·패.
+                      예전엔 길이가 승률이라 1판 1승인 라인이 가장 길게 보였다 */}
+                  <RecordBar
+                    wins={l.wins}
+                    losses={l.games - l.wins}
+                    max={lanes[0]?.games}
+                  />
                   <span className="text-right tabular-nums text-text-muted">
                     {Math.round(l.winRate)}% · {l.games}판
                   </span>

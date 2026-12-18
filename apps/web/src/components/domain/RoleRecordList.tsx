@@ -2,6 +2,7 @@
 
 import React from "react";
 import { getRoleIcon, getRoleLabel, ROLE_ORDER } from "@/lib/role-icon";
+import { RecordBar } from "@/components/ui/RecordBar";
 
 export interface RoleRecord {
   role: string;
@@ -57,7 +58,6 @@ export const RoleRecordList: React.FC<RoleRecordListProps> = ({
       {ordered.map((row) => {
         const icon = getRoleIcon(row.role);
         const label = getRoleLabel(row.role) ?? row.role;
-        const share = maxGames > 0 ? (row.totalGames / maxGames) * 100 : 0;
 
         return (
           <div key={row.role} className="flex items-center gap-2.5">
@@ -75,12 +75,13 @@ export const RoleRecordList: React.FC<RoleRecordListProps> = ({
               {label}
             </span>
 
-            <div className="relative h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-bg-tertiary">
-              <div
-                className="h-full rounded-full bg-accent-primary/50"
-                style={{ width: `${share}%` }}
-              />
-            </div>
+            {/* 길이는 판수(가장 많이 뛴 라인이 끝까지), 안은 승·패 */}
+            <RecordBar
+              wins={row.wins}
+              losses={row.losses}
+              max={maxGames}
+              className="flex-1"
+            />
 
             <span className="w-14 shrink-0 text-right text-xs tabular-nums text-text-tertiary">
               {row.wins}승 {row.losses}패

@@ -34,6 +34,7 @@ import {
 import { TIER_KO } from "@/components/desktop-shell/records/parts";
 import { cn, getRelativeTime } from "@/lib/utils";
 import { ClanViewTabs } from "@/components/clan/ClanViewTabs";
+import { RecordBar } from "@/components/ui/RecordBar";
 
 const ClanChat = dynamic(
   () => import("@/components/domain/ClanChat").then((m) => m.ClanChat),
@@ -489,14 +490,12 @@ export function DesktopClanHome({ clanId }: { clanId: string }) {
                       <p className="truncate font-bold text-text-primary">
                         {r.user.username}
                       </p>
-                      <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-bg-tertiary">
-                        <div
-                          className="h-full rounded-full bg-accent-primary"
-                          style={{
-                            width: `${Math.round((r.wins / r.totalGames) * 100)}%`,
-                          }}
-                        />
-                      </div>
+                      <RecordBar
+                        wins={r.wins}
+                        losses={r.totalGames - r.wins}
+                        size="xs"
+                        className="mt-1"
+                      />
                     </div>
                     <span className="whitespace-nowrap text-right tabular-nums">
                       <b className="text-text-primary">

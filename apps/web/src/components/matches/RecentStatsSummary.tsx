@@ -13,6 +13,7 @@ import {
   type RecentTab,
   type SummaryStats,
 } from "./recent-stats";
+import { RecordBar } from "@/components/ui/RecordBar";
 
 interface RecentStatsSummaryProps {
   gameName?: string;
@@ -351,12 +352,12 @@ function StatsDisplay({
                   <span className="font-medium text-text-secondary">
                     {getRoleLabel(r.role)}
                   </span>
-                  <div className="h-1.5 overflow-hidden rounded-full bg-bg-tertiary">
-                    <div
-                      className="h-full rounded-full bg-accent-primary"
-                      style={{ width: `${(r.games / totalRoleGames) * 100}%` }}
-                    />
-                  </div>
+                  {/* 길이는 전체 판 중 이 라인 몫, 안은 승·패 */}
+                  <RecordBar
+                    wins={r.wins}
+                    losses={r.games - r.wins}
+                    max={totalRoleGames}
+                  />
                   <span className="whitespace-nowrap text-right text-[11px] tabular-nums text-text-tertiary">
                     {r.games > 0
                       ? `${r.games}판 ${Math.round((r.wins / r.games) * 100)}%`

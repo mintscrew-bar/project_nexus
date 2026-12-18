@@ -17,6 +17,7 @@ import {
 } from "./match-utils";
 import { computeRiotStats, type SummaryStats } from "./recent-stats";
 import { useSummonerFeed, type FeedMatch } from "./summoner-feed";
+import { RecordBar } from "@/components/ui/RecordBar";
 
 /**
  * 앱 소환사 전적 화면의 본문(2026-12-18).
@@ -745,7 +746,6 @@ export function SummonerBoard({
           <Panel title="라인" aside={`${queueName} 최근 ${gameCount}판`}>
             <ul className="space-y-1.5">
               {stats!.roles.map((role) => {
-                const share = rateOf(role.games, gameCount);
                 const rate = rateOf(role.wins, role.games);
                 return (
                   <li
@@ -755,12 +755,13 @@ export function SummonerBoard({
                     <b className="w-9 flex-none whitespace-nowrap text-text-primary">
                       {getRoleLabel(role.role) ?? role.role}
                     </b>
-                    <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-bg-tertiary">
-                      <span
-                        className="block h-full rounded-full bg-accent-primary"
-                        style={{ width: `${share}%` }}
-                      />
-                    </span>
+                    {/* 길이는 전체 판 중 이 라인 몫, 안은 승·패 */}
+                    <RecordBar
+                      wins={role.wins}
+                      losses={role.games - role.wins}
+                      max={gameCount}
+                      className="flex-1"
+                    />
                     <span className="w-8 flex-none text-right tabular-nums text-text-muted">
                       {role.games}판
                     </span>

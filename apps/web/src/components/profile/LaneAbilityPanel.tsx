@@ -9,6 +9,7 @@ import {
 } from "@/lib/api-client";
 import { getRoleLabel } from "@/lib/role-icon";
 import { cn } from "@/lib/utils";
+import { SegmentBar } from "@/components/ui/SegmentBar";
 
 /** 능력치 이름·단위 — 숫자는 맞라이너 대비 평균 차이 */
 const ABILITY: Record<
@@ -58,7 +59,8 @@ export function LaneAbilityPanel({ userId }: { userId: string }) {
   const lineName = pick ? getRoleLabel(pick.role) : "같은 라인";
 
   return (
-    <div>
+    // 차이 글자를 옆 칸에 둘지 아래 줄에 둘지는 이 칸 폭으로 정한다(화면 폭이 아니라)
+    <div className="[container-type:inline-size]">
       <div className="mb-2 flex flex-wrap items-center gap-1.5">
         <h3 className="mr-auto text-sm font-bold text-text-primary">능력치</h3>
         {[{ role: null as string | null, label: "전체" }]
@@ -90,52 +92,61 @@ export function LaneAbilityPanel({ userId }: { userId: string }) {
         {KEYS.map((key) => {
           const m = set.metrics[key];
           const a = ABILITY[key];
+          // 차이 — 「분당 골드 −10」. 누구와 견준 값인지는 아래 한 줄에 한 번만 쓴다
+          const diff = (
+            <>
+              {a.unit}{" "}
+              <span className="font-semibold">{signed(m.diff, a.digits)}</span>
+            </>
+          );
+          const diffTone =
+            m.diff > 0
+              ? "text-accent-success"
+              : m.diff < 0
+                ? "text-accent-danger"
+                : "text-text-muted";
           return (
             <div
               key={key}
-              className="grid grid-cols-[2.5rem_minmax(0,1fr)_2rem] items-center gap-2.5"
+              className="grid grid-cols-[2.5rem_minmax(0,1fr)_1.75rem] items-center gap-x-2.5 [@container(min-width:380px)]:grid-cols-[2.5rem_minmax(0,1fr)_1.75rem_8.5rem]"
             >
               <span className="text-[13px] font-bold text-text-primary">
                 {a.label}
               </span>
-              <div className="min-w-0">
-                <div className="h-1.5 overflow-hidden rounded-full bg-bg-tertiary">
-                  <div
-                    className={cn(
-                      "h-full rounded-full",
-                      m.score >= 60
-                        ? "bg-accent-primary"
-                        : m.score >= 40
-                          ? "bg-accent-primary/60"
-                          : "bg-accent-danger/70",
-                    )}
-                    style={{ width: `${m.score}%` }}
-                  />
-                </div>
-                <p className="mt-1 truncate text-[11px] text-text-muted">
-                  같은 실력대 {lineName}보다 {a.unit}{" "}
-                  <span
-                    className={
-                      m.diff > 0
-                        ? "font-semibold text-accent-success"
-                        : m.diff < 0
-                          ? "font-semibold text-accent-danger"
-                          : ""
-                    }
-                  >
-                    {signed(m.diff, a.digits)}
-                  </span>
-                </p>
-              </div>
+              {/* 열 칸(한 칸 10점) — 평균(50)까지는 옅게, 넘긴 칸은 진하게, 모자란 칸은 붉게 */}
+              <SegmentBar
+                value={m.score}
+                baseline={5}
+                size="md"
+                label={`${a.label} ${m.score}점`}
+              />
               <span className="text-right text-sm font-extrabold tabular-nums text-text-primary">
                 {m.score}
+              </span>
+              {/* 넓으면 옆 칸에 */}
+              <span
+                className={cn(
+                  "hidden truncate text-[11px] tabular-nums [@container(min-width:380px)]:block",
+                  diffTone,
+                )}
+              >
+                {diff}
+              </span>
+              {/* 좁으면 막대 아래 줄에 */}
+              <span
+                className={cn(
+                  "col-start-2 mt-0.5 truncate text-[11px] tabular-nums [@container(min-width:380px)]:hidden",
+                  diffTone,
+                )}
+              >
+                {diff}
               </span>
             </div>
           );
         })}
       </div>
       <p className="mt-2 text-[11px] text-text-muted">
-        솔로랭크 맞라이너 대비 · 50이면 같은 실력대와 비슷 ·{" "}
+        가운데 틈이 같은 실력대 {lineName} 평균(50) · 솔로랭크{" "}
         {set.enoughGames
           ? `라인 대결 ${set.rawGames}판`
           : `표본 부족(${set.rawGames}판) — 10판부터 믿을 만해요`}

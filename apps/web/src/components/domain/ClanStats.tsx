@@ -12,6 +12,7 @@ import {
 } from "@/components/ui";
 import { BarChart2, Trophy, Swords, TrendingUp, Users } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
+import { RecordBar } from "@/components/ui/RecordBar";
 
 // ─────────────────────────────────────────────────────────────
 // 타입 정의
@@ -111,23 +112,16 @@ function StatCard({ label, value, icon, highlight }: StatCardProps) {
 // ─────────────────────────────────────────────────────────────
 function WinRateBar({ winRate }: { winRate: number }) {
   const clampedRate = Math.min(Math.max(winRate, 0), 100);
-  const color =
-    clampedRate >= 60
-      ? "bg-accent-success"
-      : clampedRate >= 50
-      ? "bg-accent-primary"
-      : clampedRate >= 40
-      ? "bg-accent-gold"
-      : "bg-accent-danger";
-
   return (
     <div className="flex items-center gap-2">
-      <div className="w-16 h-1.5 bg-bg-tertiary rounded-full overflow-hidden">
-        <div
-          className={`h-full rounded-full transition-all duration-500 ${color}`}
-          style={{ width: `${clampedRate}%` }}
-        />
-      </div>
+      {/* 파랑이 차지한 만큼이 승률 */}
+      <RecordBar
+        wins={clampedRate}
+        losses={100 - clampedRate}
+        size="xs"
+        className="w-16"
+        label={`승률 ${clampedRate.toFixed(1)}%`}
+      />
       <span className="text-xs text-text-secondary w-10 text-right">
         {clampedRate.toFixed(1)}%
       </span>

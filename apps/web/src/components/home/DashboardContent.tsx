@@ -59,6 +59,7 @@ import { cn } from "@/lib/utils";
 import { useGamePrefix, useLastGamePrefix } from "@/hooks/useCurrentGame";
 import { gameFromSlug, getGame, type GameTitle } from "@nexus/types";
 import { roomPath } from "@/lib/room-links";
+import { RecordBar } from "@/components/ui/RecordBar";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Types
@@ -868,12 +869,12 @@ function MyStatsCard({
                   </p>
                 </div>
               </div>
-              <div className="mt-4 h-1.5 overflow-hidden rounded-full bg-white/[0.04]">
-                <div
-                  className="h-full rounded-full bg-gradient-to-r from-violet-500 to-cyan-400 transition-all duration-500"
-                  style={{ width: `${stats?.gamesPlayed ? winRate : 0}%` }}
-                />
-              </div>
+              {/* 위 「승 / 패」 숫자를 그대로 한 줄로 — 기록이 없으면 옅은 빈 줄 */}
+              <RecordBar
+                wins={stats?.gamesPlayed ? (stats.wins ?? 0) : 0}
+                losses={stats?.gamesPlayed ? (stats.losses ?? 0) : 0}
+                className="mt-4"
+              />
               <p className="mt-2 text-[10px] text-text-tertiary">
                 {stats?.gamesPlayed
                   ? `${stats.participations}회 참가 · 총 ${stats.gamesPlayed}경기 기록`
