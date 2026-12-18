@@ -44,6 +44,7 @@ import { useRefreshSummonerFeed } from "@/components/matches/summoner-feed";
 import { SummonerBoard } from "@/components/matches/SummonerBoard";
 import { AdSlotCard } from "@/components/ads/AdSlot";
 import { useDesktopMode } from "@/hooks/useDesktopMode";
+import { useWindowActive } from "@/hooks/useWindowActive";
 import { SummonerHeader } from "@/components/matches/SummonerHeader";
 import {
   useRecentStats,
@@ -87,6 +88,9 @@ interface FetchStatusResponse {
     computedAt: string | null;
   }>;
 }
+
+/** 「게임 중」 확인 간격 — 한 번에 Riot 관전 API 한 번이라 1분으로 둔다(예전 30초) */
+const LIVE_GAME_POLL_MS = 60_000;
 
 export default function SummonerStatsPage() {
   // 소환사 검색·챔피언 기록은 롤 전용 개념이다. 다른 게임 주소에서는 404.
@@ -241,16 +245,28 @@ export default function SummonerStatsPage() {
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
 
-  // 라이브 게임 조회 (30초 폴링)
-  // staleTime을 폴링 간격과 동일하게 설정 — 탭 복귀 시 중복 요청 방지
-  const { data: liveGameData } = useQuery({
+  // 「게임 중」 확인 — 이 창을 보고 있을 때만 1분마다.
+  // 한 번에 Riot 관전 API 를 한 번 쓴다. 창을 켜 둔 채 자리를 비우면(앱 창은 뒤에 있어도
+  // 「보이는 창」이다) 끝없이 돌던 것을, 포커스가 없으면 멈추고 돌아오면 바로 한 번 본다.
+  const windowActive = useWindowActive();
+  const {
+    data: liveGameData,
+    dataUpdatedAt: liveCheckedAt,
+    refetch: refetchLiveGame,
+  } = useQuery({
     queryKey: ["liveGame", gameName, tagLine],
     queryFn: () => riotApi.getLiveGame(gameName, tagLine),
-    staleTime: 30_000,
-    refetchInterval: 30_000,
+    staleTime: LIVE_GAME_POLL_MS,
+    refetchInterval: windowActive ? LIVE_GAME_POLL_MS : false,
     retry: false,
     enabled: !!summoner,
   });
+  useEffect(() => {
+    // 처음 한 번은 위 조회가 알아서 한다(liveCheckedAt 0). 돌아왔는데 마지막 확인이 오래됐을 때만.
+    if (!windowActive || liveCheckedAt === 0) return;
+    if (Date.now() - liveCheckedAt < LIVE_GAME_POLL_MS) return;
+    void refetchLiveGame({ cancelRefetch: false });
+  }, [windowActive, liveCheckedAt, refetchLiveGame]);
 
   // Nexus 유저 ID 조회
   const { data: nexusUser } = useQuery({
