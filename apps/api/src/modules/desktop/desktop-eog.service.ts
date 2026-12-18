@@ -598,7 +598,10 @@ export class DesktopEogService {
     return [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
   }
 
-  /** 승패는 방장 입력이 기준 — 결과창과 다르면 기록만 남긴다 */
+  /**
+   * 결과창과 입력된 승패가 다르면 기록을 남긴다. 고치는 일은 여기서 하지 않는다 —
+   * 방장 결과창으로 공식 전적을 만들 때(saveMatchData)와 Riot 기록이 붙을 때 대조해 고친다.
+   */
   private warnIfWinnerDiffers(match: EogCandidate, eog: EogDto) {
     if (!match.winnerId) return;
     const eogWinner = this.teamOf(

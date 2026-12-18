@@ -16,6 +16,7 @@ import { RankingService } from "../ranking/ranking.service";
 import { normalizeRiotPosition } from "./position-normalizer";
 import { applyAutoMvpAce } from "./auto-mvp.util";
 import { MAX_COLLECT_ATTEMPTS } from "./match-collect.constants";
+import { MatchWinnerCorrectionService } from "../match-result/match-winner-correction.service";
 
 type CrossrefExpectedMember = {
   puuid: string;
@@ -153,6 +154,7 @@ export class MatchDataCollectionService {
     @Optional() private readonly rankingService?: RankingService,
     @Optional() private readonly matchMedals?: MatchMedalService,
     @Optional() private readonly spectatorService?: RiotSpectatorService,
+    @Optional() private readonly corrections?: MatchWinnerCorrectionService,
   ) {}
 
   private buildExpectedMembers(match: any): CrossrefExpectedMember[] {
@@ -386,7 +388,7 @@ export class MatchDataCollectionService {
   }
 
   /**
-   * 조건: 경기 종료 · 아직 공식 전적 없음 · 방장 결과창 · 원본 기록 79개 · 결과창 승리 팀 = 입력된 승리 팀.
+   * 조건: 경기 종료 · 아직 공식 전적 없음 · 방장 결과창 · 원본 기록 79개.
    * 저장은 Riot 기록과 같은 흐름(saveMatchData) — 참가자 과반·팀 배치 검사를 그대로 거친다.
    */
   private async promoteClientRecord(match: any): Promise<boolean> {
@@ -405,17 +407,9 @@ export class MatchDataCollectionService {
     ) {
       return false;
     }
-    const blueTeamId = match.blueSideTeamId ?? match.teamAId;
-    const redTeamId =
-      blueTeamId === match.teamAId ? match.teamBId : match.teamAId;
-    const clientWinner =
-      provisional.winnerSide === "blue" ? blueTeamId : redTeamId;
-    if (!match.winnerId || clientWinner !== match.winnerId) {
-      this.logger.warn(
-        `[clientRecord] 결과창 승리 팀(${clientWinner})과 입력된 승리 팀(${match.winnerId})이 달라 공식 전적을 만들지 않음 matchId=${match.id}`,
-      );
-      return false;
-    }
+    // 결과창 승리 팀이 입력된 승패와 달라도 전적은 만든다 — 예전에는 여기서 버려서, 잘못 누른
+    // 승패 때문에 받아 온 전적이 사라졌다. 승패는 저장할 때 결과창 쪽으로 대조해 고친다
+    // (saveMatchData → reconcileWinner, 사용자 결정 2026-12-18).
     try {
       await this.saveMatchData(
         match.id,
@@ -801,6 +795,15 @@ export class MatchDataCollectionService {
         });
       });
 
+      // 기록의 승리 팀을 입력된 승패와 대조한다 — 다르면 기록을 따라 고친다.
+      // 메달 정산(승리 메달은 승리 팀 기준)보다 먼저 맞춰 둔다.
+      await this.reconcileWinner(
+        matchId,
+        matchData,
+        nexusTeamOf,
+        client ? "client" : "riot",
+      );
+
       // Riot 기록이 확인됐다 — Riot 확인·MVP·ACE 메달 정산
       this.matchMedals?.settleMatchQuietly(matchId);
 
@@ -838,6 +841,37 @@ export class MatchDataCollectionService {
     } catch (error) {
       this.logger.error(`Error saving match data for match ${matchId}:`, error);
       throw error;
+    }
+  }
+
+  /**
+   * 기록의 승리 진영(100/200)을 넥서스 팀으로 바꿔 입력된 승패와 대조한다.
+   * 승리 팀이 정확히 하나가 아니거나 중단된 게임(Abort_*)이면 승패 근거로 쓰지 않는다.
+   * 대조가 실패해도 전적 저장은 이미 끝났으므로 경고만 남긴다.
+   */
+  private async reconcileWinner(
+    matchId: string,
+    matchData: MatchDto,
+    nexusTeamOf: (riotTeamId: number) => string,
+    source: "riot" | "client",
+  ): Promise<void> {
+    if (!this.corrections) return;
+    const endOfGame = (matchData.info as { endOfGameResult?: string })
+      .endOfGameResult;
+    if (endOfGame && endOfGame.startsWith("Abort")) return;
+    const winners = (matchData.info.teams ?? []).filter((team) => team.win);
+    if (winners.length !== 1) return;
+
+    try {
+      await this.corrections.reconcileWithRecord(
+        matchId,
+        nexusTeamOf(winners[0].teamId),
+        source,
+      );
+    } catch (error) {
+      this.logger.warn(
+        `[resultCheck] 승패 대조 실패 matchId=${matchId}: ${String(error)}`,
+      );
     }
   }
 

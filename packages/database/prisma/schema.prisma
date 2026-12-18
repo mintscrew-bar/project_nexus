@@ -893,6 +893,9 @@ model Match {
   provisionalReceivedAt DateTime?
   /// 공식 전적 출처 — "riot"(Riot 기록) | "client"(방장 넥서스 앱 롤 결과창, 나중에 Riot 이 덮어씀) | null(옛 판)
   dataSource            String?
+  /// 기록(Riot·방장 결과창)의 승리 팀을 입력된 승패와 대조한 결과 (2026-12-18) — 달랐던 판에만 남는다.
+  /// { state: "corrected"(자동으로 고침) | "conflict"(대진이 이미 넘어가 못 고침), source: "riot" | "client", at, from, to, reason? }
+  resultCheck           Json?
   // 전적 수집 재시도 추적.
   // 계속 실패하는 매치가 복구 큐(최신 20개)를 점유해 이전 미수집 경기가 영영
   // 처리되지 못하는 것을 막는다. 실패할수록 지수 백오프로 뒤로 미루고,

@@ -86,11 +86,17 @@ describe("MatchDataCollectionService.saveFromClient", () => {
     ],
     ["이미 공식 전적 있음", { dataCollected: true }],
     ["경기가 안 끝남", { status: "IN_PROGRESS" }],
-    ["승패 입력과 결과창이 다름", { winnerId: "B" }],
   ])("%s이면 만들지 않는다", async (_label, override) => {
     const { service, save } = make(match(override));
     await expect(service.saveFromClient("m1")).resolves.toBe(false);
     expect(save).not.toHaveBeenCalled();
+  });
+
+  it("승패 입력과 결과창이 달라도 전적을 만든다 — 승패는 저장 때 결과창 쪽으로 대조해 고친다", async () => {
+    // 예전에는 여기서 전적을 버렸다. 잘못 누른 승패 때문에 받아 온 전적이 사라졌다.
+    const { service, save } = make(match({ winnerId: "B" }));
+    await expect(service.saveFromClient("m1")).resolves.toBe(true);
+    expect(save).toHaveBeenCalled();
   });
 
   it("옛 앱(기록 79개 없음) 결과창은 임시로만", async () => {

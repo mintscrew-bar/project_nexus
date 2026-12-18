@@ -16,6 +16,7 @@ import { DiscordVoiceService } from "../discord/discord-voice.service";
 import { NotificationModule } from "../notification/notification.module";
 import { RankingModule } from "../ranking/ranking.module";
 import { PublicMatchController } from "./public-match.controller";
+import { MatchResultModule } from "../match-result/match-result.module";
 
 @Module({
   imports: [
@@ -25,6 +26,8 @@ import { PublicMatchController } from "./public-match.controller";
     NotificationModule,
     RankingModule,
     MedalModule,
+    // 전적이 붙을 때 기록의 승리 팀과 입력된 승패를 대조해 고친다
+    MatchResultModule,
   ],
   controllers: [MatchController, PublicMatchController],
   providers: [

@@ -13,6 +13,7 @@ import { ClientErrorLogController } from "./client-error-log.controller";
 import { AdminMatchEditService } from "./admin-match-edit.service";
 import { RankingModule } from "../ranking/ranking.module";
 import { MedalModule } from "../medal/medal.module";
+import { MatchResultModule } from "../match-result/match-result.module";
 
 @Module({
   imports: [
@@ -25,6 +26,7 @@ import { MedalModule } from "../medal/medal.module";
     // 내전 기록 정정(삭제·승패 수정) 뒤 전적 재계산·메달 회수에 쓴다
     RankingModule,
     MedalModule,
+    MatchResultModule,
   ],
   controllers: [AdminController, ClientErrorLogController],
   providers: [

@@ -1,6 +1,7 @@
 import { BadRequestException } from "@nestjs/common";
 import { AdminAction, MedalReason } from "@nexus/database";
 import { AdminMatchEditService } from "./admin-match-edit.service";
+import { MatchWinnerCorrectionService } from "../match-result/match-winner-correction.service";
 
 /**
  * 관리자 내전 기록 정정(무효 매치 삭제·승패 수정).
@@ -73,8 +74,14 @@ describe("AdminMatchEditService", () => {
       prisma,
       ranking,
       matchMedals,
-      medalService,
       tasks,
+      // 승패 수정의 실제 처리는 공용 서비스가 한다 — 같은 가짜로 진짜를 만들어 끝까지 본다
+      new MatchWinnerCorrectionService(
+        prisma,
+        ranking,
+        matchMedals,
+        medalService,
+      ),
     );
   };
 
