@@ -528,9 +528,11 @@ export default function RiotMatchList({
                     </div>
                   </div>
 
-                  {/* 특수 태그 행 (멀티킬·무결점·퍼스트) — 태그 있을 때만 표시 */}
+                  {/* 특수 태그 행 (멀티킬·무결점·퍼스트) — 태그 있을 때만 표시.
+                      두 팀 명단이 보이는 폭에서는 윗줄 높이를 명단(다섯 줄)이 정해 초상화 아래가 빈다 —
+                      그 빈 자리로 끌어올려 초상화 바로 밑에 붙인다 */}
                   {achievementTags.length > 0 && (
-                    <div className="flex flex-wrap gap-1 mt-1.5">
+                    <div className="flex flex-wrap gap-1 mt-1.5 [@container(min-width:700px)]:-mt-3">
                       {achievementTags.map((tag) => (
                         <span
                           key={tag.label}
