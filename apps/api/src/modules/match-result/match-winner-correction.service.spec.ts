@@ -48,6 +48,7 @@ describe("MatchWinnerCorrectionService.reconcileWithRecord", () => {
         findUnique: jest.fn().mockResolvedValue({ ...baseMatch, ...match }),
         count: jest.fn().mockResolvedValue(0),
         update: jest.fn(),
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
       },
       matchSeries: { update: jest.fn() },
       matchRosterSnapshot: { findMany: jest.fn().mockResolvedValue(roster) },
@@ -78,7 +79,7 @@ describe("MatchWinnerCorrectionService.reconcileWithRecord", () => {
       service.reconcileWithRecord("m1", "team-a", "riot"),
     ).resolves.toBe("same");
 
-    expect(prisma.match.update).not.toHaveBeenCalled();
+    expect(prisma.match.updateMany).not.toHaveBeenCalled();
     expect(ranking.updateRanking).not.toHaveBeenCalled();
     expect(notifications.create).not.toHaveBeenCalled();
   });
@@ -90,8 +91,9 @@ describe("MatchWinnerCorrectionService.reconcileWithRecord", () => {
       service.reconcileWithRecord("m1", "team-b", "riot"),
     ).resolves.toBe("corrected");
 
-    expect(prisma.match.update).toHaveBeenCalledWith({
-      where: { id: "m1" },
+    expect(prisma.match.updateMany).toHaveBeenCalledWith({
+      // 읽은 승패 그대로일 때만 바꾼다(동시에 두 번 고치지 않게)
+      where: { id: "m1", winnerId: "team-a", winnerIdSnapshot: "team-a" },
       data: expect.objectContaining({
         winnerId: "team-b",
         winnerIdSnapshot: "team-b",
@@ -122,14 +124,29 @@ describe("MatchWinnerCorrectionService.reconcileWithRecord", () => {
       service.reconcileWithRecord("m1", "team-b", "client"),
     ).resolves.toBe("corrected");
 
-    expect(prisma.match.update).toHaveBeenCalledWith({
-      where: { id: "m1" },
+    expect(prisma.match.updateMany).toHaveBeenCalledWith({
+      where: { id: "m1", winnerId: null, winnerIdSnapshot: "team-a" },
       data: expect.objectContaining({
         winnerId: null,
         winnerIdSnapshot: "team-b",
         winnerName: "B 팀",
       }),
     });
+  });
+
+  it("그 사이 다른 요청이 승패를 바꿨으면 메달·랭킹을 건드리지 않고 멈춘다", async () => {
+    setup();
+    prisma.match.updateMany.mockResolvedValue({ count: 0 });
+
+    await expect(
+      service.reconcileWithRecord("m1", "team-b", "riot"),
+    ).rejects.toThrow("다른 요청이 방금");
+
+    expect(medalService.record).not.toHaveBeenCalled();
+    expect(ranking.updateRanking).not.toHaveBeenCalled();
+    expect(notifications.create).not.toHaveBeenCalled();
+    // 불일치 표시도 남기지 않는다 — 대진 문제로 막힌 것이 아니다
+    expect(prisma.match.update).not.toHaveBeenCalled();
   });
 
   it("승자가 이미 다음 라운드에 올라갔으면 고치지 않고 불일치로 표시하고 방장에게만 알린다", async () => {
@@ -190,5 +207,6 @@ describe("MatchWinnerCorrectionService.reconcileWithRecord", () => {
       service.reconcileWithRecord("m1", "team-x", "riot"),
     ).resolves.toBe("skipped");
     expect(prisma.match.update).not.toHaveBeenCalled();
+    expect(prisma.match.updateMany).not.toHaveBeenCalled();
   });
 });

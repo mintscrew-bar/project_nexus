@@ -3,6 +3,7 @@ import { Module } from "@nestjs/common";
 import { MatchController } from "./match.controller";
 import { MatchService } from "./match.service";
 import { MatchGateway } from "./match.gateway";
+import { MatchResultFlowService } from "./match-result-flow.service";
 import { MatchDataCollectionService } from "./match-data-collection.service";
 import { MatchBracketService } from "./match-bracket.service";
 import { MatchAdvancementService } from "./match-advancement.service";
@@ -33,6 +34,7 @@ import { MatchResultModule } from "../match-result/match-result.module";
   providers: [
     MatchService,
     MatchGateway,
+    MatchResultFlowService,
     MatchDataCollectionService,
     MatchBracketService,
     MatchAdvancementService,
@@ -50,6 +52,7 @@ import { MatchResultModule } from "../match-result/match-result.module";
   exports: [
     MatchService,
     MatchGateway,
+    MatchResultFlowService,
     MatchDataCollectionService,
     MatchBracketService,
     MatchAdvancementService,

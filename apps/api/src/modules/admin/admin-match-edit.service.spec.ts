@@ -52,6 +52,7 @@ describe("AdminMatchEditService", () => {
         count: jest.fn().mockResolvedValue(0),
         delete: jest.fn(),
         update: jest.fn(),
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
       },
       matchSeries: { update: jest.fn() },
       matchRosterSnapshot: { findMany: jest.fn().mockResolvedValue(roster) },
@@ -154,8 +155,8 @@ describe("AdminMatchEditService", () => {
 
       const result = await service.changeWinner("m1", "B", "admin-1", "반대");
 
-      expect(prisma.match.update).toHaveBeenCalledWith({
-        where: { id: "m1" },
+      expect(prisma.match.updateMany).toHaveBeenCalledWith({
+        where: { id: "m1", winnerId: "team-a", winnerIdSnapshot: "team-a" },
         data: {
           winnerId: "team-b",
           winnerIdSnapshot: "team-b",

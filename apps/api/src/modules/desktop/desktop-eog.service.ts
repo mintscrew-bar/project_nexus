@@ -5,6 +5,8 @@ import { MatchGateway } from "../match/match.gateway";
 import { pickMvpAce } from "../match/auto-mvp.util";
 import { DataDragonService } from "../riot/data-dragon.service";
 import { MatchDataCollectionService } from "../match/match-data-collection.service";
+import { MatchResultFlowService } from "../match/match-result-flow.service";
+import { hasFullClientStats, type ClientEog } from "../match/client-match-dto";
 import type { EogDto, EogPlayerDto } from "./dto/eog.dto";
 import { isStatMap } from "./dto/eog.dto";
 
@@ -12,6 +14,8 @@ import { isStatMap } from "./dto/eog.dto";
 const MATCH_WINDOW_MS = 30 * 60_000;
 /** 동시에 들어온 결과끼리 조건부 쓰기가 엇갈리면 다시 읽어 판단하는 횟수 */
 const WRITE_ATTEMPTS = 3;
+/** 결과창으로 경기를 자동 종료하는 최소 게임 길이(초) — 사설방은 15분 전 항복이 없어 정상 판은 이보다 길다 */
+const AUTO_FINISH_MIN_GAME_SECONDS = 10 * 60;
 
 /** 경기 찾기·임시 결과 만들기에 쓰는 공통 모양 — 진행 중 경기와 끝난 경기를 같은 모양으로 맞춘다 */
 interface EogCandidate {
@@ -128,6 +132,7 @@ export class DesktopEogService {
     private readonly matchGateway: MatchGateway,
     private readonly ddragon: DataDragonService,
     private readonly matchData: MatchDataCollectionService,
+    private readonly resultFlow: MatchResultFlowService,
   ) {}
 
   /** 챔피언 번호가 있는 선수는 이름을 아이콘 이름으로 바꾼 사본 — 번호가 하나도 없으면 그대로 */
@@ -223,6 +228,10 @@ export class DesktopEogService {
       if (written.count === 0) continue;
 
       this.warnIfWinnerDiffers(match, eog);
+      // 방장 결과창이 승패 입력보다 먼저 왔다 — 그 승리 팀으로 경기를 끝낸다(손 입력 없이).
+      if (byHost && match.status === MatchStatus.IN_PROGRESS) {
+        await this.autoFinish(match, eog, ownerUserId);
+      }
       // 이미 끝난 경기에 방장 결과창이 왔으면 공식 전적을 만든다(코드 없는 사설방도 전적이 채워지게).
       // 진행 중이면 승패 입력 때 수집 흐름이 만든다.
       if (byHost && match.status === MatchStatus.COMPLETED) {
@@ -596,6 +605,49 @@ export class DesktopEogService {
       if (team) counts.set(team, (counts.get(team) ?? 0) + 1);
     }
     return [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
+  }
+
+  /**
+   * 방장 결과창으로 진행 중인 경기를 끝낸다(사용자 결정 2026-12-18: 결과창이 먼저 오면 자동).
+   *
+   * 끝내는 조건 — 하나라도 아니면 그냥 두고, 지금처럼 손으로 입력한다.
+   * - 공식 전적으로 쓸 수 있는 결과창(승리 팀 하나·핵심 기록·KDA 일치, hasFullClientStats)
+   * - 게임 길이 10분 이상 — 문제가 생겨 다 같이 나온 판(다시 하는 판)으로 경기를 끝내지 않게
+   * - 이긴 쪽·진 쪽 선수가 서로 다른 넥서스 팀으로 맞춰진다
+   * 기록은 결과창을 보낸 방장 이름으로 한다 — 권한·대진 진행·알림이 손 입력과 같은 길을 탄다.
+   * 실패해도(누가 방금 손으로 입력했다 등) 결과창 처리는 계속한다.
+   */
+  private async autoFinish(
+    match: EogCandidate,
+    eog: EogDto,
+    hostUserId: string,
+  ): Promise<void> {
+    if (eog.gameLengthSeconds < AUTO_FINISH_MIN_GAME_SECONDS) return;
+    if (!hasFullClientStats(eog as unknown as ClientEog)) return;
+
+    const lookup = rosterLookup(match.roster);
+    const winner = this.teamOf(
+      eog.teams.find((t) => t.isWinning)?.players ?? [],
+      lookup,
+    );
+    const loser = this.teamOf(
+      eog.teams.find((t) => !t.isWinning)?.players ?? [],
+      lookup,
+    );
+    if (!winner || !loser || winner === loser) return;
+
+    try {
+      await this.resultFlow.report(hostUserId, match.id, winner, {
+        auto: "client",
+      });
+      this.logger.log(
+        `[eog] 방장 결과창으로 경기 자동 종료 match=${match.id} winner=${winner}`,
+      );
+    } catch (error) {
+      this.logger.warn(
+        `[eog] 결과창 자동 종료 실패 match=${match.id}: ${String(error)}`,
+      );
+    }
   }
 
   /**

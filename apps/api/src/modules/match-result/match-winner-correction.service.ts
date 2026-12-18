@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
   Logger,
   NotFoundException,
@@ -217,13 +218,24 @@ export class MatchWinnerCorrectionService {
         : `${SOURCE_LABEL[by.source]}과 입력된 승패가 달라 자동 수정`;
 
     await this.prisma.$transaction(async (tx) => {
-      await tx.match.update({
-        where: { id: matchId },
+      // 읽은 승패 그대로일 때만 바꾼다. 같은 판을 두 요청이 동시에 고치면(수집 재시도가 겹치거나
+      // 관리자 수정과 겹칠 때) 둘 다 통과해 승리 메달을 두 번 옮기게 된다 — 뒤에 온 쪽은 여기서 멈춘다.
+      const changed = await tx.match.updateMany({
+        where: {
+          id: matchId,
+          winnerId: match.winnerId,
+          winnerIdSnapshot: match.winnerIdSnapshot,
+        },
         data: {
           ...next,
           ...(by.kind === "record" || match.resultCheck ? { resultCheck } : {}),
         },
       });
+      if (changed.count === 0) {
+        throw new ConflictException(
+          "다른 요청이 방금 이 경기의 승패를 바꿨습니다. 다시 확인해 주세요.",
+        );
+      }
       // 단판 시리즈는 시리즈 승자도 같이 맞춘다(다전제는 assertMatchNotAdvanced 에서 막는다).
       if (match.seriesId && next.winnerId) {
         await tx.matchSeries.update({

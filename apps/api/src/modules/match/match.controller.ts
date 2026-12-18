@@ -13,6 +13,7 @@ import { Throttle } from "@nestjs/throttler";
 import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard";
 import { CurrentUser } from "../auth/decorators/current-user.decorator";
 import { MatchService } from "./match.service";
+import { MatchResultFlowService } from "./match-result-flow.service";
 import { MatchGateway } from "./match.gateway";
 import {
   UserMatchesQueryDto,
@@ -26,6 +27,7 @@ export class MatchController {
   constructor(
     private readonly matchService: MatchService,
     private readonly matchGateway: MatchGateway,
+    private readonly resultFlow: MatchResultFlowService,
   ) {}
 
   // ========================================
@@ -124,47 +126,8 @@ export class MatchController {
     @Param("id") matchId: string,
     @Body() body: ReportMatchResultDto,
   ) {
-    const result = await this.matchService.reportMatchResult(
-      userId,
-      matchId,
-      body.winnerId,
-    );
-
-    // Emit match result to all clients
-    this.matchGateway.emitMatchResult(matchId, { winnerId: body.winnerId });
-    if (result.roomId) {
-      this.matchGateway.emitBroadcastControl(result.roomId, {
-        focusMatchId: matchId,
-      });
-    }
-
-    // 다전제 진행 상황을 대진표에 알린다 (스코어 갱신 / 다음 세트 안내).
-    if (result.series && result.roomId) {
-      this.matchGateway.emitSeriesUpdate(result.roomId, result.series);
-    }
-
-    // 진출했거나(준결승 → 결승) 다음 세트가 새로 생겼으면 대진표를 갱신한다.
-    if (
-      (result.bracketAdvanced || result.series?.nextMatchId) &&
-      result.roomId
-    ) {
-      const updatedMatches = await this.matchService.getRoomMatches(
-        result.roomId,
-      );
-      this.matchGateway.emitBracketUpdate(result.roomId, {
-        matches: updatedMatches,
-      });
-    }
-
-    // If tournament is completed, emit tournament completion event
-    if (result.tournamentCompleted) {
-      const match = await this.matchService.findById(matchId);
-      if (match?.roomId) {
-        await this.matchGateway.emitTournamentCompleted(match.roomId);
-      }
-    }
-
-    return result;
+    // 기록 뒤 알림(경기 화면·대진표·방송·대회 종료)까지 한곳에서 — 결과창 자동 종료와 같이 쓴다
+    return this.resultFlow.report(userId, matchId, body.winnerId);
   }
 
   // ========================================

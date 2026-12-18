@@ -142,18 +142,93 @@ describe("DesktopEogService", () => {
       emitMatchResult: jest.fn().mockResolvedValue(undefined),
       emitBracketRefresh: jest.fn(),
     };
+    const resultFlow = { report: jest.fn().mockResolvedValue({}) };
     return {
       prisma,
       gateway,
       matchData,
+      resultFlow,
       service: new DesktopEogService(
         prisma as never,
         gateway as never,
         ddragon as never,
         matchData as never,
+        resultFlow as never,
       ),
     };
   };
+
+  describe("방장 결과창이 승패 입력보다 먼저 오면 자동으로 경기를 끝낸다", () => {
+    // 공식 전적으로 쓸 수 있는 결과창 — 선수마다 원본 기록(핵심 7개)이 있고 KDA 가 맞는다
+    const fullEog = (over: any = {}) => {
+      const base = eog();
+      return {
+        ...base,
+        teams: base.teams.map((team) => ({
+          ...team,
+          players: team.players.map((p) => ({
+            ...p,
+            stats: {
+              CHAMPIONS_KILLED: p.kills,
+              NUM_DEATHS: p.deaths,
+              ASSISTS: p.assists,
+              GOLD_EARNED: p.goldEarned,
+              MINIONS_KILLED: p.cs,
+              TOTAL_DAMAGE_DEALT_TO_CHAMPIONS: p.damageToChampions,
+              LEVEL: 15,
+            },
+          })),
+        })),
+        ...over,
+      };
+    };
+
+    it("결과창 승리 팀(puuid-0..4 = T-A)으로 방장 이름으로 결과를 기록한다", async () => {
+      const { service, resultFlow } = make([], [live()]);
+
+      await expect(service.record("u0", fullEog(), NOW)).resolves.toEqual({
+        matched: true,
+        matchId: "m1",
+      });
+
+      expect(resultFlow.report).toHaveBeenCalledWith("u0", "m1", "T-A", {
+        auto: "client",
+      });
+    });
+
+    it("참가자 앱이 보낸 결과창으로는 끝내지 않는다 — 방장 결과창만", async () => {
+      const { service, resultFlow } = make([], [live()]);
+      await service.record("u3", fullEog(), NOW);
+      expect(resultFlow.report).not.toHaveBeenCalled();
+    });
+
+    it("10분이 안 된 게임(다시 하려고 나온 판)으로는 끝내지 않는다", async () => {
+      const { service, resultFlow } = make([], [live()]);
+      await service.record("u0", fullEog({ gameLengthSeconds: 240 }), NOW);
+      expect(resultFlow.report).not.toHaveBeenCalled();
+    });
+
+    it("원본 기록이 없는 결과창(옛 앱)으로는 끝내지 않는다", async () => {
+      const { service, resultFlow } = make([], [live()]);
+      await service.record("u0", eog(), NOW);
+      expect(resultFlow.report).not.toHaveBeenCalled();
+    });
+
+    it("이미 끝난 경기는 다시 끝내지 않는다(대조는 전적 저장 때 한다)", async () => {
+      const { service, resultFlow } = make([candidate()]);
+      await service.record("u0", fullEog(), NOW);
+      expect(resultFlow.report).not.toHaveBeenCalled();
+    });
+
+    it("자동 종료가 실패해도 결과창은 받은 것으로 답한다(손 입력으로 끝내면 된다)", async () => {
+      const { service, resultFlow } = make([], [live()]);
+      resultFlow.report.mockRejectedValue(new Error("이미 입력됨"));
+      await expect(service.record("u0", fullEog(), NOW)).resolves.toEqual({
+        matched: true,
+        matchId: "m1",
+      });
+    });
+  });
   const written = (prisma: any) => prisma.match.updateMany.mock.calls[0]?.[0];
 
   it("진행 중 경기는 스냅샷 없이 현재 방장·팀으로 맞춰 저장(승패 입력 전 도착)", async () => {

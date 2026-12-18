@@ -8,6 +8,8 @@ import { DesktopResultService } from "./desktop-result.service";
 import { PrismaService } from "../prisma/prisma.service";
 import { MatchGateway } from "../match/match.gateway";
 import { MatchDataCollectionService } from "../match/match-data-collection.service";
+import { MatchResultFlowService } from "../match/match-result-flow.service";
+import { MatchModule } from "../match/match.module";
 import { BroadcastService } from "../broadcast/broadcast.service";
 import { DataDragonService } from "../riot/data-dragon.service";
 import { RiotModule } from "../riot/riot.module";
@@ -42,6 +44,9 @@ describe("DesktopModule 구성", () => {
     expect(Reflect.getMetadata("exports", BroadcastModule)).toContain(
       LiveDraftService,
     );
+    expect(Reflect.getMetadata("exports", MatchModule)).toContain(
+      MatchResultFlowService,
+    );
     const moduleRef = await Test.createTestingModule({
       controllers: [DesktopController],
       providers: [
@@ -49,6 +54,8 @@ describe("DesktopModule 구성", () => {
         { provide: PrismaService, useValue: {} },
         { provide: MatchGateway, useValue: {} },
         { provide: MatchDataCollectionService, useValue: {} },
+        // 방장 결과창 자동 종료 — MatchModule 이 내보낸다
+        { provide: MatchResultFlowService, useValue: {} },
         { provide: BroadcastService, useValue: {} },
         { provide: LiveDraftService, useValue: {} },
         { provide: LiveGameService, useValue: {} },

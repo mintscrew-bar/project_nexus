@@ -992,7 +992,11 @@ export class MatchGateway implements OnGatewayConnection, OnGatewayDisconnect {
     }
   }
 
-  async emitMatchResult(matchId: string, data: { winnerId: string }) {
+  /** @param data.auto 방장 결과창으로 자동 종료된 경기면 "client" */
+  async emitMatchResult(
+    matchId: string,
+    data: { winnerId: string; auto?: "client" },
+  ) {
     // Emit to individual match room
     this.server.to(`match:${matchId}`).emit("match-result", data);
 
@@ -1003,6 +1007,7 @@ export class MatchGateway implements OnGatewayConnection, OnGatewayDisconnect {
         this.server.to(`bracket:${match.roomId}`).emit("match-result", {
           matchId,
           winnerId: data.winnerId,
+          ...(data.auto ? { auto: data.auto } : {}),
         });
       }
     } catch {
