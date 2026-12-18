@@ -1,7 +1,7 @@
 "use client";
 
 import { userProfilePath } from "@/lib/profile-routes";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useGamePrefix } from "@/hooks/useCurrentGame";
@@ -851,18 +851,23 @@ function TeamSection({
   isLargeMatch: boolean;
   defaultExpanded: boolean;
 }) {
-  const [expanded, setExpanded] = useState(defaultExpanded);
+  // 5대5 판은 접지 않는다 — 두 팀이 접었다 펴는 묶음으로 나뉘어 있으면 상대 팀을 보려고 한 번 더
+  // 눌러야 했다(사용자 결정 2026-12-18). 인원이 많은 판(대규모 내전)만 접을 수 있게 둔다.
+  const collapsible = isLargeMatch;
+  const [open, setOpen] = useState(defaultExpanded);
+  const expanded = collapsible ? open : true;
   const agg = getTeamAggregates(participants);
+  const Header = collapsible ? "button" : "div";
 
   return (
     // 팀 묶음은 테두리 없이 — 팀색을 옅게 깐 머리 띠와 팀 사이 간격으로 나눈다(2026-11-26).
     // 팀 이름 앞의 색 점도 뺐다: 띠 바탕과 팀색 글자가 진영을 대신 보여 준다
     <div className="rounded-xl overflow-hidden bg-bg-secondary">
-      {/* Team Header (always visible, clickable in large match) */}
-      <button
-        onClick={() => setExpanded(!expanded)}
+      {/* 팀 머리 띠 — 대규모 내전에서만 눌러 접는다 */}
+      <Header
+        {...(collapsible ? { onClick: () => setOpen(!open) } : {})}
         className={`w-full flex items-center gap-2 px-4 py-3 ${
-          isLargeMatch ? "cursor-pointer hover:brightness-110" : ""
+          collapsible ? "cursor-pointer hover:brightness-110" : ""
         } transition-colors`}
         style={{ backgroundColor: `${teamColor}1f` }}
       >
@@ -880,14 +885,16 @@ function TeamSection({
         <span className="text-xs text-text-tertiary ml-2">
           {agg.kills}/{agg.deaths}/{agg.assists} · {participants.length}명
         </span>
-        <div className="ml-auto flex-shrink-0">
-          {expanded ? (
-            <ChevronUp className="h-4 w-4 text-text-tertiary" />
-          ) : (
-            <ChevronDown className="h-4 w-4 text-text-tertiary" />
-          )}
-        </div>
-      </button>
+        {collapsible && (
+          <div className="ml-auto flex-shrink-0">
+            {expanded ? (
+              <ChevronUp className="h-4 w-4 text-text-tertiary" />
+            ) : (
+              <ChevronDown className="h-4 w-4 text-text-tertiary" />
+            )}
+          </div>
+        )}
+      </Header>
 
       {/* Player List (collapsible) */}
       {expanded && (
@@ -1047,6 +1054,11 @@ function formatStat(value: number, digits?: number) {
   });
 }
 
+/** 지표 표에서 고르는 묶음 */
+type StatGroupFilter = "전체" | StatColumn["group"];
+/** 열을 전부 놓는 데 필요한 폭 — 이보다 좁으면 묶음 하나씩 보여 준다 */
+const STATS_FULL_WIDTH = 1040;
+
 function DetailStatsTable({
   teams,
   allParticipants,
@@ -1059,6 +1071,39 @@ function DetailStatsTable({
 }) {
   // 기본은 딜량 내림차순
   const [sortKey, setSortKey] = useState("damage");
+
+  // 열 11개를 다 놓으려면 1100px 가 든다. 그 자리에 펼친 상세(700~870px)에서는 표가 잘려
+  // 가로로 밀어 봐야 했다 — 틀이 좁으면 묶음(전투·시야·경제) 하나씩만 보여 준다.
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const [wrapWidth, setWrapWidth] = useState(0);
+  useEffect(() => {
+    const el = wrapRef.current;
+    if (!el) return;
+    const observer = new ResizeObserver(([entry]) =>
+      setWrapWidth(entry.contentRect.width),
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+  const narrow = wrapWidth > 0 && wrapWidth < STATS_FULL_WIDTH;
+  const [pickedGroup, setPickedGroup] = useState<StatGroupFilter | null>(null);
+  const groupFilter: StatGroupFilter =
+    pickedGroup && !(narrow && pickedGroup === "전체")
+      ? pickedGroup
+      : narrow
+        ? "전투"
+        : "전체";
+  const columns =
+    groupFilter === "전체"
+      ? STAT_COLUMNS
+      : STAT_COLUMNS.filter((column) => column.group === groupFilter);
+  const groups =
+    groupFilter === "전체"
+      ? STAT_GROUPS
+      : STAT_GROUPS.filter((group) => group.name === groupFilter);
+  const groupOptions: StatGroupFilter[] = narrow
+    ? STAT_GROUPS.map((group) => group.name as StatGroupFilter)
+    : ["전체", ...STAT_GROUPS.map((group) => group.name as StatGroupFilter)];
   const minutes = Math.max(gameDuration / 60, 1);
   const sortColumn =
     STAT_COLUMNS.find((column) => column.key === sortKey) ?? STAT_COLUMNS[0];
@@ -1072,14 +1117,44 @@ function DetailStatsTable({
   );
 
   return (
-    <div className="bg-bg-secondary border border-bg-tertiary rounded-xl overflow-hidden">
+    <div
+      ref={wrapRef}
+      className="bg-bg-secondary border border-bg-tertiary rounded-xl overflow-hidden"
+    >
+      {/* 묶음 고르기 — 좁은 틀에서는 「전체」가 없다(가로로 넘치므로) */}
+      <div
+        className="flex gap-1 px-3 pt-3"
+        role="tablist"
+        aria-label="지표 묶음"
+      >
+        {groupOptions.map((option) => (
+          <button
+            key={option}
+            type="button"
+            role="tab"
+            aria-selected={groupFilter === option}
+            onClick={() => setPickedGroup(option)}
+            className={`rounded-md px-2.5 py-1 text-xs font-bold transition-colors ${
+              groupFilter === option
+                ? "bg-bg-elevated text-text-primary"
+                : "text-text-tertiary hover:text-text-secondary"
+            }`}
+          >
+            {option}
+          </button>
+        ))}
+      </div>
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[1100px] border-collapse text-xs tabular-nums">
+        <table
+          className={`w-full border-collapse text-xs tabular-nums ${
+            groupFilter === "전체" ? "min-w-[1100px]" : ""
+          }`}
+        >
           <thead>
             {/* 묶음 머리글 */}
             <tr className="text-[10px] text-text-tertiary">
               <th className="sticky left-0 z-10 bg-bg-secondary" />
-              {STAT_GROUPS.map((group) => (
+              {groups.map((group) => (
                 <th
                   key={group.name}
                   colSpan={group.span}
@@ -1093,11 +1168,11 @@ function DetailStatsTable({
               <th className="sticky left-0 z-10 bg-bg-secondary px-4 py-2 text-left font-medium text-text-tertiary">
                 플레이어
               </th>
-              {STAT_COLUMNS.map((column, index) => {
+              {columns.map((column, index) => {
                 const active = column.key === sortKey;
                 // 묶음이 바뀌는 칸에 세로 구분선
                 const groupStart =
-                  index === 0 || STAT_COLUMNS[index - 1].group !== column.group;
+                  index === 0 || columns[index - 1].group !== column.group;
                 return (
                   <th
                     key={column.key}
@@ -1130,7 +1205,7 @@ function DetailStatsTable({
               <tbody key={team.name}>
                 <tr>
                   <td
-                    colSpan={STAT_COLUMNS.length + 1}
+                    colSpan={columns.length + 1}
                     className="px-4 pt-3 pb-1 text-[11px] font-semibold"
                     style={{ color: team.color }}
                   >
@@ -1157,13 +1232,13 @@ function DetailStatsTable({
                         />
                       </div>
                     </td>
-                    {STAT_COLUMNS.map((column, index) => {
+                    {columns.map((column, index) => {
                       const value = column.getValue(p, minutes);
                       const max = maxByKey.get(column.key) ?? 0;
                       const isTop = max > 0 && value === max;
                       const groupStart =
                         index === 0 ||
-                        STAT_COLUMNS[index - 1].group !== column.group;
+                        columns[index - 1].group !== column.group;
                       return (
                         <td
                           key={column.key}
@@ -1429,7 +1504,7 @@ function DraftOnlyView({ match }: { match: MatchDetails }) {
 const MATCH_TABS = [
   { value: "overview", label: "종합" },
   { value: "team", label: "팀 분석" },
-  { value: "detail", label: "상세 지표" },
+  { value: "detail", label: "지표" },
 ] as const;
 type MatchTab = (typeof MATCH_TABS)[number]["value"];
 
