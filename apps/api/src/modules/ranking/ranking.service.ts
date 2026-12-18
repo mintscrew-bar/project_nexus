@@ -37,6 +37,8 @@ const NOT_BOT_USER = { NOT: TEST_BOT_USER_WHERE };
 /** 점수 흐름 — 기억해 두는 시간과 한 사람당 최대 점 수 */
 const SCORE_HISTORY_TTL_MS = 2 * 60 * 1000;
 const SCORE_HISTORY_MAX = 60;
+/** 점수 흐름을 기억해 두는 사람 수 — 넘으면 가장 오래된 것부터 지운다 */
+const SCORE_HISTORY_USERS_MAX = 200;
 /** 리더보드 정렬 — 랭킹 점수 → 같으면 판수 많은 순 (ranking-rating.ts) */
 const RANKING_ORDER = [
   { score: "desc" as const },
@@ -77,6 +79,10 @@ export class RankingService implements OnApplicationBootstrap {
     string,
     { points: { at: string; score: number; win: boolean }[]; expires: number }
   >();
+  private historyMatches: {
+    matches: Promise<RatingMatch[]>;
+    expires: number;
+  } | null = null;
   /** 점수 재계산 예약 타이머 — 여러 번 불려도 한 번만 돈다 */
   private ratingRefreshTimer: NodeJS.Timeout | null = null;
   /** 재계산이 도는 중에 또 요청이 오면 끝난 뒤 한 번 더 돈다 */
@@ -711,7 +717,15 @@ export class RankingService implements OnApplicationBootstrap {
     if (cached && cached.expires > Date.now()) {
       return cached.points.slice(-limit);
     }
-    const { history } = computeRatings(await this.loadRatingMatches(), {
+    // 내전 기록이 없는 사람(없는 ID 포함)은 여기서 끝낸다 — 로그인 없이 부를 수 있는 주소라,
+    // ID 만 바꿔 가며 부르면 요청마다 내전 전체를 다시 읽고 계산하게 된다.
+    const ranking = await this.prisma.nexusRanking.findUnique({
+      where: { userId },
+      select: { totalGames: true },
+    });
+    if (!ranking || ranking.totalGames <= 0) return [];
+
+    const { history } = computeRatings(await this.ratingMatchesForHistory(), {
       historyOf: userId,
     });
     const points = history.slice(-SCORE_HISTORY_MAX).map((point) => ({
@@ -719,12 +733,37 @@ export class RankingService implements OnApplicationBootstrap {
       score: point.score,
       win: point.win,
     }));
-    if (this.scoreHistoryCache.size >= 200) this.scoreHistoryCache.clear();
+    // 가장 오래 기억한 사람부터 밀어낸다(Map 은 넣은 순서를 지킨다)
+    this.scoreHistoryCache.delete(userId);
+    while (this.scoreHistoryCache.size >= SCORE_HISTORY_USERS_MAX) {
+      const oldest = this.scoreHistoryCache.keys().next().value;
+      if (oldest === undefined) break;
+      this.scoreHistoryCache.delete(oldest);
+    }
     this.scoreHistoryCache.set(userId, {
       points,
       expires: Date.now() + SCORE_HISTORY_TTL_MS,
     });
     return points.slice(-limit);
+  }
+
+  /**
+   * 점수 흐름 계산에 쓸 내전 목록 — 잠깐 기억해 여러 사람의 조회가 한 번만 읽게 한다.
+   * 동시에 들어온 조회도 같은 읽기를 기다린다.
+   */
+  private ratingMatchesForHistory(): Promise<RatingMatch[]> {
+    const cached = this.historyMatches;
+    if (cached && cached.expires > Date.now()) return cached.matches;
+    const matches = this.loadRatingMatches();
+    this.historyMatches = {
+      matches,
+      expires: Date.now() + SCORE_HISTORY_TTL_MS,
+    };
+    // 읽기가 실패하면 실패한 결과를 기억해 두지 않는다
+    matches.catch(() => {
+      if (this.historyMatches?.matches === matches) this.historyMatches = null;
+    });
+    return matches;
   }
 
   /**

@@ -561,4 +561,57 @@ describe("RankingService", () => {
       expect(ranks).toEqual({ x: 1, y: 1, z: 3 });
     });
   });
+  describe("getUserScoreHistory — 내전 점수 흐름", () => {
+    const row = (id: string, minute: number, winner: "team-a" | "team-b") => ({
+      id,
+      completedAt: new Date(Date.UTC(2026, 10, 1, 0, minute)),
+      createdAt: new Date(Date.UTC(2026, 10, 1, 0, minute)),
+      winnerId: null,
+      winnerIdSnapshot: winner,
+      teamAId: null,
+      teamBId: null,
+      teamAIdSnapshot: "team-a",
+      teamBIdSnapshot: "team-b",
+      mvpUserId: null,
+      aceUserId: null,
+      rosterSnapshots: [
+        { userId: "u1", teamSlot: "A", assignedRole: null },
+        { userId: "u2", teamSlot: "B", assignedRole: null },
+      ],
+      participants: [],
+      commendations: [],
+    });
+
+    beforeEach(() => {
+      prisma.nexusRanking.findUnique = jest.fn(async ({ where }: any) =>
+        ["u1", "u2"].includes(where.userId) ? { totalGames: 2 } : null,
+      );
+      prisma.match.findMany.mockResolvedValue([
+        row("m1", 1, "team-a"),
+        row("m2", 2, "team-b"),
+      ]);
+    });
+
+    it("뛴 판마다의 점수를 시간순으로 돌려준다", async () => {
+      const points = await service.getUserScoreHistory("u1");
+
+      expect(points.map((p) => p.win)).toEqual([true, false]);
+      expect(points[0].score).toBeGreaterThan(points[1].score);
+      expect(points[0].at).toBe("2026-11-01T00:01:00.000Z");
+    });
+
+    it("내전 기록이 없는 유저는 내전 전체를 읽지 않고 빈 목록", async () => {
+      // 없는 ID 를 바꿔 가며 부르면 요청마다 전체 재계산이 돌던 것을 막는다
+      await expect(service.getUserScoreHistory("nobody")).resolves.toEqual([]);
+      expect(prisma.match.findMany).not.toHaveBeenCalled();
+    });
+
+    it("다른 유저를 연달아 물어도 내전 전체는 한 번만 읽는다", async () => {
+      await service.getUserScoreHistory("u1");
+      await service.getUserScoreHistory("u2");
+      await service.getUserScoreHistory("u1");
+
+      expect(prisma.match.findMany).toHaveBeenCalledTimes(1);
+    });
+  });
 });
