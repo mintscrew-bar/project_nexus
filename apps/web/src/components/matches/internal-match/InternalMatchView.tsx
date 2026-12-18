@@ -7,6 +7,8 @@ import Link from "next/link";
 import { useGamePrefix } from "@/hooks/useCurrentGame";
 import { matchApi, statsApi } from "@/lib/api-client";
 import { TeamGoldChart } from "./TeamGoldChart";
+import { MatchBuildTab } from "./MatchBuildTab";
+import { ObjectEventTimeline, TimelineGraphs } from "../MatchTimelineCharts";
 import { Button, Badge, Skeleton } from "@/components/ui";
 import {
   Clock,
@@ -86,6 +88,10 @@ interface MatchParticipant {
   totalTimeSpentDead: number;
   win: boolean;
   riotIdSnapshot?: string | null;
+  /** 일반·랭크 판의 참가자 — 넥서스 계정 연결을 따지지 않는다(「미연동」 표식 없음) */
+  external?: boolean;
+  /** 전적을 보고 있는 소환사 본인의 줄 — 옅은 강조 바탕 */
+  isFocus?: boolean;
   // 골드 차이 그래프에서 Riot 타임라인 참가자를 팀으로 나눌 때 쓴다
   puuid?: string | null;
   riotTeamId?: number | null;
@@ -140,7 +146,7 @@ function ParticipantNameLink({
 
 /** Nexus 계정과 아직 연결되지 않은 참가자 표시 */
 function UnlinkedBadge({ participant }: { participant: MatchParticipant }) {
-  if (participant.user) return null;
+  if (participant.user || participant.external) return null;
   return (
     <span
       className="px-1 py-0.5 rounded bg-bg-tertiary text-text-tertiary text-[9px] font-medium flex-shrink-0"
@@ -514,7 +520,11 @@ function PlayerRow({
     <div
       // 왼쪽 색 막대 대신 승패 색을 옅게 깐 둥근 칸 + 줄 간격으로 구분한다 (내전 기록 줄과 같은 방식)
       className={`flex items-center gap-1.5 [@container(min-width:940px)]:gap-2 px-3 py-2 rounded-xl transition-colors hover:bg-bg-elevated/50 ${
-        isWinner ? "bg-accent-success/[0.07]" : "bg-accent-danger/[0.07]"
+        participant.isFocus
+          ? "bg-accent-primary/[0.16]"
+          : isWinner
+            ? "bg-accent-success/[0.07]"
+            : "bg-accent-danger/[0.07]"
       }`}
     >
       {/* Champion + Level */}
@@ -1498,19 +1508,34 @@ function DraftOnlyView({ match }: { match: MatchDetails }) {
 
 /**
  * 펼친 내전 전적의 탭.
- * 정보가 한 줄로 쌓여 너무 길어져서(2026-11-04 운영자 요청) 세 갈래로 나눴다.
+ * 정보가 한 줄로 쌓여 너무 길어져서(2026-11-04 운영자 요청) 탭으로 나눴다.
+ * 2026-12-18: 일반·랭크 상세도 이 화면을 쓴다 — 종합 / 빌드 / 팀 분석 / 지표 네 탭으로 합쳤다.
  * 스코어보드는 탭 위에 항상 보이고, 탭과 내용은 스코어보드와 한 카드로 묶는다.
  */
 const MATCH_TABS = [
   { value: "overview", label: "종합" },
+  { value: "build", label: "빌드" },
   { value: "team", label: "팀 분석" },
   { value: "detail", label: "지표" },
 ] as const;
 type MatchTab = (typeof MATCH_TABS)[number]["value"];
 
-export function InternalMatchView({ match }: { match: MatchDetails }) {
+export function InternalMatchView({
+  match,
+  focusPuuid,
+  kindLabel = "내전 매치",
+}: {
+  match: MatchDetails;
+  /** 처음에 빌드·그래프에서 고를 선수(보고 있는 소환사). 없으면 첫 선수 */
+  focusPuuid?: string;
+  /** 점수판 아래 경기 종류 표기 — 일반·랭크 판은 큐 이름을 넘긴다 */
+  kindLabel?: string;
+}) {
   // 처음 펼치면 양 팀 선수 카드(종합)부터 보여준다
   const [tab, setTab] = useState<MatchTab>("overview");
+  // 빌드·선수별 그래프에서 보는 선수
+  const [pickedId, setPickedId] = useState<string | null>(null);
+  const [timelineFailed, setTimelineFailed] = useState(false);
   // 골드 차이 그래프용 Riot 타임라인. Riot 매치 ID 가 있는(토너먼트 코드로 수집된)
   // 경기만 가능하다. 실패하면 그래프만 빠지고 나머지 화면은 그대로다.
   const riotMatchId = match?.riotMatchId ?? null;
@@ -1525,6 +1550,7 @@ export function InternalMatchView({ match }: { match: MatchDetails }) {
       })
       .catch(() => {
         // 타임라인이 없으면(오래된 경기·Riot 오류) 그래프를 그리지 않는다
+        if (!cancelled) setTimelineFailed(true);
       });
     return () => {
       cancelled = true;
@@ -1600,6 +1626,43 @@ export function InternalMatchView({ match }: { match: MatchDetails }) {
   const gameDuration = match.gameDuration || 0;
 
   const isLargeMatch = allParticipants.length > 10;
+
+  // ── 빌드·선수별 그래프 ──
+  const teamColorOf = (p: MatchParticipant) =>
+    p.teamId === match.teamAId ? TEAM_A_COLOR : TEAM_B_COLOR;
+  const focus =
+    allParticipants.find((p) => p.id === pickedId) ??
+    allParticipants.find((p) => focusPuuid && p.puuid === focusPuuid) ??
+    allParticipants[0];
+  const timelineState = !riotMatchId
+    ? ("none" as const)
+    : timeline
+      ? ("ready" as const)
+      : timelineFailed
+        ? ("failed" as const)
+        : ("loading" as const);
+  // 타임라인 그래프 부품은 Riot 모양(참가자 번호·진영 100/200)을 읽는다 — puuid 로 번호를 맞춰 준다
+  const timelineIdByPuuid = new Map<string, number>(
+    (timeline?.info?.participants ?? []).map((p: any) => [
+      p.puuid,
+      p.participantId,
+    ]),
+  );
+  const riotLike = allParticipants.flatMap((p) => {
+    const participantId = p.puuid ? timelineIdByPuuid.get(p.puuid) : undefined;
+    if (participantId == null) return [];
+    return [
+      {
+        id: p.id,
+        participantId,
+        teamId: p.riotTeamId ?? (participantId <= 5 ? 100 : 200),
+        championName: p.championName,
+        riotIdGameName: participantName(p),
+      },
+    ];
+  });
+  const focusRiotLike =
+    riotLike.find((p) => p.id === focus?.id) ?? riotLike[0] ?? null;
 
   const winTeamName = isTeamAWinner ? match.teamA.name : match.teamB.name;
   const loseTeamName = isTeamAWinner ? match.teamB.name : match.teamA.name;
@@ -1716,7 +1779,7 @@ export function InternalMatchView({ match }: { match: MatchDetails }) {
               })}
             </span>
             <span>•</span>
-            <span>내전 매치</span>
+            <span>{kindLabel}</span>
             {match.bracketRound && (
               <>
                 <span>•</span>
@@ -1762,6 +1825,20 @@ export function InternalMatchView({ match }: { match: MatchDetails }) {
         role="tabpanel"
         className="space-y-2 border-t border-bg-tertiary bg-bg-primary/40 p-2 sm:space-y-4 sm:p-4"
       >
+        {tab === "build" && focus && (
+          <MatchBuildTab
+            players={allParticipants.map((p) => ({
+              ...p,
+              name: participantName(p),
+              teamColor: teamColorOf(p),
+            }))}
+            focusId={focus.id}
+            onFocus={setPickedId}
+            timeline={timeline}
+            timelineState={timelineState}
+          />
+        )}
+
         {tab === "team" && (
           <>
             {/* ──────────── 골드 차이 그래프 (대회 중계 방식) ──────────── */}
@@ -1787,6 +1864,21 @@ export function InternalMatchView({ match }: { match: MatchDetails }) {
                   },
                 ]}
               />
+            )}
+
+            {/* ──────────── 선수별 흐름·오브젝트 (일반·랭크 상세의 옛 「타임라인」 탭) ──────────── */}
+            {timeline && focusRiotLike && (
+              <div className="rounded-xl bg-bg-secondary p-3 sm:p-4">
+                <TimelineGraphs
+                  tl={timeline}
+                  match={{ info: { participants: riotLike } }}
+                  participant={focusRiotLike}
+                />
+                <ObjectEventTimeline
+                  tl={timeline}
+                  participant={focusRiotLike}
+                />
+              </div>
             )}
 
             {/* ──────────── Section 2: Team Comparison Bars ──────────── */}

@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { statsApi, matchApi } from "@/lib/api-client";
+import { matchApi } from "@/lib/api-client";
 import {
   QUEUE_TABS,
   getChampionIcon,
@@ -10,15 +10,9 @@ import {
   getSummonerSpellIcon,
   calculateTimeAgo,
 } from "./match-utils";
-import { getDdragonVersion, itemIconUrl, runeIconUrl, fallbackTo } from "@/lib/ddragon";
-import { ItemTooltip } from "@/components/ItemTooltip";
+import { getDdragonVersion, runeIconUrl } from "@/lib/ddragon";
 import { MatchItemSlots } from "./MatchItemSlots";
 import { RuneTooltip } from "@/components/RuneTooltip";
-import {
-  TimelineGraphs,
-  GoldDiffChart,
-  ObjectEventTimeline,
-} from "./MatchTimelineCharts";
 import Image from "next/image";
 import {
   Loader2,
@@ -27,11 +21,12 @@ import {
   ChevronDown,
   ChevronUp,
   Shield,
-  Crosshair,
 } from "lucide-react";
 import { Button } from "@/components/ui";
 import { getChampionKoreanName } from "@nexus/types";
 import { InternalMatchExpand } from "@/components/matches/internal-match/InternalMatchExpand";
+import { InternalMatchView } from "@/components/matches/internal-match/InternalMatchView";
+import { riotMatchToDetails } from "./riot-match-adapter";
 import { useSummonerFeed } from "./summoner-feed";
 
 
@@ -92,10 +87,6 @@ export default function RiotMatchList({
   const [expandedMatches, setExpandedMatches] = useState<Set<string>>(new Set());
   // 한 번이라도 펼친 경기 — 접어도 상세 내용을 살려 둔다. 그릴 때 읽으므로 ref 가 아니라 상태
   const [mountedMatches, setMountedMatches] = useState<Set<string>>(new Set());
-  const [matchDetailTabs, setMatchDetailTabs] = useState<Map<string, 'teams' | 'build' | 'stats' | 'timeline'>>(new Map());
-  const [statsSubTabs, setStatsSubTabs] = useState<Map<string, 'combat' | 'farm' | 'vision'>>(new Map());
-  const [timelineData, setTimelineData] = useState<Map<string, any>>(new Map());
-  const [timelineLoading, setTimelineLoading] = useState<Set<string>>(new Set());
   // 아이템 아이콘 CDN 폴백용 ddragon 버전 (패치 자동 추적, ~1h 캐시)
   const [ddragonVersion, setDdragonVersion] = useState<string>("");
   useEffect(() => {
@@ -139,14 +130,11 @@ export default function RiotMatchList({
   /** 저장분이 하나도 없는데 Riot 목록도 못 받았다 — 「전적 없음」과 구분한다 */
   const syncFailed = !!feed?.sync.failed && !isSyncing;
 
-  // 큐 탭 변경 시 카드 확장·탭·타임라인 상태 초기화
+  // 큐 탭 변경 시 카드 확장 상태 초기화(펼친 상세의 탭·타임라인은 상세 화면이 스스로 든다)
   const handleQueueChange = (queueId: number | undefined) => {
     setSelectedQueueId(queueId);
     setVisibleCount(RIOT_MATCH_COUNT);
     setExpandedMatches(new Set());
-    setMatchDetailTabs(new Map());
-    setStatsSubTabs(new Map());
-    setTimelineData(new Map());
     setMountedMatches(new Set());
   };
 
@@ -160,29 +148,6 @@ export default function RiotMatchList({
       else newSet.add(matchId);
       return newSet;
     });
-  };
-
-  const MAX_TIMELINE_CACHE = 5; // 최대 캐시 매치 수 (메모리 누수 방지)
-
-  const loadTimeline = async (matchId: string) => {
-    if (timelineData.has(matchId) || timelineLoading.has(matchId)) return;
-    setTimelineLoading(prev => new Set(prev).add(matchId));
-    try {
-      const data = await statsApi.getMatchTimeline(matchId);
-      setTimelineData(prev => {
-        const next = new Map(prev).set(matchId, data);
-        // 캐시 한도 초과 시 가장 오래된 항목 제거
-        if (next.size > MAX_TIMELINE_CACHE) {
-          const oldestKey = next.keys().next().value as string | undefined;
-          if (oldestKey) next.delete(oldestKey);
-        }
-        return next;
-      });
-    } catch (err) {
-      console.error("Failed to load timeline:", err);
-    } finally {
-      setTimelineLoading(prev => { const s = new Set(prev); s.delete(matchId); return s; });
-    }
   };
 
   return (
@@ -556,648 +521,20 @@ export default function RiotMatchList({
                   </div>
                 )}
 
-                {/* Expanded Content */}
+                {/* 일반·랭크 판: 내전 상세와 같은 화면을 쓴다 — 탭(종합·빌드·팀 분석·지표)이 어디서 열든 같다.
+                    예전에는 따로 그린 화면이라 빌드·타임라인은 여기에만, 팀 분석·지표는 내전에만 있었다 */}
                 {mountedMatches.has(matchId) && !nexusMatchId && (
                   <div style={{ display: 'grid', gridTemplateRows: isExpanded ? '1fr' : '0fr', transition: 'grid-template-rows 0.2s ease' }}>
-                  <div className="overflow-hidden"><div className="border-t border-bg-tertiary/40">
-                    <div className="flex border-b border-bg-tertiary bg-bg-tertiary/30">
-                      {(['teams', 'build', 'stats', 'timeline'] as const).map((tab) => (
-                        <button
-                          key={tab}
-                          onClick={() => {
-                            const newTabs = new Map(matchDetailTabs);
-                            newTabs.set(matchId, tab);
-                            setMatchDetailTabs(newTabs);
-                            if (tab === 'build' || tab === 'timeline') {
-                              loadTimeline(matchId);
-                            }
-                          }}
-                          className={`px-4 py-2 text-xs font-medium transition-colors relative ${
-                            (matchDetailTabs.get(matchId) || 'teams') === tab
-                              ? 'text-accent-primary'
-                              : 'text-text-secondary hover:text-text-primary'
-                          }`}
-                        >
-                          {tab === 'teams' ? '팀 상세' : tab === 'build' ? '빌드' : tab === 'stats' ? '통계' : '타임라인'}
-                          {(matchDetailTabs.get(matchId) || 'teams') === tab && (
-                            <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-accent-primary" />
-                          )}
-                        </button>
-                      ))}
+                    <div className="overflow-hidden">
+                      <div className="border-t border-bg-tertiary/40 p-3 sm:p-4">
+                        <InternalMatchView
+                          match={riotMatchToDetails(match, puuid)}
+                          focusPuuid={puuid}
+                          kindLabel={getQueueTypeName(match.info.queueId, match.info.gameType, false)}
+                        />
+                      </div>
                     </div>
-
-                    {/* Teams Tab */}
-                    {(matchDetailTabs.get(matchId) || 'teams') === 'teams' && (() => {
-                      const allParticipants = match.info.participants;
-                      // 캐리 랭킹 — 공통 getCarryScore 사용
-                      const sortedByCarry = [...allParticipants].sort((a: any, b: any) =>
-                        getCarryScore(b) - getCarryScore(a)
-                      );
-                      const carryRanks = new Map(sortedByCarry.map((p: any, idx: number) => [p.puuid, idx + 1]));
-                      const maxDamage = Math.max(...allParticipants.map((p: any) => p.totalDamageDealtToChampions));
-
-                      const renderPlayerRow = (p: any, isMe: boolean, teamWon: boolean, index: number) => {
-                        const pKda = p.deaths === 0 ? p.kills + p.assists : ((p.kills + p.assists) / p.deaths).toFixed(2);
-                        const pCs = p.totalMinionsKilled + p.neutralMinionsKilled;
-                        const pCsPerMin = (pCs / (duration / 60)).toFixed(1);
-                        const carryRank = carryRanks.get(p.puuid) || 10;
-                        const damagePercent = (p.totalDamageDealtToChampions / maxDamage) * 100;
-                        const pKillParticipation = ((p.kills + p.assists) / Math.max(teamKills, 1) * 100).toFixed(0);
-                        // 승리팀 1등 = MVP, 패자팀 1등 = ACE (팀별 판정)
-                        const isMvpRow = p.puuid === mvpPuuid;
-                        const isAceRow = p.puuid === acePuuid;
-
-                        return (
-                          <div
-                            key={p.puuid}
-                            className={`py-1.5 lg:py-2 px-2 lg:px-4 transition-all text-xs ${
-                              isMe
-                                ? "bg-accent-primary/[0.14]"
-                                : index % 2 === 0
-                                ? (teamWon ? "bg-accent-success/[0.01]" : "bg-accent-danger/[0.01]")
-                                : (teamWon ? "bg-accent-success/[0.05]" : "bg-accent-danger/[0.05]")
-                            } ${!isMe && "hover:bg-bg-tertiary/40 cursor-pointer"}`}
-                            onClick={() => {
-                              if (!isMe && p.riotIdGameName && p.riotIdTagline) {
-                                navigateToSummoner(p.riotIdGameName, p.riotIdTagline);
-                              }
-                            }}
-                          >
-                            {/* 1행: 챔피언 + 이름 + 배지 + KDA + 딜량 + CS + 아이템 */}
-                            <div className="flex items-center gap-1.5 sm:gap-2 lg:gap-4">
-                              {/* 챔피언 아이콘 + 스펠/룬 */}
-                              <div className="flex items-center gap-0.5 flex-shrink-0">
-                                <div className="relative">
-                                  <Image
-                                    src={getChampionIcon(p.championName)}
-                                    alt={p.championName}
-                                    width={48}
-                                    height={48}
-                                    className="w-8 h-8 sm:w-10 sm:h-10 xl:w-12 xl:h-12 rounded"
-                                    onError={(e) => { e.currentTarget.style.display = 'none'; }}
-                                  />
-                                  <span className="absolute -bottom-0.5 -right-0.5 bg-bg-primary/90 text-[8px] px-0.5 rounded text-text-primary font-bold border border-bg-elevated">
-                                    {p.champLevel}
-                                  </span>
-                                </div>
-                                <div className="hidden lg:flex gap-0.5">
-                                  <div className="flex flex-col gap-0.5">
-                                    <Image
-                                      src={getSummonerSpellIcon(p.summoner1Id)}
-                                      alt="spell1"
-                                      width={20}
-                                      height={20}
-                                      className="w-5 h-5 rounded"
-                                      onError={(e) => { e.currentTarget.style.opacity = '0.3'; }}
-                                    />
-                                    <Image
-                                      src={getSummonerSpellIcon(p.summoner2Id)}
-                                      alt="spell2"
-                                      width={20}
-                                      height={20}
-                                      className="w-5 h-5 rounded"
-                                      onError={(e) => { e.currentTarget.style.opacity = '0.3'; }}
-                                    />
-                                  </div>
-                                  <div className="flex flex-col gap-0.5">
-                                    {p.perks?.styles?.[0]?.selections?.[0]?.perk && (
-                                      <RuneTooltip runeId={p.perks.styles[0].selections[0].perk}>
-                                        <Image
-                                          src={runeIconUrl({ runeId: p.perks.styles[0].selections[0].perk })}
-                                unoptimized
-                                          alt="primary rune"
-                                          width={20}
-                                          height={20}
-                                          className="w-5 h-5 rounded-full bg-bg-primary cursor-help hover:opacity-80 transition-opacity"
-                                          onError={(e) => { e.currentTarget.style.display = 'none'; }}
-                                        />
-                                      </RuneTooltip>
-                                    )}
-                                    {p.perks?.styles?.[1]?.style && (
-                                      <RuneTooltip runeId={p.perks.styles[1].style}>
-                                        <Image
-                                          src={runeIconUrl({ runeId: p.perks.styles[1].style })}
-                                unoptimized
-                                          alt="secondary rune"
-                                          width={14}
-                                          height={14}
-                                          className="w-3.5 h-3.5 rounded-full bg-bg-primary opacity-60 cursor-help hover:opacity-100 transition-opacity"
-                                          onError={(e) => { e.currentTarget.style.display = 'none'; }}
-                                        />
-                                      </RuneTooltip>
-                                    )}
-                                  </div>
-                                </div>
-                              </div>
-
-                              {/* 이름 + 배지 */}
-                              <div className="min-w-0 flex-1">
-                                <div className="flex items-center gap-1">
-                                  <span className={`truncate text-[11px] sm:text-xs ${isMe ? "text-accent-primary font-medium" : "text-text-primary"}`}>
-                                    {p.riotIdGameName || p.summonerName || "Unknown"}
-                                    {p.riotIdTagline && <span className="text-text-tertiary text-[10px]">#{p.riotIdTagline}</span>}
-                                  </span>
-                                  {isMvpRow && (
-                                    <span className="flex-shrink-0 px-1.5 py-px bg-gradient-to-r from-yellow-500/30 to-amber-500/30 border border-yellow-400/50 text-yellow-300 text-[9px] font-bold rounded">MVP</span>
-                                  )}
-                                  {isAceRow && (
-                                    <span className="flex-shrink-0 px-1.5 py-px bg-gradient-to-r from-purple-500/30 to-violet-500/30 border border-purple-400/50 text-purple-300 text-[9px] font-bold rounded">ACE</span>
-                                  )}
-                                </div>
-                              </div>
-
-                              {/* 캐리 순위 - xl에서만 표시 */}
-                              <div className="hidden xl:flex items-center gap-2 w-16">
-                                <div className={`w-4 h-4 rounded-full flex items-center justify-center text-[8px] font-bold ${
-                                  carryRank === 1 ? "bg-amber-500/40 text-amber-200 border border-amber-400/50" :
-                                  carryRank === 2 ? "bg-gray-400/40 text-gray-200 border border-gray-400/50" :
-                                  carryRank === 3 ? "bg-orange-400/40 text-orange-200 border border-orange-400/50" :
-                                  "bg-bg-elevated text-text-tertiary"
-                                }`}>
-                                  {carryRank}
-                                </div>
-                                <div className="text-[11px] font-medium text-text-secondary">{pKillParticipation}%</div>
-                              </div>
-
-                              {/* KDA */}
-                              <div className="w-16 sm:w-20 lg:w-28 text-center flex-shrink-0">
-                                <div className="font-bold text-[11px] sm:text-sm">{p.kills}/<span className="text-accent-danger">{p.deaths}</span>/{p.assists}</div>
-                                <div className="text-[9px] sm:text-xs text-text-tertiary">{pKda} KDA</div>
-                              </div>
-
-                              {/* 딜량 바 - lg에서만 표시 */}
-                              <div className="hidden lg:block w-32 flex-shrink-0">
-                                <div className="flex justify-between text-xs mb-0.5">
-                                  <span className="text-text-tertiary">딜량</span>
-                                  <span className="text-accent-danger font-semibold">{(p.totalDamageDealtToChampions / 1000).toFixed(1)}k</span>
-                                </div>
-                                <div className="h-2 bg-bg-elevated rounded-full overflow-hidden">
-                                  <div className="h-full bg-gradient-to-r from-red-600 to-orange-500" style={{ width: `${damagePercent}%` }} />
-                                </div>
-                              </div>
-
-                              {/* CS - lg에서만 표시 */}
-                              <div className="hidden lg:block w-20 text-center flex-shrink-0">
-                                <div className="font-medium text-sm">{pCs}</div>
-                                <div className="text-xs text-text-tertiary">{pCsPerMin}/m</div>
-                              </div>
-
-                              {/* 아이템 */}
-                              <div className="flex gap-0.5 lg:gap-1 flex-shrink-0 items-center">
-                                {[p.item0, p.item1, p.item2, p.item3, p.item4, p.item5, p.item6].map((item: number, idx: number) => (
-                                  <div key={idx} className={`w-4 h-4 sm:w-5 sm:h-5 lg:w-6 lg:h-6 ${idx === 6 ? 'rounded-full' : 'rounded'} bg-bg-primary border border-bg-tertiary`}>
-                                    {item !== 0 && (
-                                      <ItemTooltip itemId={String(item)}>
-                                        <Image
-                                          src={ddragonVersion ? itemIconUrl(item, ddragonVersion) : "/icons/items/" + item + ".png"}
-                                unoptimized
-                                          alt="item"
-                                          width={24}
-                                          height={24}
-                                          className={`w-full h-full ${idx === 6 ? 'rounded-full' : 'rounded'}`}
-                                          onError={fallbackTo("/icons/items/" + item + ".png")}
-                                        />
-                                      </ItemTooltip>
-                                    )}
-                                  </div>
-                                ))}
-                                {p.item7 != null && p.item7 !== 0 && (
-                                  <div className="w-4 h-4 sm:w-5 sm:h-5 lg:w-6 lg:h-6 rounded bg-bg-primary border border-amber-500/40">
-                                    <ItemTooltip itemId={String(p.item7)}>
-                                      <Image
-                                        src={ddragonVersion ? itemIconUrl(p.item7, ddragonVersion) : "/icons/items/" + p.item7 + ".png"}
-                                unoptimized
-                                        alt="quest"
-                                        width={24}
-                                        height={24}
-                                        className="w-full h-full rounded"
-                                        onError={fallbackTo("/icons/items/" + p.item7 + ".png")}
-                                      />
-                                    </ItemTooltip>
-                                  </div>
-                                )}
-                              </div>
-                            </div>
-
-                            {/* 2행: 모바일 전용 - 스펠/룬 + CS + 딜량 */}
-                            <div className="flex items-center gap-2 mt-1 pl-[calc(2rem+6px)] sm:pl-[calc(2.5rem+6px)] lg:hidden">
-                              {/* 소환사 주문 */}
-                              <div className="flex gap-0.5 items-center flex-shrink-0">
-                                <Image
-                                  src={getSummonerSpellIcon(p.summoner1Id)}
-                                  alt="spell1"
-                                  width={16}
-                                  height={16}
-                                  className="w-4 h-4 rounded"
-                                  onError={(e) => { e.currentTarget.style.opacity = '0.3'; }}
-                                />
-                                <Image
-                                  src={getSummonerSpellIcon(p.summoner2Id)}
-                                  alt="spell2"
-                                  width={16}
-                                  height={16}
-                                  className="w-4 h-4 rounded"
-                                  onError={(e) => { e.currentTarget.style.opacity = '0.3'; }}
-                                />
-                                {p.perks?.styles?.[0]?.selections?.[0]?.perk && (
-                                  <Image
-                                    src={runeIconUrl({ runeId: p.perks.styles[0].selections[0].perk })}
-                                unoptimized
-                                    alt="rune"
-                                    width={16}
-                                    height={16}
-                                    className="w-4 h-4 rounded-full bg-bg-primary"
-                                    onError={(e) => { e.currentTarget.style.display = 'none'; }}
-                                  />
-                                )}
-                              </div>
-                              <span className="text-[10px] text-text-secondary">{pCs} CS ({pCsPerMin}/m)</span>
-                              <span className="text-[10px] text-accent-danger">{(p.totalDamageDealtToChampions / 1000).toFixed(1)}k 딜량</span>
-                              <span className="text-[10px] text-text-tertiary">킬관여 {pKillParticipation}%</span>
-                            </div>
-                          </div>
-                        );
-                      };
-
-                      return (
-                        <div className="overflow-x-auto">
-                        <div className="min-w-0 w-full p-2 sm:p-3">
-                          <div className={`mb-1.5 rounded ${myTeamWon ? "bg-accent-success/[0.06]" : "bg-accent-danger/[0.06]"}`}>
-                            <div className={`flex items-center gap-2 text-[11px] font-bold px-3 py-1 ${myTeamWon ? "text-accent-success" : "text-accent-danger"}`}>
-                              <Shield className="h-3 w-3" />
-                              <span>{myTeamWon ? "승리" : "패배"}</span>
-                              <span className="text-text-tertiary font-normal text-[10px]">(아군)</span>
-                              <span className="text-text-secondary font-normal text-[10px] ml-auto">
-                                {myTeam.reduce((sum: number, p: any) => sum + p.kills, 0)} / {myTeam.reduce((sum: number, p: any) => sum + p.deaths, 0)} / {myTeam.reduce((sum: number, p: any) => sum + p.assists, 0)}
-                              </span>
-                            </div>
-                            <div>{myTeam.map((p: any, idx: number) => renderPlayerRow(p, p.puuid === puuid, myTeamWon, idx))}</div>
-                          </div>
-                          <div className={`rounded ${!myTeamWon ? "bg-accent-success/[0.06]" : "bg-accent-danger/[0.06]"}`}>
-                            <div className={`flex items-center gap-2 text-[11px] font-bold px-3 py-1 ${!myTeamWon ? "text-accent-success" : "text-accent-danger"}`}>
-                              <Crosshair className="h-3 w-3" />
-                              <span>{!myTeamWon ? "승리" : "패배"}</span>
-                              <span className="text-text-tertiary font-normal text-[10px]">(적군)</span>
-                              <span className="text-text-secondary font-normal text-[10px] ml-auto">
-                                {enemyTeam.reduce((sum: number, p: any) => sum + p.kills, 0)} / {enemyTeam.reduce((sum: number, p: any) => sum + p.deaths, 0)} / {enemyTeam.reduce((sum: number, p: any) => sum + p.assists, 0)}
-                              </span>
-                            </div>
-                            <div>{enemyTeam.map((p: any, idx: number) => renderPlayerRow(p, false, !myTeamWon, idx))}</div>
-                          </div>
-                        </div></div>
-                      );
-                    })()}
-
-                    {/* Build Tab */}
-                    {matchDetailTabs.get(matchId) === 'build' && (() => {
-                      const tl = timelineData.get(matchId);
-                      const isLoadingTl = timelineLoading.has(matchId);
-
-                      const itemEvents: { timestamp: number; itemId: number }[] = [];
-                      if (tl?.info?.frames) {
-                        for (const frame of tl.info.frames) {
-                          for (const ev of (frame.events || [])) {
-                            if (ev.type === 'ITEM_PURCHASED' && ev.participantId === participant.participantId) {
-                              itemEvents.push({ timestamp: ev.timestamp, itemId: ev.itemId });
-                            }
-                          }
-                        }
-                      }
-
-                      const byMinute = new Map<number, number[]>();
-                      for (const ev of itemEvents) {
-                        const min = Math.floor(ev.timestamp / 60000);
-                        if (!byMinute.has(min)) byMinute.set(min, []);
-                        byMinute.get(min)!.push(ev.itemId);
-                      }
-                      const minutes = Array.from(byMinute.keys()).sort((a, b) => a - b);
-
-                      return (
-                        <div className="p-4">
-                          <h3 className="text-sm font-bold text-text-primary mb-3">아이템 구매 타임라인</h3>
-                          {isLoadingTl ? (
-                            <div className="flex items-center gap-2 text-xs text-text-secondary py-4">
-                              <Loader2 className="h-4 w-4 animate-spin" />
-                              타임라인 불러오는 중...
-                            </div>
-                          ) : !tl ? (
-                            <div className="text-xs text-text-tertiary bg-bg-tertiary/50 p-3 rounded">타임라인 데이터를 불러올 수 없습니다.</div>
-                          ) : itemEvents.length === 0 ? (
-                            <div className="text-xs text-text-tertiary bg-bg-tertiary/50 p-3 rounded">아이템 구매 기록이 없습니다.</div>
-                          ) : (
-                            <div className="overflow-x-auto pb-1">
-                              <div className="flex items-end gap-0 min-w-max relative">
-                                <div className="absolute left-4 right-4 h-px bg-bg-elevated/80" style={{ bottom: '22px' }} />
-                                {minutes.map((min) => (
-                                  <div key={min} className="flex flex-col items-center px-2.5" style={{ minWidth: '52px' }}>
-                                    <div className="flex flex-col gap-0.5 items-center mb-1.5">
-                                      {byMinute.get(min)!.map((itemId, i) => (
-                                        <ItemTooltip key={i} itemId={String(itemId)}>
-                                          <Image
-                                            src={ddragonVersion ? itemIconUrl(itemId, ddragonVersion) : "/icons/items/" + itemId + ".png"}
-                                unoptimized
-                                            alt={`item ${itemId}`}
-                                            width={28}
-                                            height={28}
-                                            className="w-7 h-7 rounded border border-bg-tertiary/80"
-                                            onError={fallbackTo("/icons/items/" + itemId + ".png")}
-                                          />
-                                        </ItemTooltip>
-                                      ))}
-                                    </div>
-                                    <div className="w-2 h-2 rounded-full bg-bg-secondary border-2 border-text-tertiary/50 z-10 mb-1" />
-                                    <span className="text-[9px] text-text-tertiary">{min}분</span>
-                                  </div>
-                                ))}
-                              </div>
-                            </div>
-                          )}
-
-                          <h3 className="text-sm font-bold text-text-primary mb-3 mt-6">최종 빌드</h3>
-                          <div className="flex gap-2 items-center">
-                            {[participant.item0, participant.item1, participant.item2, participant.item3, participant.item4, participant.item5, participant.item6].map((item: number, idx: number) => (
-                              <div key={idx} className={`${idx === 6 ? 'rounded-full' : 'rounded'} bg-bg-tertiary`}>
-                                {item !== 0 ? (
-                                  <ItemTooltip itemId={String(item)}>
-                                    <Image
-                                      src={ddragonVersion ? itemIconUrl(item, ddragonVersion) : "/icons/items/" + item + ".png"}
-                                unoptimized
-                                      alt="item"
-                                      width={48}
-                                      height={48}
-                                      className={`w-12 h-12 ${idx === 6 ? 'rounded-full' : 'rounded'} border-2 border-bg-elevated`}
-                                      onError={fallbackTo("/icons/items/" + item + ".png")}
-                                    />
-                                  </ItemTooltip>
-                                ) : (
-                                  <div className={`w-12 h-12 ${idx === 6 ? 'rounded-full' : 'rounded'} border-2 border-bg-elevated bg-bg-secondary`} />
-                                )}
-                              </div>
-                            ))}
-                            {participant.item7 != null && participant.item7 !== 0 && (
-                              <div className="rounded bg-bg-tertiary">
-                                <ItemTooltip itemId={String(participant.item7)}>
-                                  <Image
-                                    src={ddragonVersion ? itemIconUrl(participant.item7, ddragonVersion) : "/icons/items/" + participant.item7 + ".png"}
-                                unoptimized
-                                    alt="quest"
-                                    width={48}
-                                    height={48}
-                                    className="w-12 h-12 rounded border-2 border-amber-500/40"
-                                    onError={fallbackTo("/icons/items/" + participant.item7 + ".png")}
-                                  />
-                                </ItemTooltip>
-                              </div>
-                            )}
-                          </div>
-
-                          {/* 룬 섹션 */}
-                          {participant.perks?.styles?.length > 0 && (() => {
-                            const primaryStyle = participant.perks.styles[0];
-                            const secondaryStyle = participant.perks.styles[1];
-                            const statPerks = participant.perks.statPerks;
-
-                            return (
-                              <div className="mt-6">
-                                <h3 className="text-sm font-bold text-text-primary mb-3">룬</h3>
-                                <div className="flex gap-6 flex-wrap">
-                                  {/* 주 특성 */}
-                                  <div className="flex flex-col gap-2">
-                                    <div className="text-[10px] text-text-tertiary uppercase tracking-wide mb-1">주 특성</div>
-                                    <div className="flex items-center gap-2">
-                                      {/* 스타일 아이콘 */}
-                                      {primaryStyle?.style && (
-                                        <RuneTooltip runeId={primaryStyle.style}>
-                                          <Image
-                                            src={runeIconUrl({ runeId: primaryStyle.style })}
-                                unoptimized
-                                            alt="primary style"
-                                            width={28}
-                                            height={28}
-                                            className="w-7 h-7 opacity-60"
-                                            onError={(e) => { e.currentTarget.style.display = 'none'; }}
-                                          />
-                                        </RuneTooltip>
-                                      )}
-                                      {/* 키스톤 + 일반 룬 */}
-                                      {primaryStyle?.selections?.map((sel: any, i: number) => (
-                                        <RuneTooltip key={sel.perk} runeId={sel.perk}>
-                                          <Image
-                                            src={runeIconUrl({ runeId: sel.perk })}
-                                unoptimized
-                                            alt={`perk ${sel.perk}`}
-                                            width={i === 0 ? 36 : 24}
-                                            height={i === 0 ? 36 : 24}
-                                            className={`${i === 0 ? 'w-9 h-9' : 'w-6 h-6'} rounded-full bg-bg-tertiary`}
-                                            onError={(e) => { e.currentTarget.style.display = 'none'; }}
-                                          />
-                                        </RuneTooltip>
-                                      ))}
-                                    </div>
-                                  </div>
-
-                                  {/* 보조 특성 */}
-                                  {secondaryStyle && (
-                                    <div className="flex flex-col gap-2">
-                                      <div className="text-[10px] text-text-tertiary uppercase tracking-wide mb-1">보조 특성</div>
-                                      <div className="flex items-center gap-2">
-                                        {secondaryStyle.style && (
-                                          <RuneTooltip runeId={secondaryStyle.style}>
-                                            <Image
-                                              src={runeIconUrl({ runeId: secondaryStyle.style })}
-                                unoptimized
-                                              alt="secondary style"
-                                              width={24}
-                                              height={24}
-                                              className="w-6 h-6 opacity-60"
-                                              onError={(e) => { e.currentTarget.style.display = 'none'; }}
-                                            />
-                                          </RuneTooltip>
-                                        )}
-                                        {secondaryStyle.selections?.map((sel: any) => (
-                                          <RuneTooltip key={sel.perk} runeId={sel.perk}>
-                                            <Image
-                                              src={runeIconUrl({ runeId: sel.perk })}
-                                unoptimized
-                                              alt={`perk ${sel.perk}`}
-                                              width={24}
-                                              height={24}
-                                              className="w-6 h-6 rounded-full bg-bg-tertiary"
-                                              onError={(e) => { e.currentTarget.style.display = 'none'; }}
-                                            />
-                                          </RuneTooltip>
-                                        ))}
-                                      </div>
-                                    </div>
-                                  )}
-
-                                  {/* 스탯 파편 */}
-                                  {statPerks && (
-                                    <div className="flex flex-col gap-2">
-                                      <div className="text-[10px] text-text-tertiary uppercase tracking-wide mb-1">스탯 파편</div>
-                                      <div className="flex items-center gap-2">
-                                        {[statPerks.offense, statPerks.flex, statPerks.defense].map((perkId: number, i: number) => perkId ? (
-                                          <RuneTooltip key={i} runeId={perkId}>
-                                            <Image
-                                              src={runeIconUrl({ runeId: perkId })}
-                                unoptimized
-                                              alt={`stat shard ${perkId}`}
-                                              width={20}
-                                              height={20}
-                                              className="w-5 h-5 rounded-full bg-bg-tertiary"
-                                              onError={(e) => { e.currentTarget.style.display = 'none'; }}
-                                            />
-                                          </RuneTooltip>
-                                        ) : null)}
-                                      </div>
-                                    </div>
-                                  )}
-                                </div>
-                              </div>
-                            );
-                          })()}
-                        </div>
-                      );
-                    })()}
-
-                    {/* Stats Tab */}
-                    {matchDetailTabs.get(matchId) === 'stats' && (() => {
-                      const allP = match.info.participants;
-                      const activeStatSub = statsSubTabs.get(matchId) || 'combat';
-
-                      // 카테고리별 통계 정의
-                      const statCategories = {
-                        combat: [
-                          { label: '총 피해량',   getValue: (p: any) => p.totalDamageDealtToChampions || 0, format: (v: number) => v.toLocaleString(),      color: 'from-red-600 to-orange-500' },
-                          { label: '받은 피해량', getValue: (p: any) => p.totalDamageTaken || 0,             format: (v: number) => v.toLocaleString(),      color: 'from-blue-600 to-cyan-500' },
-                          { label: '치유량',      getValue: (p: any) => p.totalHeal || 0,                   format: (v: number) => v.toLocaleString(),      color: 'from-green-600 to-emerald-500' },
-                          { label: 'CC 시간',     getValue: (p: any) => p.timeCCingOthers || 0,             format: (v: number) => `${v.toFixed(0)}초`,    color: 'from-purple-600 to-violet-500' },
-                        ],
-                        farm: [
-                          { label: 'CS',      getValue: (p: any) => (p.totalMinionsKilled || 0) + (p.neutralMinionsKilled || 0),                                           format: (v: number) => String(Math.round(v)), color: 'from-teal-600 to-cyan-500' },
-                          { label: '분당 CS', getValue: (p: any) => ((p.totalMinionsKilled || 0) + (p.neutralMinionsKilled || 0)) / Math.max(duration / 60, 1),            format: (v: number) => v.toFixed(1),          color: 'from-teal-600 to-cyan-500' },
-                          { label: '획득 골드', getValue: (p: any) => p.goldEarned || 0,                                                                                   format: (v: number) => v.toLocaleString(),    color: 'from-yellow-600 to-amber-500' },
-                          { label: '분당 골드', getValue: (p: any) => (p.goldEarned || 0) / Math.max(duration / 60, 1),                                                    format: (v: number) => v.toFixed(0),          color: 'from-yellow-600 to-amber-500' },
-                        ],
-                        vision: [
-                          { label: '시야 점수',     getValue: (p: any) => p.visionScore || 0,          format: (v: number) => String(Math.round(v)), color: 'from-indigo-600 to-blue-500' },
-                          { label: '와드 설치',     getValue: (p: any) => p.wardsPlaced || 0,           format: (v: number) => `${Math.round(v)}개`,  color: 'from-indigo-600 to-blue-500' },
-                          { label: '와드 제거',     getValue: (p: any) => p.wardsKilled || 0,           format: (v: number) => `${Math.round(v)}개`,  color: 'from-violet-600 to-purple-500' },
-                          { label: '제어 와드',     getValue: (p: any) => p.detectorWardsPlaced || 0,   format: (v: number) => `${Math.round(v)}개`,  color: 'from-violet-600 to-purple-500' },
-                        ],
-                      } as const;
-
-                      const SUB_TABS: { key: keyof typeof statCategories; label: string }[] = [
-                        { key: 'combat', label: '전투' },
-                        { key: 'farm',   label: '파밍' },
-                        { key: 'vision', label: '시야' },
-                      ];
-
-                      const activeDefs = statCategories[activeStatSub];
-
-                      return (
-                        <div className="p-3 sm:p-4">
-                          {/* 서브탭 */}
-                          <div className="flex gap-1 mb-3 bg-bg-elevated/50 rounded-lg p-0.5 w-fit">
-                            {SUB_TABS.map(({ key, label }) => (
-                              <button
-                                key={key}
-                                onClick={() => {
-                                  const next = new Map(statsSubTabs);
-                                  next.set(matchId, key);
-                                  setStatsSubTabs(next);
-                                }}
-                                className={`px-3 py-1 rounded-md text-xs font-medium transition-colors ${
-                                  activeStatSub === key
-                                    ? 'bg-accent-primary text-accent-on'
-                                    : 'text-text-secondary hover:text-text-primary'
-                                }`}
-                              >
-                                {label}
-                              </button>
-                            ))}
-                          </div>
-
-                          {/* 통계 그리드 */}
-                          <div className="grid grid-cols-2 gap-3">
-                            {activeDefs.map((stat) => {
-                              const values = allP.map((p: any) => ({ puuid: p.puuid, name: p.riotIdGameName || p.championName, val: stat.getValue(p) }));
-                              const sorted = [...values].sort((a, b) => b.val - a.val);
-                              const maxVal = sorted[0]?.val || 1;
-                              const myVal = stat.getValue(participant);
-                              const myRank = sorted.findIndex(v => v.puuid === participant.puuid) + 1;
-
-                              return (
-                                <div key={stat.label} className="bg-bg-tertiary/50 rounded-lg p-2.5">
-                                  <div className="flex items-center justify-between mb-2">
-                                    <span className="text-xs text-text-secondary font-medium">{stat.label}</span>
-                                    <div className="flex items-center gap-1.5">
-                                      <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded ${
-                                        myRank === 1 ? 'bg-amber-500/20 text-amber-300 border border-amber-400/30' :
-                                        myRank <= 3 ? 'bg-accent-primary/15 text-accent-primary border border-accent-primary/30' :
-                                        'bg-bg-elevated text-text-tertiary'
-                                      }`}>
-                                        #{myRank}
-                                      </span>
-                                      <span className="text-xs font-bold text-text-primary">{stat.format(myVal)}</span>
-                                    </div>
-                                  </div>
-                                  <div className="space-y-0.5">
-                                    {sorted.map((v) => {
-                                      const isMe = v.puuid === participant.puuid;
-                                      const pct = maxVal > 0 ? (v.val / maxVal) * 100 : 0;
-                                      return (
-                                        <div key={v.puuid} className="flex items-center gap-1.5 group">
-                                          <span className={`text-[9px] w-[52px] truncate ${isMe ? 'text-accent-primary font-bold' : 'text-text-tertiary'}`}>
-                                            {v.name}
-                                          </span>
-                                          <div className="flex-1 h-[6px] bg-bg-elevated rounded-full overflow-hidden">
-                                            <div
-                                              className={`h-full rounded-full transition-all ${isMe ? `bg-gradient-to-r ${stat.color}` : 'bg-text-tertiary/20'}`}
-                                              style={{ width: `${pct}%` }}
-                                            />
-                                          </div>
-                                          <span className={`text-[9px] w-10 text-right ${isMe ? 'text-text-primary font-medium' : 'text-text-tertiary/60'}`}>
-                                            {stat.format(v.val)}
-                                          </span>
-                                        </div>
-                                      );
-                                    })}
-                                  </div>
-                                </div>
-                              );
-                            })}
-                          </div>
-                        </div>
-                      );
-                    })()}
-
-                    {/* Timeline Tab */}
-                    {matchDetailTabs.get(matchId) === 'timeline' && (() => {
-                      const tl = timelineData.get(matchId);
-                      const isLoadingTl = timelineLoading.has(matchId);
-                      return (
-                        <div className="p-4">
-                          {isLoadingTl ? (
-                            <div className="flex items-center gap-2 text-xs text-text-secondary py-8 justify-center">
-                              <Loader2 className="h-4 w-4 animate-spin" />
-                              타임라인 불러오는 중...
-                            </div>
-                          ) : !tl?.info?.frames ? (
-                            <div className="text-xs text-text-tertiary bg-bg-tertiary/50 p-3 rounded text-center py-8">
-                              타임라인 데이터를 불러올 수 없습니다.
-                            </div>
-                          ) : (
-                            <>
-                              <TimelineGraphs tl={tl} match={match} participant={participant} />
-                              <GoldDiffChart tl={tl} participant={participant} match={match} />
-                              <ObjectEventTimeline tl={tl} participant={participant} />
-                            </>
-                          )}
-                        </div>
-                      );
-                    })()}
-                  </div></div></div>
+                  </div>
                 )}
               </div>
             );
