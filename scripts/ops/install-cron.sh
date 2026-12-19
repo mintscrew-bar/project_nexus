@@ -89,8 +89,11 @@ $MARK_END"
 # 기존 블록 제거 후 재삽입 = 멱등. 흡수된 구버전 disk-cleanup.sh 라인도 같이 걷어낸다.
 # grep -v 는 남는 줄이 하나도 없으면 exit 1 을 낸다. pipefail 과 만나면 설치가
 # "기존 cron 이 이 두 줄뿐일 때만" 실패하는 함정이 되므로 awk 로 거른다.
+# crontab 이 아예 없는 새 호스트에서는 `crontab -l` 이 exit 1 을 낸다. 그대로 두면
+# pipefail + set -e 로 BLOCK 을 쓰기 전에 스크립트가 아무 말 없이 끝난다
+# (2026-12-18 FIREBAT F1 이전 때 실제로 이렇게 설치가 안 됐다). 빈 목록으로 취급한다.
 {
-  crontab -l 2>/dev/null \
+  { crontab -l 2>/dev/null || true; } \
     | strip_block \
     | awk '!index($0, "scripts/disk-cleanup.sh") && !index($0, "# Nexus 디스크 자동 정리")'
   echo "$BLOCK"
