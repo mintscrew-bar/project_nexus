@@ -1,15 +1,20 @@
 "use client";
 
 /**
- * 프로필 롤 탭 오른쪽 칸 — "연동된 계정" + "라인별 선호 챔피언".
+ * 프로필 「연동된 계정」 탭 — 대표 계정을 크게, 그 안에 라인별 티어·선호 챔피언. 아래에 다른 계정 줄.
  *
- * 2026-11 게임 계정 관리 화면을 내 프로필로 합쳤다. 같은 카드가
+ * 2026-11 게임 계정 관리 화면을 내 프로필로 합쳤다. 같은 화면이
  * - 남의 프로필: 보기 전용. 계정을 누르면 소환사 전적.
- * - 내 프로필: "+ 추가", 계정마다 ⋯ 메뉴(대표 지정·티어 동기화·라인/선호 챔피언 수정·소환사 전적·연동 해제),
- *   선호 챔피언 "수정"(대표 계정의 수정 창). 창은 예전 관리 화면의 것을 그대로 쓴다.
+ * - 내 프로필: 대표 계정의 「티어 동기화」「라인·챔피언 수정」 단추, 계정마다 ⋯ 메뉴
+ *   (대표 지정·티어 동기화·라인/선호 챔피언 수정·소환사 전적·연동 해제), 「계정 추가」.
+ *   창은 예전 관리 화면의 것을 그대로 쓴다.
  *
- * 모양은 사이트 다른 화면과 같은 말투 — 작은 대문자 라벨 + 제목, 테두리 없는 옅은 바탕 칸.
- * 대표 계정·주 라인은 메인색 바탕, 부 라인은 그보다 옅게.
+ * 2026-12-19 시안 셋 가운데 「대표 계정을 크게」(B)를 골랐다.
+ * - 상자 속 상자를 두지 않는다: 대표 계정 묶음 하나, 다른 계정 묶음 하나. 주 라인만 메인색 옅은 바탕.
+ * - 라인 다섯은 늘 탑→서포터 순서로 다 보여 준다. 선호 챔피언은 라인당 5개까지라
+ *   30px 아이콘이 한 줄에 셋, 다 채우면 두 줄이 된다(시안에서 확인하고 그대로 두기로 함).
+ * - 폭은 놓인 칸 기준(container query, 560px). 좁으면(폰 328px) 라인이 가로 줄로 눕고,
+ *   다른 계정 줄은 티어를 이름 아래로 내린다.
  */
 
 import { useCallback, useEffect, useState } from "react";
@@ -30,10 +35,15 @@ import { AddAccountModal } from "@/components/domain/AddAccountModal";
 import { EditAccountModal } from "@/components/domain/EditAccountModal";
 import { PositionIcon } from "@/app/[game]/tournaments/[id]/lobby/_components/icons";
 import { ConfirmModal, Dropdown } from "@/components/ui";
+import type { DropdownItem } from "@/components/ui/Dropdown";
 import { useToast } from "@/components/ui/Toast";
 import { useAuthStore } from "@/stores/auth-store";
 import { useRiotStore, type RiotAccount } from "@/stores/riot-store";
+import { getTierIcon } from "@/lib/tier-icon";
 import { cn } from "@/lib/utils";
+
+/** 라인을 보여 주는 순서 — 늘 다섯 다 */
+const ROLES = ["TOP", "JUNGLE", "MID", "ADC", "SUPPORT"] as const;
 
 const ROLE_KO: Record<string, string> = {
   TOP: "탑",
@@ -43,6 +53,26 @@ const ROLE_KO: Record<string, string> = {
   SUPPORT: "서포터",
 };
 
+const TIER_KO: Record<string, string> = {
+  IRON: "아이언",
+  BRONZE: "브론즈",
+  SILVER: "실버",
+  GOLD: "골드",
+  PLATINUM: "플래티넘",
+  EMERALD: "에메랄드",
+  DIAMOND: "다이아",
+  MASTER: "마스터",
+  GRANDMASTER: "그랜드마스터",
+  CHALLENGER: "챌린저",
+};
+
+/** 「에메랄드 IV」. 마스터 이상은 단계가 없다. 티어가 없으면 null */
+function tierText(tier?: string | null, rank?: string | null) {
+  if (!tier || tier === "UNRANKED") return null;
+  const high = ["MASTER", "GRANDMASTER", "CHALLENGER"].includes(tier);
+  return `${TIER_KO[tier] ?? tier}${high || !rank ? "" : ` ${rank}`}`;
+}
+
 /** 프로필 응답과 Riot 스토어가 같이 쓰는 최소 계정 모양 */
 export interface SideAccount {
   id: string;
@@ -51,6 +81,10 @@ export interface SideAccount {
   tier: string | null;
   rank: string | null;
   lp: number | null;
+  peakTier?: string | null;
+  peakRank?: string | null;
+  /** 라인마다 따로 적어 둔 티어 */
+  roleTiers?: Array<{ role: string; tier: string; rank: string }> | null;
   mainRole: string | null;
   subRole: string | null;
   isPrimary: boolean;
@@ -61,82 +95,63 @@ export interface SideAccount {
   }>;
 }
 
-/** 대표 계정의 선호 챔피언을 라인별로 — 주 라인 → 부 라인 → 나머지, 라인당 최대 5개 */
+/** 대표 계정의 선호 챔피언을 라인별로 — 등록한 순서대로, 라인당 최대 5개 */
 function groupPreferred(account?: SideAccount | null) {
-  if (!account?.championPreferences?.length) return [];
   const grouped: Record<string, string[]> = {};
-  for (const pref of [...account.championPreferences].sort(
+  for (const pref of [...(account?.championPreferences ?? [])].sort(
     (a, b) => a.order - b.order,
   )) {
     (grouped[pref.role] ??= []).push(pref.championId);
   }
-  const order: string[] = [];
-  if (account.mainRole) order.push(account.mainRole);
-  if (account.subRole && account.subRole !== account.mainRole)
-    order.push(account.subRole);
   for (const role of Object.keys(grouped))
-    if (!order.includes(role)) order.push(role);
-  return order
-    .filter((role) => grouped[role]?.length)
-    .map((role) => ({
-      role,
-      kind:
-        role === account.mainRole
-          ? "main"
-          : role === account.subRole
-            ? "sub"
-            : "etc",
-      champions: grouped[role].slice(0, 5),
-    }));
-}
-
-function SideCard({
-  label,
-  title,
-  action,
-  children,
-}: {
-  label: string;
-  title: string;
-  action?: React.ReactNode;
-  children: React.ReactNode;
-}) {
-  return (
-    <section className="rounded-2xl border border-bg-elevated/40 bg-bg-secondary p-5">
-      <div className="mb-4 flex items-start justify-between gap-3">
-        <div>
-          <p className="text-[11px] font-semibold text-text-tertiary">
-            {label}
-          </p>
-          <h2 className="mt-0.5 text-base font-bold tracking-[-0.02em] text-text-primary">
-            {title}
-          </h2>
-        </div>
-        {action}
-      </div>
-      {children}
-    </section>
-  );
+    grouped[role] = grouped[role].slice(0, 5);
+  return grouped;
 }
 
 function PillButton({
   icon: Icon,
   label,
   onClick,
+  busy = false,
 }: {
   icon: typeof Plus;
   label: string;
   onClick: () => void;
+  /** 처리 중 — 아이콘을 돌리고 누르지 못하게 */
+  busy?: boolean;
 }) {
   return (
     <button
       type="button"
       onClick={onClick}
-      className="inline-flex shrink-0 items-center gap-1 rounded-full bg-accent-primary/15 px-2.5 py-1 text-[11px] font-bold text-accent-primary transition-colors hover:bg-accent-primary/25"
+      disabled={busy}
+      className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-bg-tertiary px-2.5 py-1 text-xs font-bold text-text-secondary transition-colors hover:bg-bg-elevated hover:text-text-primary disabled:opacity-60"
     >
-      <Icon className="h-3.5 w-3.5" />
+      <Icon className={cn("h-3.5 w-3.5", busy && "animate-spin")} />
       {label}
     </button>
+  );
+}
+
+/** 주 라인·부 라인 아이콘 (부 라인은 옅게) */
+function LaneIcons({ account }: { account: SideAccount }) {
+  const roles = [account.mainRole, account.subRole].filter(
+    (r): r is string => !!r,
+  );
+  return (
+    <span
+      className="flex shrink-0 items-center gap-1.5 text-text-tertiary"
+      title={roles.map((r) => ROLE_KO[r] ?? r).join(" / ")}
+    >
+      {roles.map((r, i) => (
+        <PositionIcon
+          key={r}
+          position={r}
+          className="!h-4 !w-4"
+          opacity={i === 0 ? 1 : 0.5}
+        />
+      ))}
+    </span>
   );
 }
 
@@ -191,7 +206,9 @@ export function LolAccountsSide({
     (a, b) => Number(b.isPrimary) - Number(a.isPrimary),
   );
   const primary = sorted[0] ?? null;
+  const rest = sorted.slice(1);
   const preferred = groupPreferred(primary);
+  const hasPreferred = Object.keys(preferred).length > 0;
 
   const refresh = useCallback(async () => {
     await Promise.all([fetchAccounts(), fetchUser()]);
@@ -216,268 +233,380 @@ export function LolAccountsSide({
     }
   };
 
+  const sync = (id: string) =>
+    void run(id, () => syncAccount(id), "", "계정 동기화에 실패했습니다.");
+
   /** 수정 창은 Riot 스토어의 계정 객체가 필요하다 */
   const openEdit = (id: string) => {
     const target = storeAccounts.find((a) => a.id === id);
     if (target) setEditing(target);
   };
 
-  const showAccountCard = own || (showAccounts && accounts.length > 0);
-  const showPreferredCard = own
-    ? preferred.length > 0 || accounts.length > 0
-    : showPreferred && preferred.length > 0;
-  if (!showAccountCard && !showPreferredCard) return null;
+  const summonerHref = (a: SideAccount) =>
+    `${gamePrefix}/matches/summoner/${encodeURIComponent(a.gameName)}/${encodeURIComponent(a.tagLine)}`;
+
+  /** ⋯ 메뉴 — 대표 계정은 단추로 꺼내 둔 동기화·수정을 빼고 쓴다 */
+  const menuItems = (a: SideAccount, omit: string[] = []): DropdownItem[] =>
+    [
+      ...(a.isPrimary
+        ? []
+        : [
+            {
+              key: "primary",
+              label: "대표 계정으로 지정",
+              icon: <Star className="h-4 w-4" />,
+              onClick: () =>
+                void run(
+                  a.id,
+                  () => setPrimaryAccount(a.id),
+                  "대표 계정이 변경되었습니다.",
+                  "대표 계정 설정에 실패했습니다.",
+                ),
+            },
+          ]),
+      {
+        key: "sync",
+        label: "티어 동기화",
+        icon: <RefreshCw className="h-4 w-4" />,
+        onClick: () => sync(a.id),
+      },
+      {
+        key: "edit",
+        label: "라인·챔피언 수정",
+        icon: <Pencil className="h-4 w-4" />,
+        onClick: () => openEdit(a.id),
+      },
+      {
+        key: "open",
+        label: "소환사 전적 보기",
+        icon: <ExternalLink className="h-4 w-4" />,
+        onClick: () => router.push(summonerHref(a)),
+      },
+      {
+        key: "delete",
+        label: "연동 해제",
+        icon: <Trash2 className="h-4 w-4" />,
+        danger: true,
+        onClick: () => setConfirmDeleteId(a.id),
+      },
+    ].filter((item) => !omit.includes(item.key));
+
+  const menu = (a: SideAccount, omit?: string[]) => (
+    <Dropdown
+      align="right"
+      trigger={
+        <button
+          type="button"
+          disabled={busyId === a.id}
+          className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-text-tertiary hover:bg-bg-tertiary hover:text-text-primary disabled:opacity-50"
+          aria-label={`${a.gameName} 계정 메뉴`}
+        >
+          {busyId === a.id ? (
+            <RefreshCw className="h-4 w-4 animate-spin" />
+          ) : (
+            <MoreHorizontal className="h-4 w-4" />
+          )}
+        </button>
+      }
+      items={menuItems(a, omit)}
+    />
+  );
+
+  // 공개 설정 — 내 프로필은 다 보인다. 계정(티어 포함)과 선호 챔피언은 따로 가릴 수 있다
+  const accountsVisible = own || showAccounts;
+  const preferredVisible = own || showPreferred;
+  const laneTier = (role: string) => {
+    if (!accountsVisible) return null;
+    const t = primary?.roleTiers?.find((r) => r.role === role);
+    return tierText(t?.tier, t?.rank);
+  };
+  const showHeader = accountsVisible && !!primary;
+  const showLanes =
+    !!primary &&
+    (own ||
+      (preferredVisible && hasPreferred) ||
+      ROLES.some((role) => laneTier(role)));
+  if (!own && !showHeader && !showLanes) return null;
+
+  const primaryTier = tierText(primary?.tier, primary?.rank);
+  const primaryPeak = tierText(primary?.peakTier, primary?.peakRank);
+  const emblem = getTierIcon(primary?.tier);
+
+  /** 대표 계정 이름·티어 — 남의 프로필에서는 통째로 소환사 전적 링크 */
+  const primaryIdentity = primary && (
+    <>
+      {emblem && (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={emblem}
+          alt=""
+          className="h-12 w-12 shrink-0 object-contain [@container(min-width:560px)]:h-16 [@container(min-width:560px)]:w-16"
+        />
+      )}
+      <span className="block min-w-0 flex-1">
+        <span className="flex items-center gap-2">
+          <span className="truncate text-lg font-black tracking-[-0.02em] text-text-primary [@container(min-width:560px)]:text-xl">
+            {primary.gameName}
+          </span>
+          <span className="shrink-0 text-sm text-text-tertiary">
+            #{primary.tagLine}
+          </span>
+          {primary.isPrimary && (
+            <span className="shrink-0 whitespace-nowrap rounded-full bg-accent-primary/20 px-2 py-0.5 text-[10px] font-bold text-accent-primary">
+              대표
+            </span>
+          )}
+        </span>
+        <span className="mt-0.5 block text-sm text-text-secondary">
+          <b className="text-text-primary">{primaryTier ?? "언랭크"}</b>
+          {primaryTier && (
+            <span className="tabular-nums"> · {primary.lp ?? 0} LP</span>
+          )}
+          {primaryPeak && (
+            <span className="ml-2 whitespace-nowrap text-text-tertiary">
+              최고 {primaryPeak}
+            </span>
+          )}
+        </span>
+      </span>
+    </>
+  );
+
+  /** 다른 계정의 티어·LP */
+  const tierLine = (a: SideAccount) => (
+    <span className="flex items-center gap-2 text-xs">
+      <TierBadge
+        tier={a.tier ?? undefined}
+        rank={a.rank ?? undefined}
+        size="sm"
+      />
+      {a.tier && (
+        <span className="whitespace-nowrap font-semibold tabular-nums text-text-secondary">
+          {a.lp ?? 0} LP
+        </span>
+      )}
+    </span>
+  );
 
   return (
     <>
-      {showAccountCard && (
-        <SideCard
-          label={`${accounts.length}개`}
-          title="연동된 계정"
-          action={
-            own ? (
-              <PillButton
-                icon={Plus}
-                label="추가"
-                onClick={() => setShowAdd(true)}
-              />
-            ) : undefined
-          }
-        >
-          {accounts.length === 0 ? (
-            <p className="rounded-xl bg-bg-elevated/20 px-3 py-4 text-center text-xs text-text-tertiary">
+      <div className="space-y-6 [container-type:inline-size]">
+        {!primary ? (
+          // 내 프로필인데 연동한 계정이 없을 때
+          <div className="rounded-xl bg-bg-secondary px-4 py-8 text-center">
+            <p className="text-sm text-text-secondary">
               연동한 Riot 계정이 없습니다
             </p>
-          ) : (
-            <div className="space-y-1.5">
-              {sorted.map((a) => {
-                const summonerHref = `${gamePrefix}/matches/summoner/${encodeURIComponent(a.gameName)}/${encodeURIComponent(a.tagLine)}`;
-                const body = (
-                  <>
-                    <div className="flex items-center gap-1.5">
-                      <span className="truncate text-sm font-bold tracking-[-0.02em] text-text-primary">
-                        {a.gameName}
-                      </span>
-                      <span className="shrink-0 text-xs text-text-tertiary">
-                        #{a.tagLine}
-                      </span>
-                      {a.isPrimary && (
-                        <span className="shrink-0 rounded-full bg-accent-primary/20 px-2 py-0.5 text-[10px] font-bold text-accent-primary">
-                          대표
-                        </span>
-                      )}
-                      <span className="ml-auto shrink-0">
-                        {own ? (
-                          <Dropdown
-                            align="right"
-                            trigger={
-                              <button
-                                type="button"
-                                disabled={busyId === a.id}
-                                className="flex h-7 w-7 items-center justify-center rounded-lg text-text-tertiary hover:bg-bg-tertiary hover:text-text-primary disabled:opacity-50"
-                                aria-label={`${a.gameName} 계정 메뉴`}
-                              >
-                                {busyId === a.id ? (
-                                  <RefreshCw className="h-4 w-4 animate-spin" />
-                                ) : (
-                                  <MoreHorizontal className="h-4 w-4" />
-                                )}
-                              </button>
-                            }
-                            items={[
-                              ...(a.isPrimary
-                                ? []
-                                : [
-                                    {
-                                      key: "primary",
-                                      label: "대표 계정으로 지정",
-                                      icon: <Star className="h-4 w-4" />,
-                                      onClick: () =>
-                                        void run(
-                                          a.id,
-                                          () => setPrimaryAccount(a.id),
-                                          "대표 계정이 변경되었습니다.",
-                                          "대표 계정 설정에 실패했습니다.",
-                                        ),
-                                    },
-                                  ]),
-                              {
-                                key: "sync",
-                                label: "티어 동기화",
-                                icon: <RefreshCw className="h-4 w-4" />,
-                                onClick: () =>
-                                  void run(
-                                    a.id,
-                                    () => syncAccount(a.id),
-                                    "",
-                                    "계정 동기화에 실패했습니다.",
-                                  ),
-                              },
-                              {
-                                key: "edit",
-                                label: "라인·챔피언 수정",
-                                icon: <Pencil className="h-4 w-4" />,
-                                onClick: () => openEdit(a.id),
-                              },
-                              {
-                                key: "open",
-                                label: "소환사 전적 보기",
-                                icon: <ExternalLink className="h-4 w-4" />,
-                                onClick: () => router.push(summonerHref),
-                              },
-                              {
-                                key: "delete",
-                                label: "연동 해제",
-                                icon: <Trash2 className="h-4 w-4" />,
-                                danger: true,
-                                onClick: () => setConfirmDeleteId(a.id),
-                              },
-                            ]}
-                          />
-                        ) : (
-                          <ExternalLink className="h-3.5 w-3.5 text-text-tertiary" />
-                        )}
-                      </span>
-                    </div>
-                    <div className="mt-1 flex items-center gap-1.5 text-xs text-text-secondary">
-                      <TierBadge
-                        tier={a.tier ?? undefined}
-                        rank={a.rank ?? undefined}
-                        size="sm"
-                      />
-                      {a.tier && (
-                        <span className="font-semibold tabular-nums">
-                          {a.lp ?? 0} LP
-                        </span>
-                      )}
-                      <span
-                        className="ml-auto flex items-center gap-1 text-text-tertiary"
-                        title={[a.mainRole, a.subRole]
-                          .filter(Boolean)
-                          .map((r) => ROLE_KO[r!] ?? r)
-                          .join(" / ")}
-                      >
-                        {[a.mainRole, a.subRole].filter(Boolean).map((r) => (
-                          <PositionIcon
-                            key={r}
-                            position={r!}
-                            className="!h-3.5 !w-3.5"
-                          />
-                        ))}
-                      </span>
-                    </div>
-                  </>
-                );
-                const tileClass = cn(
-                  "block rounded-xl px-3 py-2 transition-colors",
-                  a.isPrimary
-                    ? "bg-accent-primary/[0.08]"
-                    : "bg-bg-elevated/20",
-                );
-                // 남의 프로필은 칸 전체가 소환사 전적 링크, 내 프로필은 메뉴로 동작
-                return own ? (
-                  <div key={a.id} className={tileClass}>
-                    {body}
+            <div className="mt-3 flex justify-center">
+              <PillButton
+                icon={Plus}
+                label="계정 추가"
+                onClick={() => setShowAdd(true)}
+              />
+            </div>
+          </div>
+        ) : (
+          <div className="overflow-hidden rounded-xl bg-bg-secondary">
+            {showHeader ? (
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-3 px-4 py-4">
+                {own ? (
+                  <div className="flex min-w-0 flex-1 items-center gap-3 [@container(min-width:560px)]:gap-4">
+                    {primaryIdentity}
                   </div>
                 ) : (
                   <Link
-                    key={a.id}
-                    href={summonerHref}
-                    className={cn(tileClass, "hover:bg-bg-elevated/40")}
+                    href={summonerHref(primary)}
                     title="소환사 전적 보기"
+                    className="flex min-w-0 flex-1 items-center gap-3 [@container(min-width:560px)]:gap-4"
                   >
-                    {body}
+                    {primaryIdentity}
+                    <ExternalLink className="h-4 w-4 shrink-0 text-text-tertiary" />
                   </Link>
-                );
-              })}
-            </div>
-          )}
-        </SideCard>
-      )}
-
-      {showPreferredCard && (
-        <SideCard
-          label="라인별"
-          title="라인별 선호 챔피언"
-          action={
-            own && primary ? (
-              <PillButton
-                icon={Pencil}
-                label="수정"
-                onClick={() => openEdit(primary.id)}
-              />
-            ) : undefined
-          }
-        >
-          {preferred.length === 0 ? (
-            <p className="rounded-xl bg-bg-elevated/20 px-3 py-4 text-center text-xs text-text-tertiary">
-              대표 계정에 선호 챔피언을 등록하면 여기에 보입니다
-            </p>
-          ) : (
-            <div className="space-y-1.5">
-              {preferred.map((g) => (
-                <div
-                  key={g.role}
-                  className={cn(
-                    "flex items-center gap-2.5 rounded-xl px-2.5 py-2",
-                    g.kind === "main"
-                      ? "bg-accent-primary/[0.1]"
-                      : g.kind === "sub"
-                        ? "bg-accent-primary/[0.045]"
-                        : "bg-bg-elevated/20",
-                  )}
-                >
-                  <div className="flex w-[68px] shrink-0 items-center gap-1.5">
-                    <PositionIcon
-                      position={g.role}
-                      className={cn(
-                        "!h-4 !w-4",
-                        g.kind === "main"
-                          ? "text-accent-primary"
-                          : g.kind === "sub"
-                            ? "text-accent-primary/70"
-                            : "",
-                      )}
+                )}
+                {own && (
+                  // 좁으면 단추 줄을 이름 아래로 내린다(옆에 두면 이름 칸이 0으로 눌린다)
+                  <div className="flex w-full items-center gap-2 [@container(min-width:560px)]:w-auto">
+                    <PillButton
+                      icon={RefreshCw}
+                      label="티어 동기화"
+                      busy={busyId === primary.id}
+                      onClick={() => sync(primary.id)}
                     />
-                    <span
+                    <PillButton
+                      icon={Pencil}
+                      label="라인·챔피언 수정"
+                      onClick={() => openEdit(primary.id)}
+                    />
+                    <span className="ml-auto [@container(min-width:560px)]:ml-0">
+                      {menu(primary, ["sync", "edit"])}
+                    </span>
+                  </div>
+                )}
+              </div>
+            ) : (
+              // 계정은 가리고 선호 챔피언만 공개한 사람
+              <h3 className="px-4 pt-3 text-sm font-bold text-text-secondary">
+                라인별 선호 챔피언
+              </h3>
+            )}
+
+            {showLanes && (
+              <div
+                className={cn(
+                  "grid grid-cols-1 [@container(min-width:560px)]:grid-cols-5",
+                  showHeader && "border-t border-bg-tertiary/70",
+                )}
+              >
+                {ROLES.map((role) => {
+                  const champions = preferredVisible
+                    ? (preferred[role] ?? [])
+                    : [];
+                  const tier = laneTier(role);
+                  const isMain = role === primary.mainRole;
+                  const isSub = !isMain && role === primary.subRole;
+                  return (
+                    <div
+                      key={role}
                       className={cn(
-                        "text-xs font-bold",
-                        g.kind === "main"
-                          ? "text-accent-primary"
-                          : g.kind === "sub"
-                            ? "text-accent-primary/80"
-                            : "text-text-secondary",
+                        "flex min-w-0 items-center gap-3 px-4 py-2 [@container(min-width:560px)]:block [@container(min-width:560px)]:px-3 [@container(min-width:560px)]:py-3",
+                        isMain && "bg-accent-primary/[0.09]",
                       )}
                     >
-                      {ROLE_KO[g.role] ?? g.role}
-                    </span>
-                    {g.kind !== "etc" && (
-                      <span className="text-[10px] font-semibold text-text-tertiary">
-                        {g.kind === "main" ? "주" : "부"}
-                      </span>
-                    )}
-                  </div>
-                  <div className="flex gap-1">
-                    {g.champions.map((id) => (
-                      <span
-                        key={id}
-                        title={getChampionName(id)}
-                        className="block overflow-hidden rounded-md"
-                      >
-                        <ChampionImage
-                          championKey={getChampionKey(id)}
-                          size={30}
-                          className="block rounded-md"
-                        />
-                      </span>
-                    ))}
-                  </div>
-                </div>
-              ))}
+                      <div className="w-[76px] shrink-0 [@container(min-width:560px)]:w-auto">
+                        <p className="flex items-center gap-1.5 whitespace-nowrap text-xs font-bold text-text-primary">
+                          <PositionIcon
+                            position={role}
+                            className="!h-3.5 !w-3.5"
+                          />
+                          {ROLE_KO[role]}
+                          {(isMain || isSub) && (
+                            <span className="text-[10px] text-accent-primary">
+                              {isMain ? "주" : "부"}
+                            </span>
+                          )}
+                        </p>
+                        {/* 라인 티어가 없는 라인도 줄 높이는 지켜 챔피언 줄이 어긋나지 않게 */}
+                        <p className="mt-0.5 min-h-[16px] whitespace-nowrap text-[11px] text-text-tertiary">
+                          {tier}
+                        </p>
+                      </div>
+                      {preferredVisible && (
+                        <div className="flex min-h-[30px] min-w-0 flex-wrap items-center gap-1 [@container(min-width:560px)]:mt-2">
+                          {champions.length === 0 ? (
+                            <span className="text-[11px] text-text-muted">
+                              선호 챔피언 없음
+                            </span>
+                          ) : (
+                            champions.map((id) => (
+                              <span
+                                key={id}
+                                title={getChampionName(id)}
+                                className="block shrink-0"
+                              >
+                                <ChampionImage
+                                  championKey={getChampionKey(id)}
+                                  size={30}
+                                  className="block rounded-md"
+                                />
+                              </span>
+                            ))
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* 다른 계정 — 내 프로필은 계정이 하나뿐이어도 「계정 추가」를 여기 둔다 */}
+        {primary && accountsVisible && (rest.length > 0 || own) && (
+          <div>
+            <div className="mb-2 flex min-h-[26px] items-center">
+              {rest.length > 0 && (
+                <>
+                  <h3 className="text-sm font-bold text-text-secondary">
+                    다른 계정
+                  </h3>
+                  <span className="ml-2 text-xs tabular-nums text-text-muted">
+                    {rest.length}개
+                  </span>
+                </>
+              )}
+              {own && (
+                <span className="ml-auto">
+                  <PillButton
+                    icon={Plus}
+                    label="계정 추가"
+                    onClick={() => setShowAdd(true)}
+                  />
+                </span>
+              )}
             </div>
-          )}
-        </SideCard>
-      )}
+            {rest.length > 0 && (
+              <div className="overflow-hidden rounded-xl bg-bg-secondary">
+                {rest.map((a) => {
+                  const peak = tierText(a.peakTier, a.peakRank);
+                  const row = (
+                    <>
+                      <span className="min-w-0">
+                        <span className="flex min-w-0 items-center gap-1.5">
+                          <span className="truncate text-sm font-bold tracking-[-0.02em] text-text-primary">
+                            {a.gameName}
+                          </span>
+                          <span className="shrink-0 text-xs text-text-tertiary">
+                            #{a.tagLine}
+                          </span>
+                        </span>
+                        {/* 좁으면 티어·라인을 이름 아래로 */}
+                        <span className="mt-1 flex items-center gap-2 [@container(min-width:560px)]:hidden">
+                          {tierLine(a)}
+                          <span className="ml-auto">
+                            <LaneIcons account={a} />
+                          </span>
+                        </span>
+                      </span>
+                      <span className="hidden [@container(min-width:560px)]:block">
+                        {tierLine(a)}
+                      </span>
+                      <span className="hidden whitespace-nowrap text-xs text-text-muted [@container(min-width:560px)]:block">
+                        {peak ? `최고 ${peak}` : ""}
+                      </span>
+                      <span className="hidden [@container(min-width:560px)]:block">
+                        <LaneIcons account={a} />
+                      </span>
+                    </>
+                  );
+                  const rowClass =
+                    "grid grid-cols-[minmax(0,1fr)_28px] items-center gap-3 px-3 py-2.5 [@container(min-width:560px)]:grid-cols-[minmax(0,1fr)_188px_120px_48px_28px]";
+                  // 남의 프로필은 줄 전체가 소환사 전적 링크, 내 프로필은 ⋯ 메뉴로 동작
+                  return own ? (
+                    <div key={a.id} className={rowClass}>
+                      {row}
+                      {menu(a)}
+                    </div>
+                  ) : (
+                    <Link
+                      key={a.id}
+                      href={summonerHref(a)}
+                      title="소환사 전적 보기"
+                      className={cn(
+                        rowClass,
+                        "transition-colors hover:bg-bg-tertiary/50",
+                      )}
+                    >
+                      {row}
+                      <ExternalLink className="h-3.5 w-3.5 justify-self-center text-text-tertiary" />
+                    </Link>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
 
       {own && (
         <>
