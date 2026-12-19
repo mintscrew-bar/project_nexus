@@ -13,10 +13,8 @@ import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Target } from "lucide-react";
 import { matchApi, statsApi } from "@/lib/api-client";
 import { Button, Skeleton } from "@/components/ui";
-import {
-  ChampionStatsCard,
-  type ChampionStat,
-} from "@/components/matches/ChampionStatsCard";
+import type { ChampionStat } from "@/components/matches/ChampionStatsCard";
+import { ChampionGallery } from "@/components/profile/ChampionGallery";
 import { InternalMatchHistoryRow } from "@/components/matches/internal-match/InternalMatchHistoryRow";
 import { UncollectedMatchRow } from "@/components/matches/internal-match/UncollectedMatchRow";
 import type {
@@ -108,5 +106,5 @@ export function NexusChampionsPanel({ userId }: { userId: string }) {
     queryFn: () => statsApi.getUserChampionStats(userId),
     staleTime: 5 * 60 * 1000,
   });
-  return <ChampionStatsCard stats={championStats} bare />;
+  return <ChampionGallery stats={championStats} />;
 }
