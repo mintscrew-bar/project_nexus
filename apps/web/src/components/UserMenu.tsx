@@ -20,6 +20,7 @@ import { usePersistentTheme } from "@/hooks/usePersistentTheme";
 import Link from "next/link";
 import { useState, useRef, useEffect } from "react";
 import { resetOnboardingGuides } from "@/lib/onboarding";
+import { defaultPostLoginPath } from "@/lib/post-login-redirect";
 import { userApi } from "@/lib/api-client";
 import { gamePath, useNavigationGame } from "@/hooks/useCurrentGame";
 import { myProfilePath } from "@/lib/profile-routes";
@@ -134,9 +135,9 @@ export function UserMenu() {
                 await userApi
                   .updateSettings({ onboardingSeen: false })
                   .catch(() => {});
-                // 로그아웃 — 메모리에 남은 사용자 상태를 전부 버리려고 일부러 전체 새로고침
-                // eslint-disable-next-line @next/next/no-location-assign-relative-destination
-                window.location.assign("/");
+                // 메모리에 남은 안내 확인 상태를 전부 버리려고 일부러 전체 새로고침.
+                // 랜딩(`/`)은 로그인한 사람을 다시 홈으로 넘기므로 처음부터 홈으로 보낸다.
+                window.location.assign(defaultPostLoginPath());
               }}
               className="flex w-full items-center gap-3 px-3 py-2 text-text-secondary hover:text-text-primary hover:bg-bg-tertiary rounded-lg transition-colors"
             >
