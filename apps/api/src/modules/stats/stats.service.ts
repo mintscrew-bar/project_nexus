@@ -119,6 +119,12 @@ export interface AuctionStats {
  * 사람이 기다리는 조회(0 이상)보다 항상 뒤로 밀리도록 음수를 쓴다.
  */
 export const SCAN_BACKFILL_PRIORITY = -10;
+/** 전적 화면을 연 사람이 기다리는 스캔(등록되지 않은 소환사) */
+const VIEWER_SCAN_PRIORITY = 0;
+/** 넥서스에 등록된 계정의 스캔 — 지나가다 검색된 소환사보다 먼저 */
+const REGISTERED_SCAN_PRIORITY = 5;
+/** 등록되지 않은 소환사의 스캔이 큐에서 기다릴 수 있는 최대 건수 */
+const MAX_PENDING_VIEWER_SCANS = 20;
 
 /**
  * 동시에 진행할 수 있는 스캔 수.
@@ -1801,14 +1807,36 @@ export class StatsService {
     const throttleElapsed =
       !state?.lastScanAt ||
       now - state.lastScanAt.getTime() > this.SEASON_RESCAN_THROTTLE_MS;
-    const shouldEnqueue = isIdleStatus && throttleElapsed;
+    let shouldEnqueue = isIdleStatus && throttleElapsed;
+    let priority = options?.priority ?? VIEWER_SCAN_PRIORITY;
+
+    if (shouldEnqueue && options?.priority === undefined) {
+      // 이 경로는 로그인 없이 열려 있고, 스캔 한 건은 시즌 전체(Riot 수백 콜)다.
+      // 예전에는 아무 소환사나 우선순위 0 으로 한도 없이 큐에 들어갔다
+      // (2026-12 전수 점검 M-S4).
+      const registered = await this.prisma.riotAccount.findFirst({
+        where: { puuid },
+        select: { id: true },
+      });
+      if (registered) {
+        // 넥서스에 등록된 계정은 지나가다 검색된 소환사보다 먼저 처리한다
+        priority = REGISTERED_SCAN_PRIORITY;
+      } else {
+        // 등록되지 않은 소환사의 대기 건수에는 상한을 둔다. 넘으면 이번 요청은
+        // 큐에 넣지 않고 저장된 통계만 돌려준다 — 대기가 줄면 다음 조회 때 들어간다.
+        const pending = await this.prisma.championScanState.count({
+          where: { status: "queued", priority: VIEWER_SCAN_PRIORITY },
+        });
+        if (pending >= MAX_PENDING_VIEWER_SCANS) shouldEnqueue = false;
+      }
+    }
 
     if (shouldEnqueue) {
       await this.enqueueChampionScan(
         puuid,
         season,
         queueGroup,
-        options?.priority ?? 0,
+        priority,
         // 다 훑은 계정만 처음부터 다시. 중단된 스캔은 이어받는다.
         !state || state.status === "done",
       );
@@ -1831,7 +1859,12 @@ export class StatsService {
       season,
       stats,
       // 큐에 넣었으면 즉시 queued로 보고(프론트 "수집 중" 표시)
-      status: shouldEnqueue ? "queued" : (state?.status ?? "queued"),
+      // 상한에 걸려 넣지 못했고 기록도 없으면 idle — "queued" 라고 답하면 화면이
+      // 들어가지도 않은 스캔을 5초마다 기다린다.
+      status: shouldEnqueue
+        ? "queued"
+        : (state?.status ??
+          (isIdleStatus && throttleElapsed ? "idle" : "queued")),
       scannedCount: state?.scannedCount ?? 0,
       lastScanAt: state?.lastScanAt ?? null,
     };

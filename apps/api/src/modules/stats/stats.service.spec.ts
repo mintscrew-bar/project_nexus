@@ -616,6 +616,57 @@ describe("StatsService", () => {
       );
     });
 
+    // 2026-12 전수 점검 M-S4: 로그인 없는 경로가 아무 소환사나 한도 없이 큐에 넣었다
+    describe("시즌 스캔 큐잉 한도", () => {
+      beforeEach(() => {
+        riotService.resolvePuuid.mockResolvedValue("puuid-1");
+        prisma.championSeasonStat.findMany.mockResolvedValue([]);
+        prisma.championScanState.findUnique.mockResolvedValue(null);
+        prisma.championScanState.upsert.mockResolvedValue({});
+      });
+
+      it("등록되지 않은 소환사는 대기가 상한에 차면 큐에 넣지 않는다", async () => {
+        prisma.riotAccount.findFirst.mockResolvedValue(null);
+        prisma.championScanState.count.mockResolvedValue(20);
+
+        const result = await service.getChampionSeasonStats("낯선이", "KR1");
+
+        expect(prisma.championScanState.count).toHaveBeenCalledWith({
+          where: { status: "queued", priority: 0 },
+        });
+        expect(prisma.championScanState.upsert).not.toHaveBeenCalled();
+        // 넣지 않았으면 "수집 중"이라고 답하지 않는다(화면이 5초마다 다시 묻는다)
+        expect(result.status).toBe("idle");
+      });
+
+      it("상한 아래면 우선순위 0 으로 넣는다", async () => {
+        prisma.riotAccount.findFirst.mockResolvedValue(null);
+        prisma.championScanState.count.mockResolvedValue(19);
+
+        const result = await service.getChampionSeasonStats("낯선이", "KR1");
+
+        expect(prisma.championScanState.upsert).toHaveBeenCalledWith(
+          expect.objectContaining({
+            create: expect.objectContaining({ priority: 0 }),
+          }),
+        );
+        expect(result.status).toBe("queued");
+      });
+
+      it("넥서스에 등록된 계정은 상한과 무관하게 더 높은 우선순위로 넣는다", async () => {
+        prisma.riotAccount.findFirst.mockResolvedValue({ id: "acc-1" });
+        prisma.championScanState.count.mockResolvedValue(999);
+
+        await service.getChampionSeasonStats("회원", "KR1");
+
+        expect(prisma.championScanState.upsert).toHaveBeenCalledWith(
+          expect.objectContaining({
+            create: expect.objectContaining({ priority: 5 }),
+          }),
+        );
+      });
+    });
+
     it("큐 작업을 시작할 때 멈춤 판정 기준 시각을 갱신한다", async () => {
       prisma.championScanState.updateMany.mockResolvedValue({ count: 0 });
       prisma.championScanState.findMany.mockResolvedValue([

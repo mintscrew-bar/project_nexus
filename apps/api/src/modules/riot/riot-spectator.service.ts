@@ -45,11 +45,20 @@ export interface LiveGameStatus {
   gameStartTime?: number;
 }
 
+/** 공개 라이브 조회를 기억하는 시간 — 화면의 폴링 주기(60초)보다 짧게 */
+const LIVE_CACHE_TTL_MS = 45 * 1000;
+const LIVE_CACHE_MAX_ENTRIES = 500;
+
 @Injectable()
 export class RiotSpectatorService {
   private readonly logger = new Logger(RiotSpectatorService.name);
   private readonly apiKey: string;
   private readonly baseUrl: string;
+  /** 공개 라이브 조회 결과(PUUID → 게임 정보 또는 null) */
+  private readonly liveCache = new Map<
+    string,
+    { data: CurrentGameInfo | null; expires: number }
+  >();
 
   constructor(
     private readonly configService: ConfigService,
@@ -62,6 +71,31 @@ export class RiotSpectatorService {
     if (!this.apiKey) {
       this.logger.warn("RIOT_API_KEY not configured");
     }
+  }
+
+  /**
+   * 공개 화면용 — 같은 소환사의 "게임 중" 여부를 잠시 기억한다.
+   *
+   * 로그인 없이 열린 경로가 부를 때마다 Riot 관전 API 를 호출했다(2026-12 전수 점검
+   * M-S2). 화면은 60초마다 묻는데, 여러 사람이 같은 소환사를 보거나 누가 반복해서
+   * 부르면 그 수만큼 예산이 나갔다. 게임 중이 아니라는 결과(null)도 기억한다.
+   * 내전 게임 ID 캡처처럼 최신 값이 필요한 내부 호출은 getActiveGameByPUUID 를 그대로 쓴다.
+   */
+  async getActiveGameCached(puuid: string): Promise<CurrentGameInfo | null> {
+    const now = Date.now();
+    const hit = this.liveCache.get(puuid);
+    if (hit && hit.expires > now) return hit.data;
+
+    const data = await this.getActiveGameByPUUID(puuid);
+    // 넣은 순서대로 밀어내 크기를 묶는다
+    this.liveCache.delete(puuid);
+    this.liveCache.set(puuid, { data, expires: now + LIVE_CACHE_TTL_MS });
+    while (this.liveCache.size > LIVE_CACHE_MAX_ENTRIES) {
+      const oldest = this.liveCache.keys().next().value;
+      if (oldest === undefined) break;
+      this.liveCache.delete(oldest);
+    }
+    return data;
   }
 
   /**

@@ -263,7 +263,7 @@ export class RiotController {
     // Riot 3번), 실제 Riot 호출은 관전 API 한 번만 한다.
     const puuid = await this.riotService.resolvePuuid(gameName, tagLine);
     if (!puuid) return { isLive: false };
-    const gameInfo = await this.spectatorService.getActiveGameByPUUID(puuid);
+    const gameInfo = await this.spectatorService.getActiveGameCached(puuid);
     if (!gameInfo) return { isLive: false };
     return { isLive: true, gameInfo };
   }

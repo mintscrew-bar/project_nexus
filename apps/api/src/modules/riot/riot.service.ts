@@ -90,6 +90,14 @@ const PUUID_BY_ID_TTL_SEC = 60 * 60;
 const puuidByIdKey = (gameName: string, tagLine: string) =>
   `riot:puuid-by-id:${gameName.toLowerCase()}:${tagLine.toLowerCase()}`;
 
+/**
+ * 없는 Riot ID 를 기억하는 시간. 이름을 막 바꿨거나 방금 만든 계정이 이 시간 동안
+ * "없음"으로 보일 수 있어 길게 잡지 않는다.
+ */
+const SUMMONER_NOT_FOUND_TTL_SEC = 3 * 60;
+const summonerNotFoundKey = (gameName: string, tagLine: string) =>
+  `riot:summoner-404:${gameName.toLowerCase()}:${tagLine.toLowerCase()}`;
+
 /** 같은 계정의 랭크 강제 갱신 사이 최소 간격 */
 export const RANK_SYNC_COOLDOWN_MS = 5 * 60 * 1000;
 
@@ -360,6 +368,16 @@ export class RiotService {
       return JSON.parse(cached);
     }
 
+    // 방금 "없는 소환사"로 확인된 이름은 Riot 에 다시 묻지 않는다. 이 경로는 로그인 없이
+    // 열려 있는데 없는 이름은 캐시되지 않아, 부를 때마다 Riot 호출이 나갔다
+    // (2026-12 전수 점검 M-S2).
+    const notFoundMessage = await this.redis.get(
+      summonerNotFoundKey(gameName, tagLine),
+    );
+    if (notFoundMessage) {
+      throw new NotFoundException(notFoundMessage);
+    }
+
     // 캐시는 "이미 끝난 요청"만 막는다. 캐시가 비는 첫 순간에 몰린 동시 검색은
     // 여기서 한 줄로 합쳐, 뒤따라온 요청은 앞선 조회 결과를 그대로 받는다.
     return this.summonerFlight.run(cacheKey, () =>
@@ -383,6 +401,21 @@ export class RiotService {
     return summoner.puuid;
   }
 
+  /** "없는 소환사" 결과를 잠시 기억한다. 저장 실패는 조회 결과에 영향을 주지 않는다. */
+  private async rememberSummonerNotFound(
+    gameName: string,
+    tagLine: string,
+    message: string,
+  ): Promise<void> {
+    await this.redis
+      .set(
+        summonerNotFoundKey(gameName, tagLine),
+        message,
+        SUMMONER_NOT_FOUND_TTL_SEC,
+      )
+      .catch(() => undefined);
+  }
+
   private async fetchSummonerByRiotId(
     gameName: string,
     tagLine: string,
@@ -403,9 +436,9 @@ export class RiotService {
         error instanceof BadRequestException ||
         error instanceof NotFoundException
       ) {
-        throw new NotFoundException(
-          `라이엇 ID "${gameName}#${tagLine}"을(를) 찾을 수 없습니다. 이름과 # 뒤 태그를 다시 확인해주세요.`,
-        );
+        const message = `라이엇 ID "${gameName}#${tagLine}"을(를) 찾을 수 없습니다. 이름과 # 뒤 태그를 다시 확인해주세요.`;
+        await this.rememberSummonerNotFound(gameName, tagLine, message);
+        throw new NotFoundException(message);
       }
       this.logger.warn("getSummonerByRiotId failed", { gameName, tagLine });
       throw error;
@@ -424,9 +457,9 @@ export class RiotService {
     } catch (error: any) {
       // 라이엇 계정은 있는데 한국 서버 롤 소환사가 없는 경우(다른 서버·롤 미플레이 계정)
       if (error instanceof NotFoundException) {
-        throw new NotFoundException(
-          `라이엇 계정 "${account.gameName}#${account.tagLine}"은(는) 있지만 한국 서버 리그 오브 레전드 기록이 없습니다.`,
-        );
+        const message = `라이엇 계정 "${account.gameName}#${account.tagLine}"은(는) 있지만 한국 서버 리그 오브 레전드 기록이 없습니다.`;
+        await this.rememberSummonerNotFound(gameName, tagLine, message);
+        throw new NotFoundException(message);
       }
       throw error;
     }
