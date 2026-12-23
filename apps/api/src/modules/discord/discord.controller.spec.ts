@@ -22,6 +22,8 @@ describe("DiscordController", () => {
     updateGuildName: jest.fn(),
     exchangeGuildInstallCode: jest.fn(),
     linkGuild: jest.fn(),
+    // 연동을 시작한 Nexus 계정의 디스코드 — 기본은 승인한 사람과 같다
+    getDiscordUserIdFor: jest.fn().mockResolvedValue("discord-user-1"),
   };
   const discordBotService = {
     verifyGuildPermissions: jest.fn(),
@@ -36,6 +38,7 @@ describe("DiscordController", () => {
   beforeEach(() => {
     jest.clearAllMocks();
     discordBotService.hasGuild.mockReturnValue(false);
+    discordService.getDiscordUserIdFor.mockResolvedValue("discord-user-1");
     controller = new DiscordController(
       configService as any,
       authService as any,
@@ -69,6 +72,7 @@ describe("DiscordController", () => {
     discordService.exchangeGuildInstallCode.mockResolvedValue({
       guild: { id: "guild-1", name: "내전 서버" },
       manageableGuilds: [],
+      discordUserId: "discord-user-1",
     });
     discordBotService.verifyGuildPermissions.mockResolvedValue({
       inGuild: true,
@@ -106,11 +110,59 @@ describe("DiscordController", () => {
     );
   });
 
+  it("승인한 디스코드 계정이 요청한 Nexus 계정과 다르면 연동하지 않는다 (M-D1)", async () => {
+    // 공격자(user-attacker)가 받은 설치 링크를 서버 관리자(discord-admin)가 승인한 경우
+    authService.verifyLinkToken.mockResolvedValue("user-attacker");
+    discordService.getDiscordUserIdFor.mockResolvedValue("discord-attacker");
+    discordService.exchangeGuildInstallCode.mockResolvedValue({
+      guild: { id: "guild-1", name: "남의 서버" },
+      manageableGuilds: [{ id: "guild-2", name: "관리자의 다른 서버" }],
+      discordUserId: "discord-admin",
+    });
+    discordBotService.hasGuild.mockReturnValue(true);
+    const response = { redirect: jest.fn() };
+
+    await controller.guildLinkCallback(
+      "oauth-code",
+      "state-token",
+      response as any,
+    );
+
+    expect(discordService.getDiscordUserIdFor).toHaveBeenCalledWith(
+      "user-attacker",
+    );
+    // 고른 서버도, 승인한 사람이 관리하는 다른 서버도 연동되지 않는다
+    expect(discordService.linkGuild).not.toHaveBeenCalled();
+    expect(response.redirect).toHaveBeenCalledWith(
+      "https://nexus.test/settings?discord_guild=mismatch",
+    );
+  });
+
+  it("디스코드가 연결되지 않은 Nexus 계정의 서버 연동은 거절한다", async () => {
+    authService.verifyLinkToken.mockResolvedValue("user-1");
+    discordService.getDiscordUserIdFor.mockResolvedValue(null);
+    discordService.exchangeGuildInstallCode.mockResolvedValue({
+      guild: { id: "guild-1", name: "서버" },
+      manageableGuilds: [],
+      discordUserId: "discord-user-1",
+    });
+    const response = { redirect: jest.fn() };
+
+    await controller.guildLinkCallback(
+      "oauth-code",
+      "state-token",
+      response as any,
+    );
+
+    expect(discordService.linkGuild).not.toHaveBeenCalled();
+  });
+
   it("OAuth callback rejects an install without required permissions", async () => {
     authService.verifyLinkToken.mockResolvedValue("user-1");
     discordService.exchangeGuildInstallCode.mockResolvedValue({
       guild: { id: "guild-1", name: "권한 없는 서버" },
       manageableGuilds: [],
+      discordUserId: "discord-user-1",
     });
     discordBotService.verifyGuildPermissions.mockResolvedValue({
       inGuild: true,
@@ -165,6 +217,7 @@ describe("DiscordController", () => {
         { id: "guild-1", name: "새로 선택한 서버" },
         { id: "guild-2", name: "기존 봇 서버" },
       ],
+      discordUserId: "discord-user-1",
     });
     discordBotService.hasGuild.mockImplementation(
       (guildId: string) => guildId === "guild-2",

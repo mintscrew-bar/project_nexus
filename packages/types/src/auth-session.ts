@@ -20,6 +20,13 @@ export const REFRESH_SESSION_MS = REFRESH_SESSION_DAYS * DAY_MS;
 export const REFRESH_SESSION_MAX_AGE_SECONDS = REFRESH_SESSION_MS / 1000;
 
 /**
+ * 로그인 단회 코드를 브라우저에 묶는 쿠키의 이름.
+ * API 가 OAuth 콜백에서 심고, 웹의 `/api/auth/callback` 라우트가 읽어 코드와 함께
+ * 교환을 요청한다(2026-12 전수 점검 L-W1). 두 쪽이 같은 이름을 써야 한다.
+ */
+export const OAUTH_CODE_BINDING_COOKIE = "oauth_code_binding";
+
+/**
  * 연장 간격 — 마지막 연장에서 하루가 지나야 다시 늘린다.
  * 접속 토큰은 15분마다 갱신되는데, 그때마다 DB 를 쓰고 쿠키를 다시 내려보낼 필요는 없다.
  */

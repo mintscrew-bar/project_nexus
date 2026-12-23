@@ -1,7 +1,7 @@
-import { Controller, Get, Logger, Query, Res } from "@nestjs/common";
+import { Controller, Get, Logger, Query, Req, Res } from "@nestjs/common";
 import { Throttle } from "@nestjs/throttler";
-import type { Response } from "express";
-import { ChzzkOAuthService } from "./chzzk-oauth.service";
+import type { Request, Response } from "express";
+import { CHZZK_STATE_COOKIE, ChzzkOAuthService } from "./chzzk-oauth.service";
 
 @Controller("auth/chzzk")
 export class ChzzkOAuthController {
@@ -14,10 +14,18 @@ export class ChzzkOAuthController {
   async callback(
     @Query("code") code: string,
     @Query("state") state: string,
+    @Req() request: Request,
     @Res() response: Response,
   ) {
+    // 인증을 시작한 브라우저에만 있는 쿠키. 한 번 쓰고 지운다.
+    const browserState = request.cookies?.[CHZZK_STATE_COOKIE] as
+      string | undefined;
+    response.clearCookie(
+      CHZZK_STATE_COOKIE,
+      this.chzzkOAuth.stateCookieOptions(),
+    );
     try {
-      await this.chzzkOAuth.completeAuthorization(code, state);
+      await this.chzzkOAuth.completeAuthorization(code, state, browserState);
       return response.redirect(this.chzzkOAuth.getSettingsRedirect("success"));
     } catch (error) {
       this.logger.warn(

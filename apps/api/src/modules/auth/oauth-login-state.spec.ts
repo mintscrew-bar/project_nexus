@@ -4,13 +4,14 @@ import type { ConfigService } from "@nestjs/config";
 
 const APP_URL = "https://app.example.com";
 
-function makeConfig(): ConfigService {
+function makeConfig(overrides: Record<string, string> = {}): ConfigService {
   const values: Record<string, string> = {
     APP_URL,
     API_URL: "https://api.example.com",
     NODE_ENV: "test",
     DISCORD_CLIENT_ID: "client-id",
     DISCORD_CALLBACK_URL: "https://api.example.com/api/auth/discord/callback",
+    ...overrides,
   };
   return { get: (key: string) => values[key] } as unknown as ConfigService;
 }
@@ -47,7 +48,9 @@ describe("Discord OAuth 로그인 state (CSRF 방어)", () => {
         accessToken: "at",
         refreshToken: "rt",
       }),
-      generateOAuthCode: jest.fn().mockResolvedValue("one-time-code"),
+      generateOAuthCode: jest
+        .fn()
+        .mockResolvedValue({ code: "one-time-code", binding: "bind-1" }),
     };
     controller = new AuthController(
       authService as unknown as AuthService,
@@ -96,6 +99,13 @@ describe("Discord OAuth 로그인 state (CSRF 방어)", () => {
 
   describe("콜백", () => {
     it("state가 쿠키와 일치하면 로그인을 진행한다", async () => {
+      // 운영과 같은 배치: 콜백(nginx → API)과 웹이 한 호스트를 쓴다
+      controller = new AuthController(
+        authService as unknown as AuthService,
+        makeConfig({
+          DISCORD_CALLBACK_URL: `${APP_URL}/api/auth/discord/callback`,
+        }),
+      );
       const res = makeRes();
       const req = makeReq({
         query: { code: "c", state: "state-abc" },
@@ -106,6 +116,48 @@ describe("Discord OAuth 로그인 state (CSRF 방어)", () => {
 
       expect(authService.consumeOAuthLoginState).toHaveBeenCalledWith(
         "state-abc",
+      );
+      expect(res.redirect).toHaveBeenCalledWith(
+        `${APP_URL}/api/auth/callback?code=one-time-code`,
+      );
+      // 콜백과 웹의 호스트가 같으므로 결속해서 발급한다
+      expect(authService.generateOAuthCode).toHaveBeenCalledWith(
+        expect.anything(),
+        { bindToBrowser: true },
+      );
+      // 코드를 이 브라우저에 묶는 쿠키를 함께 심는다 (2026-12 전수 점검 L-W1)
+      expect(res.cookie).toHaveBeenCalledWith(
+        "oauth_code_binding",
+        "bind-1",
+        expect.objectContaining({
+          httpOnly: true,
+          sameSite: "lax",
+          path: "/api/auth",
+        }),
+      );
+    });
+
+    it("콜백과 웹의 호스트가 다르면 코드를 묶지 않는다(쿠키가 웹에 닿지 않아 로그인이 막힌다)", async () => {
+      // 기본 설정: api.example.com ↔ app.example.com
+      (authService.generateOAuthCode as jest.Mock).mockResolvedValue({
+        code: "one-time-code",
+      });
+      const res = makeRes();
+      const req = makeReq({
+        query: { code: "c", state: "state-abc" },
+        cookies: { oauth_state: "state-abc" },
+      });
+
+      await controller.discordCallback(req as never, res as never);
+
+      expect(authService.generateOAuthCode).toHaveBeenCalledWith(
+        expect.anything(),
+        { bindToBrowser: false },
+      );
+      expect(res.cookie).not.toHaveBeenCalledWith(
+        "oauth_code_binding",
+        expect.anything(),
+        expect.anything(),
       );
       expect(res.redirect).toHaveBeenCalledWith(
         `${APP_URL}/api/auth/callback?code=one-time-code`,

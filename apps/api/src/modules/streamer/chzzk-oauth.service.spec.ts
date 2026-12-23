@@ -66,7 +66,7 @@ describe("ChzzkOAuthService", () => {
     prisma.streamerProfile.findFirst.mockResolvedValue(null);
     prisma.streamerProfile.upsert.mockResolvedValue({ id: "profile-1" });
 
-    await service.completeAuthorization("code", "state");
+    await service.completeAuthorization("code", "state", "state");
 
     expect(redis.getdel).toHaveBeenCalledWith("streamer:chzzk-oauth:state");
     expect(mockedAxios.get).toHaveBeenCalledWith(
@@ -89,7 +89,7 @@ describe("ChzzkOAuthService", () => {
     redis.getdel.mockResolvedValue(null);
 
     await expect(
-      service.completeAuthorization("code", "expired"),
+      service.completeAuthorization("code", "expired", "expired"),
     ).rejects.toBeInstanceOf(BadRequestException);
     expect(mockedAxios.post).not.toHaveBeenCalled();
   });
@@ -106,7 +106,7 @@ describe("ChzzkOAuthService", () => {
       data: { content: { channelId: "channel-1", channelName: "롤 채널" } },
     } as any);
     prisma.streamerProfile.findFirst.mockResolvedValue(null);
-    await service.completeAuthorization("code", "state");
+    await service.completeAuthorization("code", "state", "state");
     expect(prisma.streamerProfile.upsert).toHaveBeenCalledWith(
       expect.objectContaining({
         create: expect.objectContaining({ games: ["LOL"] }),
@@ -119,5 +119,35 @@ describe("ChzzkOAuthService", () => {
     expect(service.getSettingsRedirect("success")).toBe(
       "https://example.com/settings?tab=broadcast&chzzk_oauth=success",
     );
+  });
+  describe("state 를 브라우저에 묶는다 (2026-12 전수 점검 M-B2)", () => {
+    it("인증 주소와 함께 쿠키로 심을 state 를 돌려준다", async () => {
+      const result = await service.createAuthorizationUrl("user-1");
+
+      expect(new URL(result.url).searchParams.get("state")).toBe(result.state);
+      expect(service.stateCookieOptions()).toEqual(
+        expect.objectContaining({
+          httpOnly: true,
+          sameSite: "lax",
+          path: "/api",
+        }),
+      );
+    });
+
+    it("쿠키가 없는 브라우저의 콜백은 거절하고 state 를 소비하지 않는다", async () => {
+      await expect(
+        service.completeAuthorization("code", "state", undefined),
+      ).rejects.toThrow("인증을 시작한 브라우저에서 완료해주세요");
+      // 진짜 사용자가 진행 중인 인증을 태우면 안 된다
+      expect(redis.getdel).not.toHaveBeenCalled();
+      expect(mockedAxios.post).not.toHaveBeenCalled();
+    });
+
+    it("쿠키의 state 가 다르면 거절한다", async () => {
+      await expect(
+        service.completeAuthorization("code", "attacker-state", "my-state"),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(redis.getdel).not.toHaveBeenCalled();
+    });
   });
 });

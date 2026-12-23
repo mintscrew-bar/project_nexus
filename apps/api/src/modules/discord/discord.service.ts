@@ -98,6 +98,15 @@ export class DiscordService {
     });
   }
 
+  /** 이 Nexus 계정에 연결된 디스코드 사용자 ID. 없으면 null */
+  async getDiscordUserIdFor(userId: string): Promise<string | null> {
+    const provider = await this.prisma.authProvider.findFirst({
+      where: { userId, provider: "DISCORD" },
+      select: { providerId: true },
+    });
+    return provider?.providerId ?? null;
+  }
+
   async getGuildLinksForUser(ownerId: string) {
     return this.prisma.discordGuildLink.findMany({
       where: { ownerId },
@@ -125,6 +134,8 @@ export class DiscordService {
   ): Promise<{
     guild?: { id: string; name: string };
     manageableGuilds: Array<{ id: string; name: string }>;
+    /** 이 설치를 승인한 디스코드 사용자 — 콜백이 요청한 Nexus 계정과 같은 사람인지 본다 */
+    discordUserId: string;
   }> {
     const clientId = this.configService.get<string>("DISCORD_CLIENT_ID");
     const clientSecret = this.configService.get<string>(
@@ -160,6 +171,20 @@ export class DiscordService {
       );
     }
 
+    // 승인한 사람이 누구인지 확인한다(scope: identify). 콜백이 이 값을 요청한 Nexus
+    // 계정의 디스코드와 견준다 — 2026-12 전수 점검 M-D1.
+    const meResponse = await fetch("https://discord.com/api/v10/users/@me", {
+      headers: { Authorization: `Bearer ${installation.access_token}` },
+    });
+    const me = meResponse.ok
+      ? ((await meResponse.json()) as { id?: string })
+      : null;
+    if (!me?.id) {
+      throw new BadRequestException(
+        "Discord 계정 정보를 확인할 수 없습니다. 다시 시도해주세요.",
+      );
+    }
+
     const guildsResponse = await fetch(
       "https://discord.com/api/v10/users/@me/guilds?limit=200",
       {
@@ -191,6 +216,7 @@ export class DiscordService {
     return {
       guild: installation.guild,
       manageableGuilds: manageableGuilds.map(({ id, name }) => ({ id, name })),
+      discordUserId: me.id,
     };
   }
 }

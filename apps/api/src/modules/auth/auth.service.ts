@@ -15,6 +15,7 @@ import {
   createHash,
   randomBytes,
   randomUUID,
+  timingSafeEqual,
 } from "crypto";
 import { PrismaService } from "../prisma/prisma.service";
 import { RedisService } from "../redis/redis.service";
@@ -796,23 +797,42 @@ export class AuthService {
    * OAuth 인증 완료 후 토큰을 URL에 직접 노출하지 않기 위해
    * 단회용 임시 코드(UUID)를 Redis에 저장하고 반환한다. (60초 유효)
    */
-  async generateOAuthCode(tokens: {
-    accessToken: string;
-    refreshToken: string;
-  }): Promise<string> {
+  async generateOAuthCode(
+    tokens: {
+      accessToken: string;
+      refreshToken: string;
+    },
+    // false 면 결속 없이 발급한다 — 쿠키가 웹 서버에 닿지 않는 배치(아래 컨트롤러 참고)
+    options: { bindToBrowser: boolean } = { bindToBrowser: true },
+  ): Promise<{ code: string; binding?: string }> {
     const code = randomUUID();
+    if (!options.bindToBrowser) {
+      await this.redis.set(
+        `oauth_code:${code}`,
+        this.sealSensitiveValue(JSON.stringify(tokens)),
+        60,
+      );
+      return { code };
+    }
+    // binding: 이 로그인을 마친 브라우저에만 쿠키로 심는 값. 코드와 함께 내야 교환된다.
+    // 코드만으로 교환되면, 공격자가 자기 코드가 담긴 주소를 피해자에게 열게 해 피해자
+    // 브라우저를 공격자 계정으로 로그인시킬 수 있다(2026-12 전수 점검 L-W1).
+    const binding = randomBytes(32).toString("base64url");
     await this.redis.set(
       `oauth_code:${code}`,
-      this.sealSensitiveValue(JSON.stringify(tokens)),
+      this.sealSensitiveValue(JSON.stringify({ ...tokens, binding })),
       60, // 60초 유효 — 충분히 짧아 탈취 위험 최소화
     );
-    return code;
+    return { code, binding };
   }
 
   /**
    * 임시 코드로 실제 토큰을 교환한다. 단회용이므로 조회 즉시 삭제.
    */
-  async exchangeOAuthCode(code: string): Promise<{
+  async exchangeOAuthCode(
+    code: string,
+    binding?: string,
+  ): Promise<{
     accessToken: string;
     refreshToken: string;
   }> {
@@ -823,10 +843,29 @@ export class AuthService {
         "유효하지 않거나 만료된 인증 코드입니다.",
       );
     }
-    // 단회용 — 조회 즉시 삭제하여 재사용 방지
-    await this.redis.del(key);
     const unsealed = this.unsealSensitiveValue(data) ?? data;
-    return JSON.parse(unsealed);
+    const { binding: expected, ...tokens } = JSON.parse(unsealed) as {
+      accessToken: string;
+      refreshToken: string;
+      binding?: string;
+    };
+
+    // 코드를 받은 브라우저가 낸 것인지 본다. 어긋나면 코드를 지우지 않는다 —
+    // 남이 먼저 찔러 봤다고 진짜 사용자의 로그인이 깨지면 안 된다(60초 뒤 만료된다).
+    // binding 없이 저장된 코드는 이 확인이 생기기 전에 발급된 것(최대 60초)이라 받는다.
+    if (expected) {
+      const a = Buffer.from(expected);
+      const b = Buffer.from(binding ?? "");
+      if (a.length !== b.length || !timingSafeEqual(a, b)) {
+        throw new UnauthorizedException(
+          "로그인을 시작한 브라우저에서 완료해주세요.",
+        );
+      }
+    }
+
+    // 단회용 — 확인을 통과하면 바로 삭제하여 재사용 방지
+    await this.redis.del(key);
+    return tokens;
   }
 
   // ========================================

@@ -15,7 +15,7 @@ import {
 import { ConfigService } from "@nestjs/config";
 import { AuthGuard } from "@nestjs/passport";
 import { Throttle } from "@nestjs/throttler";
-import { REFRESH_SESSION_MS } from "@nexus/types";
+import { OAUTH_CODE_BINDING_COOKIE, REFRESH_SESSION_MS } from "@nexus/types";
 import { CookieOptions, Request, Response } from "express";
 import { AuthService } from "./auth.service";
 import { AgreeToTermsDto, ExchangeCodeDto } from "./dto";
@@ -26,6 +26,15 @@ import {
   ATTRIBUTION_COOKIE,
   parseAttributionCookie,
 } from "../common/signup-attribution.util";
+
+/** 두 주소의 호스트(포트 제외)가 같은가 — 쿠키는 포트가 달라도 호스트가 같으면 실린다 */
+function sameHost(a: string, b: string): boolean {
+  try {
+    return new URL(a).hostname === new URL(b).hostname;
+  } catch {
+    return false;
+  }
+}
 
 @Controller("auth")
 export class AuthController {
@@ -62,6 +71,14 @@ export class AuthController {
     };
   }
 
+  /** Discord 에 등록한 로그인 콜백 주소 — 브라우저가 실제로 돌아오는 주소다 */
+  private getDiscordCallbackUrl(): string {
+    return (
+      this.configService.get<string>("DISCORD_CALLBACK_URL") ||
+      `${this.configService.get("API_URL") || "http://localhost:4000"}/api/auth/discord/callback`
+    );
+  }
+
   private setRefreshTokenCookie(res: Response, refreshToken: string) {
     res.cookie(
       "refresh_token",
@@ -90,9 +107,7 @@ export class AuthController {
     // Passport 기본 리다이렉트 대신 직접 URL을 만든다.
     // 로그인 CSRF를 막으려면 state를 우리가 발급해 쿠키와 묶어야 하는데,
     // 이 앱은 무상태 JWT 구조라 passport의 세션 기반 state 옵션을 쓸 수 없다.
-    const callbackUrl =
-      this.configService.get<string>("DISCORD_CALLBACK_URL") ||
-      `${this.configService.get("API_URL") || "http://localhost:4000"}/api/auth/discord/callback`;
+    const callbackUrl = this.getDiscordCallbackUrl();
 
     const state = await this.authService.issueOAuthLoginState();
     // state 는 비밀번호가 아니라 한 번 쓰고 버리는 무작위 값(Redis 1회 소비) — 해시하지 않고 HttpOnly 쿠키로 브라우저에 묶는다
@@ -160,7 +175,31 @@ export class AuthController {
       const tokens = await this.authService.generateTokens(user);
       // 토큰을 URL에 직접 노출하지 않고 단회용 코드로 교환
       // (브라우저 히스토리, 프록시 로그, Referer 헤더 노출 방지)
-      const code = await this.authService.generateOAuthCode(tokens);
+      // 코드를 이 브라우저에 묶는다. 웹 서버(/api/auth/callback)가 이 쿠키를 읽어
+      // 코드와 함께 교환을 요청한다 — 코드만 든 주소를 남에게 열게 해도 교환되지 않는다.
+      // 쿠키는 이 응답의 호스트에 심기므로, 웹과 호스트가 같을 때만 웹 서버에 닿는다.
+      // 호스트가 다른 배치에서 묶으면 로그인이 전부 막히므로 그때는 묶지 않는다.
+      // 브라우저가 보는 콜백 호스트는 Discord 에 등록한 콜백 주소의 호스트다
+      // (프록시 뒤라 req.hostname 은 믿지 않는다).
+      const bindToBrowser = sameHost(this.getDiscordCallbackUrl(), appUrl);
+      if (!bindToBrowser) {
+        this.logger.warn(
+          "OAuth 콜백과 웹의 호스트가 달라 로그인 코드를 브라우저에 묶지 못했다",
+        );
+      }
+      const { code, binding } = await this.authService.generateOAuthCode(
+        tokens,
+        { bindToBrowser },
+      );
+      if (binding) {
+        res.cookie(OAUTH_CODE_BINDING_COOKIE, binding, {
+          httpOnly: true,
+          secure: this.configService.get("NODE_ENV") === "production",
+          sameSite: "lax",
+          maxAge: 2 * 60 * 1000,
+          path: "/api/auth",
+        });
+      }
       res.redirect(`${appUrl}/api/auth/callback?code=${code}`);
     } catch (error) {
       this.logger.error(`Discord OAuth 콜백 실패: ${(error as Error).message}`);
@@ -217,7 +256,10 @@ export class AuthController {
   @Post("exchange")
   @HttpCode(HttpStatus.OK)
   async exchangeCode(@Body() body: ExchangeCodeDto, @Res() res: Response) {
-    const tokens = await this.authService.exchangeOAuthCode(body.code);
+    const tokens = await this.authService.exchangeOAuthCode(
+      body.code,
+      body.binding,
+    );
 
     this.setRefreshTokenCookie(res, tokens.refreshToken);
 

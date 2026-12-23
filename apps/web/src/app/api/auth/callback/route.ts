@@ -1,6 +1,21 @@
 import { NextRequest, NextResponse } from "next/server";
 import { clientIpHeaders } from "@/lib/forward-client-ip";
-import { REFRESH_SESSION_MAX_AGE_SECONDS } from "@nexus/types";
+import {
+  OAUTH_CODE_BINDING_COOKIE,
+  REFRESH_SESSION_MAX_AGE_SECONDS,
+} from "@nexus/types";
+
+/** 한 번 쓴 결속 쿠키를 지운다 — 심을 때와 같은 path 여야 지워진다 */
+function clearBinding(response: NextResponse): NextResponse {
+  response.cookies.set(OAUTH_CODE_BINDING_COOKIE, "", {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "lax",
+    maxAge: 0,
+    path: "/api/auth",
+  });
+  return response;
+}
 
 export async function GET(request: NextRequest) {
   const searchParams = request.nextUrl.searchParams;
@@ -19,6 +34,10 @@ export async function GET(request: NextRequest) {
     );
   }
 
+  // API 가 OAuth 콜백에서 이 브라우저에 심은 값. 코드와 함께 내야 교환된다 —
+  // 코드만 든 주소를 다른 사람이 열어도(로그인 CSRF) 그 브라우저에는 이 쿠키가 없다.
+  const binding = request.cookies.get(OAUTH_CODE_BINDING_COOKIE)?.value;
+
   // 서버 사이드에서 단회용 코드를 refresh 쿠키로 교환한다.
   // access token은 응답에 담겨 오지만 브라우저로 넘기지 않는다 —
   // 리다이렉트 URL에 실으면 nginx access log와 same-origin 요청의 Referer에
@@ -33,7 +52,7 @@ export async function GET(request: NextRequest) {
         ...clientIpHeaders(request),
         "Content-Type": "application/json",
       },
-      body: JSON.stringify({ code }),
+      body: JSON.stringify(binding ? { code, binding } : { code }),
     });
 
     if (!exchangeRes.ok) {
@@ -49,20 +68,26 @@ export async function GET(request: NextRequest) {
       refreshCookieValue = "";
     }
   } catch {
-    return NextResponse.redirect(
-      new URL("/auth/login?error=exchange_failed", appUrl),
+    return clearBinding(
+      NextResponse.redirect(
+        new URL("/auth/login?error=exchange_failed", appUrl),
+      ),
     );
   }
 
   // refresh 쿠키가 없으면 세션을 세울 수단이 없다. 깨진 콜백 화면 대신 로그인으로 되돌린다.
   if (!refreshCookieValue) {
-    return NextResponse.redirect(
-      new URL("/auth/login?error=exchange_failed", appUrl),
+    return clearBinding(
+      NextResponse.redirect(
+        new URL("/auth/login?error=exchange_failed", appUrl),
+      ),
     );
   }
 
   // 쿼리스트링 없이 콜백 페이지로 보낸다. 토큰은 아래 쿠키로만 전달된다.
-  const response = NextResponse.redirect(new URL("/auth/callback", appUrl));
+  const response = clearBinding(
+    NextResponse.redirect(new URL("/auth/callback", appUrl)),
+  );
 
   // refresh_token은 암호화된 HTTP-only 쿠키 값으로 설정
   response.cookies.set("refresh_token", refreshCookieValue, {

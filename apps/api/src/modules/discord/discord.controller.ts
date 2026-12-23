@@ -222,6 +222,22 @@ export class DiscordController {
         code,
         redirectUri,
       );
+      // 설치를 승인한 디스코드 사용자가 이 연동을 시작한 Nexus 계정의 디스코드여야 한다.
+      // state 는 "누가 시작했는가"만 담고 있어서, 공격자가 자기 계정으로 받은 설치 링크를
+      // 서버 관리자에게 건네 승인받으면 그 서버가 공격자 소유로 연동됐다. 진짜 관리자는
+      // 이후 "이미 연동됨"으로 막혔다(2026-12 전수 점검 M-D1).
+      const expectedDiscordId =
+        await this.discordService.getDiscordUserIdFor(userId);
+      if (
+        !expectedDiscordId ||
+        installation.discordUserId !== expectedDiscordId
+      ) {
+        this.logger.warn(
+          `디스코드 길드 연동 거절: 승인한 디스코드 계정이 요청한 계정(${userId})과 다르다`,
+        );
+        return res.redirect(`${appUrl}/settings?discord_guild=mismatch`);
+      }
+
       const guildId = installation.guild?.id;
       if (!guildId) {
         throw new BadRequestException(

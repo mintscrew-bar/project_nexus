@@ -8,10 +8,11 @@ import {
   Patch,
   Post,
   Query,
+  Req,
   Res,
   UseGuards,
 } from "@nestjs/common";
-import type { Response } from "express";
+import type { Request, Response } from "express";
 import { Throttle } from "@nestjs/throttler";
 import { GameTitle, UserRole } from "@nexus/database";
 import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard";
@@ -28,7 +29,7 @@ import {
   VerifyChannelDto,
 } from "./dto";
 import { StreamerPageService } from "./streamer-page.service";
-import { ChzzkOAuthService } from "./chzzk-oauth.service";
+import { CHZZK_STATE_COOKIE, ChzzkOAuthService } from "./chzzk-oauth.service";
 import { GameScopeQueryDto } from "@/common/dto/game-scope.dto";
 import { isActiveGameTitle } from "@/common/dto/active-game-title";
 import { StartStreamerOAuthDto } from "../user/dto/upsert-streamer-profile.dto";
@@ -155,11 +156,22 @@ export class StreamerController {
   @Post("verify/chzzk/oauth")
   @UseGuards(JwtAuthGuard)
   @Throttle({ default: { limit: 10, ttl: 60000 } })
-  startChzzkOAuth(
+  async startChzzkOAuth(
     @CurrentUser("sub") userId: string,
     @Body() dto: StartStreamerOAuthDto = {},
+    @Res({ passthrough: true }) response: Response,
   ) {
-    return this.chzzkOAuth.createAuthorizationUrl(userId, dto.games);
+    const { url, state } = await this.chzzkOAuth.createAuthorizationUrl(
+      userId,
+      dto.games,
+    );
+    // 이 브라우저가 시작했다는 표시. 콜백이 state 쿼리와 견준다(M-B2).
+    response.cookie(
+      CHZZK_STATE_COOKIE,
+      state,
+      this.chzzkOAuth.stateCookieOptions(),
+    );
+    return { url };
   }
 
   @Get("verify/chzzk/callback")
@@ -167,10 +179,17 @@ export class StreamerController {
   async finishChzzkOAuth(
     @Query("code") code: string,
     @Query("state") state: string,
+    @Req() request: Request,
     @Res() response: Response,
   ) {
+    const browserState = request.cookies?.[CHZZK_STATE_COOKIE] as
+      string | undefined;
+    response.clearCookie(
+      CHZZK_STATE_COOKIE,
+      this.chzzkOAuth.stateCookieOptions(),
+    );
     try {
-      await this.chzzkOAuth.completeAuthorization(code, state);
+      await this.chzzkOAuth.completeAuthorization(code, state, browserState);
       return response.redirect(this.chzzkOAuth.getSettingsRedirect("success"));
     } catch {
       return response.redirect(this.chzzkOAuth.getSettingsRedirect("error"));

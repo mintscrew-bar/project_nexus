@@ -1,4 +1,4 @@
-import { IsString, Matches, MaxLength } from "class-validator";
+import { IsOptional, IsString, Matches, MaxLength } from "class-validator";
 import { KeepRaw } from "../../../common/keep-raw.decorator";
 
 /**
@@ -12,4 +12,15 @@ export class ExchangeCodeDto {
   @MaxLength(64, { message: "코드 형식이 올바르지 않습니다." })
   @Matches(/^[A-Za-z0-9-]+$/, { message: "코드 형식이 올바르지 않습니다." })
   code!: string;
+
+  /**
+   * 로그인을 마친 브라우저에 쿠키로 심긴 값(웹 서버가 쿠키에서 읽어 전달한다).
+   * 코드가 그 브라우저에서 온 것인지 확인하는 데 쓴다.
+   */
+  @KeepRaw()
+  @IsOptional()
+  @IsString({ message: "코드 형식이 올바르지 않습니다." })
+  @MaxLength(128, { message: "코드 형식이 올바르지 않습니다." })
+  @Matches(/^[A-Za-z0-9_-]+$/, { message: "코드 형식이 올바르지 않습니다." })
+  binding?: string;
 }

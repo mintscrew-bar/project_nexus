@@ -223,6 +223,12 @@ export default function SettingsPage() {
         "Discord 서버 연동에 실패했습니다. 봇 설치와 채널 관리·멤버 이동 권한을 확인해주세요.",
         "error",
       );
+    } else if (discordGuildResult === "mismatch") {
+      // 봇 설치를 승인한 디스코드 계정이 지금 로그인한 넥서스 계정의 디스코드와 다르다
+      addToast(
+        "넥서스에 로그인한 디스코드 계정으로 봇 설치를 승인해주세요. 서버는 연동되지 않았습니다.",
+        "error",
+      );
     }
 
     const chzzkOAuthResult = searchParams.get("chzzk_oauth");

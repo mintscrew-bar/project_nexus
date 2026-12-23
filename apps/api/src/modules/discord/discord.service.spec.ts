@@ -30,6 +30,11 @@ describe("DiscordService", () => {
           guild: { id: "guild-1", name: "내전 서버" },
         }),
       } as Response)
+      // 승인한 디스코드 사용자 확인(/users/@me)
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ id: "discord-user-1" }),
+      } as Response)
       .mockResolvedValueOnce({
         ok: true,
         json: async () => [
@@ -60,6 +65,8 @@ describe("DiscordService", () => {
     );
 
     expect(result.guild).toEqual({ id: "guild-1", name: "내전 서버" });
+    // 콜백이 요청한 Nexus 계정의 디스코드와 견줄 수 있게 승인한 사용자를 돌려준다 (M-D1)
+    expect(result.discordUserId).toBe("discord-user-1");
     expect(result.manageableGuilds).toEqual([
       { id: "guild-1", name: "내전 서버" },
       { id: "guild-2", name: "관리 서버" },

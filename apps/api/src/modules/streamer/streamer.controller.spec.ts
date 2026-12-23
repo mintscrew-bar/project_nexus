@@ -4,6 +4,7 @@ import { ROUTE_ARGS_METADATA } from "@nestjs/common/constants";
 describe("StreamerController", () => {
   const chzzkOAuth = {
     createAuthorizationUrl: jest.fn(),
+    stateCookieOptions: jest.fn(() => ({ path: "/api" })),
   };
   const verificationService = {
     issueCode: jest.fn(),
@@ -52,13 +53,30 @@ describe("StreamerController", () => {
   it("binds the CHZZK OAuth state to the authenticated user id", async () => {
     chzzkOAuth.createAuthorizationUrl.mockResolvedValue({
       url: "https://chzzk.naver.com/account-interlock",
+      state: "state-1",
     });
+    const response = { cookie: jest.fn() };
 
-    await controller.startChzzkOAuth("user-1");
+    const result = await controller.startChzzkOAuth(
+      "user-1",
+      {},
+      response as never,
+    );
 
     expect(chzzkOAuth.createAuthorizationUrl).toHaveBeenCalledWith(
       "user-1",
       undefined,
     );
+    // state 는 이 브라우저에 쿠키로 심고, 응답 본문에는 주소만 싣는다 (M-B2)
+    expect(response.cookie).toHaveBeenCalledWith(
+      "chzzk_oauth_state",
+      "state-1",
+      {
+        path: "/api",
+      },
+    );
+    expect(result).toEqual({
+      url: "https://chzzk.naver.com/account-interlock",
+    });
   });
 });

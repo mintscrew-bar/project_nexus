@@ -432,7 +432,8 @@ const cases = (): Case[] => [
     body: { code: "3f2b8c1e-5a47-4d0e-9b6a-1c2d3e4f5a6b" },
     service: AuthService,
     fn: "exchangeOAuthCode",
-    args: ["3f2b8c1e-5a47-4d0e-9b6a-1c2d3e4f5a6b"],
+    // binding 은 웹 서버가 쿠키에서 읽어 붙인다 — 없으면 undefined 로 간다
+    args: ["3f2b8c1e-5a47-4d0e-9b6a-1c2d3e4f5a6b", undefined],
     bad: { code: { a: 1 } },
   },
 ];
