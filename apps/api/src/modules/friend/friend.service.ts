@@ -375,37 +375,42 @@ export class FriendService {
   // Block Management
   // ========================================
 
+  /**
+   * 차단은 방향이 있는 관계다 — 행의 userId 가 "차단한 사람"이다.
+   * unblockUser·getBlockedUsers 가 그 방향으로 찾는다.
+   *
+   * 예전에는 두 사람 사이에 행이 이미 있으면(친구 요청·친구 관계) 방향을 그대로 둔 채
+   * 상태만 BLOCKED 로 바꿨다. 상대가 먼저 요청을 보냈던 사이라면 행의 주인이 상대라서,
+   * 차단당한 쪽이 차단 목록에서 그 행을 보고 스스로 해제할 수 있었고 차단한 본인은
+   * 해제도 목록 확인도 못 했다(2026-12 전수 점검 H9).
+   */
   async blockUser(userId: string, targetUserId: string) {
     if (userId === targetUserId) {
       throw new BadRequestException("Cannot block yourself");
     }
 
-    // Check if friendship exists
-    const existingFriendship = await this.prisma.friendship.findFirst({
-      where: {
-        OR: [
-          { userId, friendId: targetUserId },
-          { userId: targetUserId, friendId: userId },
-        ],
-      },
-    });
-
-    if (existingFriendship) {
-      // Update existing friendship to blocked
-      return this.prisma.friendship.update({
-        where: { id: existingFriendship.id },
-        data: { status: FriendshipStatus.BLOCKED },
+    return this.prisma.$transaction(async (tx) => {
+      // 상대가 주인인 행: 상대가 건 차단이면 그대로 둔다(그건 상대의 차단이다).
+      // 요청·친구 관계였다면 차단과 함께 끝나는 관계이므로 지운다.
+      await tx.friendship.deleteMany({
+        where: {
+          userId: targetUserId,
+          friendId: userId,
+          status: { not: FriendshipStatus.BLOCKED },
+        },
       });
-    } else {
-      // Create new blocked relationship
-      return this.prisma.friendship.create({
-        data: {
+
+      // 내가 주인인 행을 BLOCKED 로 만든다(없으면 새로 만든다).
+      return tx.friendship.upsert({
+        where: { userId_friendId: { userId, friendId: targetUserId } },
+        update: { status: FriendshipStatus.BLOCKED },
+        create: {
           userId,
           friendId: targetUserId,
           status: FriendshipStatus.BLOCKED,
         },
       });
-    }
+    });
   }
 
   async unblockUser(userId: string, targetUserId: string) {

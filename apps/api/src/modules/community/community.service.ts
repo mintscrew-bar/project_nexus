@@ -1158,6 +1158,27 @@ export class CommunityService {
     if (!dto.postId && !dto.commentId) {
       throw new BadRequestException("postId or commentId is required");
     }
+    // 신고 대상은 글 하나 또는 댓글 하나다. 둘을 함께 받으면 같은 글에 댓글 ID 만
+    // 바꿔 붙인 신고가 전부 "다른 신고"로 접수돼 중복 검사를 지나간다.
+    if (dto.postId && dto.commentId) {
+      throw new BadRequestException(
+        "게시글과 댓글을 한 번에 신고할 수 없습니다.",
+      );
+    }
+
+    // 없는 대상은 여기서 거른다(외래 키 오류로 500 이 나가지 않게)
+    const targetExists = dto.postId
+      ? await this.prisma.post.findUnique({
+          where: { id: dto.postId },
+          select: { id: true },
+        })
+      : await this.prisma.comment.findUnique({
+          where: { id: dto.commentId },
+          select: { id: true },
+        });
+    if (!targetExists) {
+      throw new NotFoundException("신고할 대상을 찾을 수 없습니다.");
+    }
 
     // Check if already reported
     const existing = await this.prisma.postReport.findFirst({
@@ -1196,14 +1217,20 @@ export class CommunityService {
       reason: report.reason,
     });
 
-    // 신고 누적 자동 블라인드: 해당 게시글/댓글의 신고 횟수가 3건 이상이면 자동 블라인드 처리
-    // 자동 블라인드 임계값: 5명의 서로 다른 사용자 신고 필요 (조직적 악용 방지)
+    // 신고 누적 자동 블라인드: 서로 다른 5명이 신고하면 블라인드한다(조직적 악용 방지).
+    // 신고 "건수"가 아니라 신고한 "사람 수"로 센다 — 예전에는 건수로 세어 주석과 달랐다.
     const AUTO_BLIND_THRESHOLD = 5;
+    const countReporters = async (where: Prisma.PostReportWhereInput) =>
+      (
+        await this.prisma.postReport.findMany({
+          where,
+          distinct: ["reporterId"],
+          select: { reporterId: true },
+        })
+      ).length;
 
     if (dto.postId) {
-      const reportCount = await this.prisma.postReport.count({
-        where: { postId: dto.postId },
-      });
+      const reportCount = await countReporters({ postId: dto.postId });
       if (reportCount >= AUTO_BLIND_THRESHOLD) {
         // 아직 블라인드되지 않은 경우에만 업데이트
         await this.prisma.post.updateMany({
@@ -1214,9 +1241,7 @@ export class CommunityService {
     }
 
     if (dto.commentId) {
-      const reportCount = await this.prisma.postReport.count({
-        where: { commentId: dto.commentId },
-      });
+      const reportCount = await countReporters({ commentId: dto.commentId });
       if (reportCount >= AUTO_BLIND_THRESHOLD) {
         // 아직 블라인드되지 않은 경우에만 업데이트
         await this.prisma.comment.updateMany({

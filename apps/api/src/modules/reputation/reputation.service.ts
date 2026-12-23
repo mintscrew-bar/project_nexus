@@ -8,7 +8,7 @@ import {
 import { PrismaService } from "../prisma/prisma.service";
 import { ReportReason, ReportStatus } from "../community/community.types";
 import { DiscordAdminAlertService } from "../discord/discord-admin-alert.service";
-import { MatchStatus } from "@nexus/database";
+import { MatchStatus, UserRole } from "@nexus/database";
 import { resolveMatchMembers } from "../match/match-roster.util";
 import { summarizeCommendations } from "./commendation.service";
 
@@ -29,6 +29,9 @@ export interface SubmitReportDto {
   reason: ReportReason;
   description: string;
 }
+
+/** 자동 임시 제한에 필요한, 24시간 안에 신고한 서로 다른 사람 수 */
+const AUTO_RESTRICT_REPORTER_THRESHOLD = 5;
 
 @Injectable()
 export class ReputationService {
@@ -333,9 +336,20 @@ export class ReputationService {
     // 이미 밴/제한 중인 유저는 중복 처리 생략
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
-      select: { isBanned: true, isRestricted: true, restrictedUntil: true },
+      select: {
+        role: true,
+        isBanned: true,
+        isRestricted: true,
+        restrictedUntil: true,
+      },
     });
     if (!user) return;
+    // 운영진은 자동 제한 대상이 아니다. 신고는 그대로 접수돼 운영 채널에 뜨고,
+    // 조치는 다른 운영자가 판단한다 — 신고 몇 건으로 운영 계정이 잠기면
+    // 그 신고를 처리할 사람이 없어진다.
+    if (user.role === UserRole.ADMIN || user.role === UserRole.MODERATOR) {
+      return;
+    }
     // 제재는 기한이 지나면 효력 없음 — 만료된 제재는 활성으로 간주하지 않음
     const restrictionActive =
       user.isRestricted &&
@@ -344,18 +358,22 @@ export class ReputationService {
 
     const oneDayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
 
-    // 24시간 내 PENDING 신고 수 확인
-    const recentReports = await this.prisma.userReport.count({
+    // 24시간 내 PENDING 신고를 낸 "서로 다른 사람" 수.
+    // 신고 건수로 세면 한 사람이 사유만 바꿔 5번 내는 것으로 임계값을 채운다
+    // (중복 검사가 신고자·대상·사유 조합이라 사유가 다르면 따로 접수된다).
+    const recentReporters = await this.prisma.userReport.findMany({
       where: {
         targetUserId: userId,
         status: ReportStatus.PENDING,
         createdAt: { gte: oneDayAgo },
       },
+      distinct: ["reporterId"],
+      select: { reporterId: true },
     });
 
-    // 신고 5건 이상 → 영구 밴 대신 24시간 임시 제한 (관리자 검토 후 결정)
+    // 5명 이상 → 영구 밴 대신 24시간 임시 제한 (관리자 검토 후 결정)
     // 허위 신고·집단 신고로 인한 무고한 유저 피해 방지
-    if (recentReports >= 5) {
+    if (recentReporters.length >= AUTO_RESTRICT_REPORTER_THRESHOLD) {
       const restrictedUntil = new Date(Date.now() + 24 * 60 * 60 * 1000);
       await this.prisma.user.update({
         where: { id: userId },

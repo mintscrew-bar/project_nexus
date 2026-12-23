@@ -27,6 +27,8 @@ describe("CommunityService", () => {
       post: {
         create: jest.fn(),
         findFirst: jest.fn(),
+        // 신고 대상 존재 확인 — 기본은 "있다"
+        findUnique: jest.fn().mockResolvedValue({ id: "post-1" }),
         update: jest.fn(),
         updateMany: jest.fn(),
       },
@@ -40,6 +42,7 @@ describe("CommunityService", () => {
       },
       postReport: {
         findFirst: jest.fn(),
+        findMany: jest.fn().mockResolvedValue([]),
         create: jest.fn(),
         count: jest.fn(),
       },
@@ -459,7 +462,11 @@ describe("CommunityService", () => {
       ).rejects.toThrow(ConflictException);
     });
 
-    it("신고 수가 5개 미만이면 게시글을 블라인드하지 않는다", async () => {
+    /** 서로 다른 신고자 n명 — distinct 조회가 돌려주는 모양 */
+    const reporters = (n: number) =>
+      Array.from({ length: n }, (_, i) => ({ reporterId: `reporter-${i}` }));
+
+    it("신고한 사람이 5명 미만이면 게시글을 블라인드하지 않는다", async () => {
       prisma.postReport.findFirst.mockResolvedValue(null);
       prisma.postReport.create.mockResolvedValue({
         id: "report-1",
@@ -468,14 +475,14 @@ describe("CommunityService", () => {
         post: { id: "post-1", title: "제목" },
         comment: null,
       });
-      prisma.postReport.count.mockResolvedValue(4); // 4건 < 5건
+      prisma.postReport.findMany.mockResolvedValue(reporters(4)); // 4명 < 5명
 
       await service.reportContent(userId, { ...baseReport, postId: "post-1" });
 
       expect(prisma.post.updateMany).not.toHaveBeenCalled();
     });
 
-    it("신고 수가 5개 이상이면 게시글을 자동 블라인드한다", async () => {
+    it("신고한 사람이 5명 이상이면 게시글을 자동 블라인드한다", async () => {
       prisma.postReport.findFirst.mockResolvedValue(null);
       prisma.postReport.create.mockResolvedValue({
         id: "report-1",
@@ -484,7 +491,7 @@ describe("CommunityService", () => {
         post: { id: "post-1", title: "제목" },
         comment: null,
       });
-      prisma.postReport.count.mockResolvedValue(5); // 임계값 도달
+      prisma.postReport.findMany.mockResolvedValue(reporters(5)); // 임계값 도달
       prisma.post.updateMany.mockResolvedValue({ count: 1 });
 
       await service.reportContent(userId, { ...baseReport, postId: "post-1" });
@@ -495,7 +502,7 @@ describe("CommunityService", () => {
       });
     });
 
-    it("신고 수가 5개 이상이면 댓글을 자동 블라인드한다", async () => {
+    it("신고한 사람이 5명 이상이면 댓글을 자동 블라인드한다", async () => {
       prisma.postReport.findFirst.mockResolvedValue(null);
       prisma.postReport.create.mockResolvedValue({
         id: "report-1",
@@ -504,7 +511,8 @@ describe("CommunityService", () => {
         post: { id: "post-1", title: "제목" },
         comment: null,
       });
-      prisma.postReport.count.mockResolvedValue(6); // 임계값 초과
+      prisma.comment.findUnique.mockResolvedValue({ id: "comment-1" });
+      prisma.postReport.findMany.mockResolvedValue(reporters(6)); // 임계값 초과
       prisma.comment.updateMany.mockResolvedValue({ count: 1 });
 
       await service.reportContent(userId, {
@@ -516,6 +524,51 @@ describe("CommunityService", () => {
         where: { id: "comment-1", isBlinded: false, isDeleted: false },
         data: { isBlinded: true },
       });
+    });
+
+    // 2026-12 전수 점검 H8: 한 사람이 같은 글에 댓글 ID 만 바꿔 붙인 신고를 5번 내면
+    // 전부 다른 신고로 접수돼 그 글이 블라인드됐다.
+    it("게시글과 댓글을 함께 지정한 신고는 받지 않는다", async () => {
+      await expect(
+        service.reportContent(userId, {
+          ...baseReport,
+          postId: "post-1",
+          commentId: "comment-1",
+        }),
+      ).rejects.toThrow(BadRequestException);
+      expect(prisma.postReport.create).not.toHaveBeenCalled();
+    });
+
+    it("없는 대상은 신고를 만들지 않고 404 로 거절한다", async () => {
+      prisma.post.findUnique.mockResolvedValue(null);
+
+      await expect(
+        service.reportContent(userId, { ...baseReport, postId: "없는-글" }),
+      ).rejects.toThrow(NotFoundException);
+      expect(prisma.postReport.create).not.toHaveBeenCalled();
+    });
+
+    it("블라인드 판정은 신고 건수가 아니라 서로 다른 신고자 수로 센다", async () => {
+      prisma.postReport.findFirst.mockResolvedValue(null);
+      prisma.postReport.create.mockResolvedValue({
+        id: "report-1",
+        reason: "SPAM",
+        reporter: { id: userId, username: "reporter" },
+        post: { id: "post-1", title: "제목" },
+        comment: null,
+      });
+      // 건수는 많아도 신고한 사람은 한 명
+      prisma.postReport.count.mockResolvedValue(20);
+      prisma.postReport.findMany.mockResolvedValue(reporters(1));
+
+      await service.reportContent(userId, { ...baseReport, postId: "post-1" });
+
+      expect(prisma.postReport.findMany).toHaveBeenCalledWith({
+        where: { postId: "post-1" },
+        distinct: ["reporterId"],
+        select: { reporterId: true },
+      });
+      expect(prisma.post.updateMany).not.toHaveBeenCalled();
     });
   });
 });
