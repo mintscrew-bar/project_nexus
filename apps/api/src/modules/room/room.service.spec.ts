@@ -2,6 +2,7 @@ import { Test, TestingModule } from "@nestjs/testing";
 import {
   ServiceUnavailableException,
   BadRequestException,
+  HttpException,
 } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { RoomService } from "./room.service";
@@ -33,6 +34,12 @@ describe("RoomService", () => {
       get: jest.fn().mockResolvedValue(null),
       set: jest.fn().mockResolvedValue(undefined),
       del: jest.fn().mockResolvedValue(undefined),
+      // 방 생성 한도 — 기본은 "잠금을 잡았고 횟수도 남았다"
+      acquireLock: jest.fn().mockResolvedValue("lock-token"),
+      releaseLock: jest.fn().mockResolvedValue(undefined),
+      checkRateLimit: jest
+        .fn()
+        .mockResolvedValue({ allowed: true, remaining: 5, resetIn: 3600 }),
     };
     balanceScores = {
       readCached: jest.fn().mockReturnValue(null),
@@ -51,6 +58,9 @@ describe("RoomService", () => {
       room: {
         create: jest.fn(),
         findUnique: jest.fn(),
+        // 방 생성 한도 — 기본은 "열어 둔 방도 예약도 없다"
+        findFirst: jest.fn().mockResolvedValue(null),
+        count: jest.fn().mockResolvedValue(0),
         update: jest.fn(),
         delete: jest.fn(),
       },
@@ -725,6 +735,152 @@ describe("RoomService", () => {
       await expect(
         service.createRoom("host-admin", baseDto),
       ).resolves.toBeDefined();
+    });
+  });
+
+  // ============================================================
+  // createRoom — 방장당 한도 (2026-12 전수 점검 H10)
+  // ============================================================
+  // 예전에는 방 만들기에 개수·횟수 제한이 없어, 회원 한 명이 반복 호출로 연동된
+  // 모든 디스코드 서버에 모집 공지(역할 핑)를 쌓고 홈 서버 채널 한도를 채울 수 있었다.
+  describe("createRoom — 방장당 한도", () => {
+    /** 디스코드를 연동한 일반 회원이 관전자 방장으로 방을 만든다(게임 계정 검사 생략) */
+    const asMember = () => {
+      prisma.user.findUnique.mockResolvedValue({ role: "USER" });
+      prisma.authProvider.findFirst.mockResolvedValue({ id: "discord" });
+      prisma.room.create.mockResolvedValue({ id: "room-new", name: "새 방" });
+    };
+    const dto = { ...baseDto, hostAsSpectator: true };
+    const scheduledDto = () => ({
+      ...dto,
+      scheduledAt: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
+    });
+
+    it("시작 전인 내 방이 있으면 새 방을 만들지 못한다", async () => {
+      asMember();
+      prisma.room.findFirst.mockResolvedValue({ id: "room-old" });
+
+      await expect(service.createRoom("host-1", dto)).rejects.toThrow(
+        /HOST_ROOM_EXISTS::/,
+      );
+
+      expect(prisma.room.findFirst).toHaveBeenCalledWith({
+        where: {
+          hostId: "host-1",
+          status: RoomStatus.WAITING,
+          scheduledAt: null,
+        },
+        select: { id: true },
+      });
+      expect(prisma.room.create).not.toHaveBeenCalled();
+      // 개수에서 거절된 요청은 시간당 횟수를 쓰지 않는다
+      expect(redis.checkRateLimit).not.toHaveBeenCalled();
+    });
+
+    it("열어 둔 방이 있어도 예약 방은 따로 만들 수 있다", async () => {
+      asMember();
+      prisma.room.findFirst.mockResolvedValue({ id: "room-old" });
+      prisma.room.count.mockResolvedValue(2);
+
+      await expect(
+        service.createRoom("host-1", scheduledDto()),
+      ).resolves.toBeDefined();
+      expect(prisma.room.create).toHaveBeenCalled();
+    });
+
+    it("예약 방은 한 번에 3개까지만 잡을 수 있다", async () => {
+      asMember();
+      prisma.room.count.mockResolvedValue(3);
+
+      await expect(
+        service.createRoom("host-1", scheduledDto()),
+      ).rejects.toThrow(/HOST_SCHEDULE_LIMIT::/);
+
+      expect(prisma.room.count).toHaveBeenCalledWith({
+        where: {
+          hostId: "host-1",
+          status: RoomStatus.WAITING,
+          scheduledAt: { not: null },
+        },
+      });
+      expect(prisma.room.create).not.toHaveBeenCalled();
+    });
+
+    it("1시간 생성 횟수를 넘기면 429 로 거절한다", async () => {
+      asMember();
+      redis.checkRateLimit.mockResolvedValue({
+        allowed: false,
+        remaining: 0,
+        resetIn: 1500,
+      });
+
+      const error = await service
+        .createRoom("host-1", dto)
+        .catch((e: unknown) => e);
+
+      expect(error).toBeInstanceOf(HttpException);
+      expect((error as HttpException).getStatus()).toBe(429);
+      expect((error as HttpException).message).toContain("25분");
+      expect(redis.checkRateLimit).toHaveBeenCalledWith(
+        "room_create:host-1",
+        6,
+        3600,
+      );
+      expect(prisma.room.create).not.toHaveBeenCalled();
+    });
+
+    it("같은 방장의 방 만들기가 이미 진행 중이면 겹쳐 처리하지 않는다", async () => {
+      asMember();
+      redis.acquireLock.mockResolvedValue(null);
+
+      await expect(service.createRoom("host-1", dto)).rejects.toThrow(
+        /ROOM_CREATE_IN_PROGRESS::/,
+      );
+      expect(prisma.room.create).not.toHaveBeenCalled();
+    });
+
+    it("성공하든 실패하든 잠금을 푼다", async () => {
+      asMember();
+      await service.createRoom("host-1", dto);
+      expect(redis.releaseLock).toHaveBeenCalledWith(
+        "room_create_lock:host-1",
+        "lock-token",
+      );
+
+      redis.releaseLock.mockClear();
+      prisma.room.findFirst.mockResolvedValue({ id: "room-old" });
+      await expect(service.createRoom("host-1", dto)).rejects.toThrow();
+      expect(redis.releaseLock).toHaveBeenCalledTimes(1);
+    });
+
+    it("Redis 가 죽어도 개수 한도는 걸리고, 횟수 확인만 건너뛴다", async () => {
+      asMember();
+      redis.acquireLock.mockRejectedValue(new Error("redis down"));
+      redis.checkRateLimit.mockRejectedValue(new Error("redis down"));
+
+      await expect(service.createRoom("host-1", dto)).resolves.toBeDefined();
+
+      prisma.room.findFirst.mockResolvedValue({ id: "room-old" });
+      await expect(service.createRoom("host-1", dto)).rejects.toThrow(
+        /HOST_ROOM_EXISTS::/,
+      );
+    });
+
+    it("관리자는 한도가 없다(부하 리허설이 관리자 계정으로 방을 여러 개 만든다)", async () => {
+      prisma.user.findUnique.mockResolvedValue({ role: "ADMIN" });
+      prisma.room.create.mockResolvedValue({ id: "room-new", name: "새 방" });
+      prisma.room.findFirst.mockResolvedValue({ id: "room-old" });
+      redis.checkRateLimit.mockResolvedValue({
+        allowed: false,
+        remaining: 0,
+        resetIn: 60,
+      });
+
+      await expect(
+        service.createRoom("host-admin", baseDto),
+      ).resolves.toBeDefined();
+      expect(redis.acquireLock).not.toHaveBeenCalled();
+      expect(redis.checkRateLimit).not.toHaveBeenCalled();
     });
   });
 

@@ -4,6 +4,8 @@ import {
   BadRequestException,
   ForbiddenException,
   ServiceUnavailableException,
+  HttpException,
+  HttpStatus,
   Optional,
   Inject,
   Logger,
@@ -55,6 +57,25 @@ import { HostTierAdjustmentService } from "../common/host-tier-adjustment.servic
 const MIN_SCHEDULE_MINUTES_AHEAD = 10;
 /** 예고 방 최대 리드타임. 너무 먼 예약은 잊혀진 채 빈 방으로 남는다. */
 const MAX_SCHEDULE_DAYS_AHEAD = 14;
+
+/**
+ * 방장 한 명이 만들 수 있는 방의 한도 (2026-12 전수 점검 H10, 사용자 결정 2026-12-23).
+ *
+ * 예전에는 방 만들기에 개수·횟수 제한이 없었다(다른 방에 "입장"할 때만 이전 방에서
+ * 빠진다). 공개 방은 만들 때마다 연동된 모든 디스코드 서버에 모집 공지가 올라가고
+ * 알림 역할이 핑되며, 홈 서버에는 카테고리·음성 채널이 생긴다. 회원 한 명이
+ * 방 만들기를 반복하면 서버마다 공지가 쌓이고 홈 서버의 채널 한도(500)가 찼다.
+ *
+ * - 바로 여는 방: 시작 전인 내 방이 있으면 새로 만들 수 없다
+ * - 예약 방: 따로 센다. 한 번에 3개까지
+ * - 만들고 지우기를 반복하는 것을 막기 위해 생성 자체도 1시간에 6번까지
+ * 관리자는 예외다(부하 리허설이 관리자 계정으로 방을 여러 개 만든다).
+ */
+const MAX_OPEN_SCHEDULED_ROOMS_PER_HOST = 3;
+const ROOM_CREATE_LIMIT_PER_HOUR = 6;
+const ROOM_CREATE_WINDOW_SECONDS = 60 * 60;
+/** 같은 방장의 방 만들기를 한 번에 하나씩만 처리하기 위한 잠금 시간 */
+const ROOM_CREATE_LOCK_TTL_MS = 15_000;
 
 export interface CreateRoomDto {
   name: string;
@@ -1105,87 +1126,241 @@ export class RoomService {
       await this.assertVerifiedStreamer(hostId);
     }
 
+    // 방장당 한도. 검사와 방 생성 사이에 같은 방장의 다른 요청이 끼어들지 못하게
+    // 잠금을 잡고, 방 행이 만들어지면 푼다(관리자는 한도가 없어 잠그지 않는다).
+    const createLock = isAdmin
+      ? null
+      : await this.acquireRoomCreateLock(hostId);
+    let room;
+    try {
+      if (!isAdmin) {
+        await this.assertHostRoomQuota(hostId, scheduledAt !== null);
+      }
+
+      room = await this.createRoomRow({
+        hostId,
+        dto,
+        roomName,
+        hashedPassword,
+        resolvedDiscordGuildId,
+        gameTitle,
+        scheduledAt,
+        hostAsSpectator,
+      });
+    } finally {
+      if (createLock) {
+        await this.redis
+          .releaseLock(createLock.key, createLock.token)
+          .catch(() => undefined);
+      }
+    }
+
+    return this.finishRoomCreation(room, {
+      dto,
+      gameTitle,
+      scheduledAt,
+    });
+  }
+
+  /**
+   * 같은 방장의 방 만들기를 직렬화하는 잠금.
+   * Redis 가 안 되면 잠금 없이 진행한다 — 한도 검사 자체는 DB 로 하므로
+   * 동시 요청 두 개가 겹칠 때만 한도를 한 칸 넘을 수 있다.
+   */
+  private async acquireRoomCreateLock(
+    hostId: string,
+  ): Promise<{ key: string; token: string } | null> {
+    const key = `room_create_lock:${hostId}`;
+    let token: string | null;
+    try {
+      token = await this.redis.acquireLock(key, ROOM_CREATE_LOCK_TTL_MS);
+    } catch (error) {
+      this.logger.warn(
+        `방 생성 잠금을 잡지 못했습니다(잠금 없이 진행): ${(error as Error).message}`,
+      );
+      return null;
+    }
+    if (!token) {
+      throw new HttpException(
+        "ROOM_CREATE_IN_PROGRESS::방을 만드는 중입니다. 잠시 후 다시 시도해 주세요.",
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    }
+    return { key, token };
+  }
+
+  /**
+   * 방장당 한도 검사 — 개수(DB)를 먼저 보고, 통과한 요청만 횟수(Redis)를 쓴다.
+   * 개수에서 거절된 요청이 시간당 횟수를 깎지 않게 하기 위한 순서다.
+   */
+  private async assertHostRoomQuota(
+    hostId: string,
+    isScheduled: boolean,
+  ): Promise<void> {
+    if (isScheduled) {
+      const scheduledCount = await this.prisma.room.count({
+        where: {
+          hostId,
+          status: RoomStatus.WAITING,
+          scheduledAt: { not: null },
+        },
+      });
+      if (scheduledCount >= MAX_OPEN_SCHEDULED_ROOMS_PER_HOST) {
+        throw new BadRequestException(
+          `HOST_SCHEDULE_LIMIT::예약은 한 번에 ${MAX_OPEN_SCHEDULED_ROOMS_PER_HOST}개까지 잡을 수 있습니다. 지난 예약을 닫은 뒤 다시 시도해 주세요.`,
+        );
+      }
+    } else {
+      const openRoom = await this.prisma.room.findFirst({
+        where: { hostId, status: RoomStatus.WAITING, scheduledAt: null },
+        select: { id: true },
+      });
+      if (openRoom) {
+        throw new BadRequestException(
+          "HOST_ROOM_EXISTS::이미 열어 둔 방이 있습니다. 그 방을 시작하거나 닫은 뒤 새로 만들어 주세요.",
+        );
+      }
+    }
+
+    let rate: { allowed: boolean; resetIn: number };
+    try {
+      rate = await this.redis.checkRateLimit(
+        `room_create:${hostId}`,
+        ROOM_CREATE_LIMIT_PER_HOUR,
+        ROOM_CREATE_WINDOW_SECONDS,
+      );
+    } catch (error) {
+      // Redis 장애로 방 만들기 전체를 막지는 않는다. 개수 한도는 위에서 이미 걸렸다.
+      this.logger.warn(
+        `방 생성 횟수 확인 실패(횟수 제한 없이 진행): ${(error as Error).message}`,
+      );
+      return;
+    }
+    if (!rate.allowed) {
+      const minutes = Math.max(1, Math.ceil(rate.resetIn / 60));
+      throw new HttpException(
+        `ROOM_CREATE_RATE_LIMIT::방을 너무 자주 만들었습니다. ${minutes}분 뒤에 다시 시도해 주세요.`,
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    }
+  }
+
+  /** 방 행과 자유 팀 슬롯을 만든다(createRoom 의 DB 쓰기 부분). */
+  private async createRoomRow(input: {
+    hostId: string;
+    dto: CreateRoomDto;
+    roomName: string;
+    hashedPassword: string | undefined;
+    resolvedDiscordGuildId: string | null;
+    gameTitle: GameTitle;
+    scheduledAt: Date | null;
+    hostAsSpectator: boolean;
+  }) {
+    const {
+      hostId,
+      dto,
+      roomName,
+      hashedPassword,
+      resolvedDiscordGuildId,
+      gameTitle,
+      scheduledAt,
+      hostAsSpectator,
+    } = input;
+
     // 방(Room) + 자유 팀 슬롯을 하나의 트랜잭션으로 묶는다.
     // 슬롯 생성 등 중간 단계에서 예외가 나면 Room까지 통째로 롤백돼
     // "방 생성 실패"인데 orphan 방만 남는 상황을 막는다.
-    const room = await this.prisma.$transaction(
-      async (tx: NexusTransactionClient) => {
-        const created = await tx.room.create({
-          data: {
-            name: roomName,
-            hostId,
-            password: hashedPassword,
-            maxParticipants: dto.maxParticipants,
-            isPrivate: !!dto.password,
-            teamMode: dto.teamMode,
-            allowSpectators: dto.allowSpectators ?? true,
-            closeOnHostLeave: dto.closeOnHostLeave ?? false,
-            streamerMode: dto.streamerMode ?? false,
-            discordGuildId: resolvedDiscordGuildId,
-            gameTitle,
-            scheduledAt,
+    return this.prisma.$transaction(async (tx: NexusTransactionClient) => {
+      const created = await tx.room.create({
+        data: {
+          name: roomName,
+          hostId,
+          password: hashedPassword,
+          maxParticipants: dto.maxParticipants,
+          isPrivate: !!dto.password,
+          teamMode: dto.teamMode,
+          allowSpectators: dto.allowSpectators ?? true,
+          closeOnHostLeave: dto.closeOnHostLeave ?? false,
+          streamerMode: dto.streamerMode ?? false,
+          discordGuildId: resolvedDiscordGuildId,
+          gameTitle,
+          scheduledAt,
 
-            // Draft settings
-            startingPoints: dto.startingPoints,
-            minBidIncrement: dto.minBidIncrement,
-            bidTimeLimit: dto.bidTimeLimit,
-            pickTimeLimit: dto.pickTimeLimit,
-            captainSelection: dto.captainSelection,
-            ...(dto.bracketFormat && { bracketFormat: dto.bracketFormat }),
-            // 팀 수에 맞지 않는 프리셋은 단판으로 떨어뜨린다.
-            seriesPreset: normalizeSeriesPreset(
-              dto.seriesPreset,
-              teamCountForRoom({
-                gameTitle,
-                maxParticipants: dto.maxParticipants,
-              }),
-            ),
+          // Draft settings
+          startingPoints: dto.startingPoints,
+          minBidIncrement: dto.minBidIncrement,
+          bidTimeLimit: dto.bidTimeLimit,
+          pickTimeLimit: dto.pickTimeLimit,
+          captainSelection: dto.captainSelection,
+          ...(dto.bracketFormat && { bracketFormat: dto.bracketFormat }),
+          // 팀 수에 맞지 않는 프리셋은 단판으로 떨어뜨린다.
+          seriesPreset: normalizeSeriesPreset(
+            dto.seriesPreset,
+            teamCountForRoom({
+              gameTitle,
+              maxParticipants: dto.maxParticipants,
+            }),
+          ),
 
-            participants: {
-              create: {
-                userId: hostId,
-                role: hostAsSpectator ? "SPECTATOR" : "PLAYER",
-                isReady: !hostAsSpectator,
-              },
+          participants: {
+            create: {
+              userId: hostId,
+              role: hostAsSpectator ? "SPECTATOR" : "PLAYER",
+              isReady: !hostAsSpectator,
             },
           },
-          include: {
-            host: {
-              select: {
-                id: true,
-                username: true,
-                avatar: true,
-                reputation: true,
-              },
+        },
+        include: {
+          host: {
+            select: {
+              id: true,
+              username: true,
+              avatar: true,
+              reputation: true,
             },
-            participants: {
-              include: {
-                user: {
-                  select: {
-                    id: true,
-                    username: true,
-                    avatar: true,
-                    reputation: true,
-                  },
+          },
+          participants: {
+            include: {
+              user: {
+                select: {
+                  id: true,
+                  username: true,
+                  avatar: true,
+                  reputation: true,
                 },
               },
             },
           },
-        });
+        },
+      });
 
-        if (dto.teamMode === TeamMode.MANUAL_TEAM) {
-          await this.createManualTeamSlots(
-            tx,
-            created.id,
-            hostId,
-            dto.maxParticipants,
-            gameTitle,
-          );
-        }
+      if (dto.teamMode === TeamMode.MANUAL_TEAM) {
+        await this.createManualTeamSlots(
+          tx,
+          created.id,
+          hostId,
+          dto.maxParticipants,
+          gameTitle,
+        );
+      }
 
-        return created;
-      },
-    );
+      return created;
+    });
+  }
+
+  /**
+   * 방 행이 만들어진 뒤의 부가 작업 — 최고 인원 기록, 디스코드 채널·모집 공지.
+   * 여기서 나는 오류는 방 생성을 되돌리지 않는다(각 단계가 스스로 삼킨다).
+   */
+  private async finishRoomCreation(
+    room: Awaited<ReturnType<RoomService["createRoomRow"]>>,
+    context: {
+      dto: CreateRoomDto;
+      gameTitle: GameTitle;
+      scheduledAt: Date | null;
+    },
+  ) {
+    const { dto, gameTitle, scheduledAt } = context;
 
     // 방장 한 명으로 최고 인원을 시작한다(방장이 봇이면 0 그대로).
     await bumpRoomPeakHumans(this.prisma, room.id);
