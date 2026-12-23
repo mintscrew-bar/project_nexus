@@ -500,6 +500,12 @@ export class RoleSelectionGateway
         return { error: "Unauthorized" };
       }
 
+      // 참가자 확인을 먼저 — 통과하지 못하면 마감도 타이머도 건드리지 않는다
+      await this.roleSelectionService.assertCanExtendTimer(
+        client.userId,
+        data.roomId,
+      );
+
       const { timerEnd: newTimerEnd, remainingExtensions } =
         this.roleSelectionService.extendTimer(client.userId, data.roomId);
 

@@ -738,10 +738,19 @@ export class AuctionService implements OnModuleInit {
       throw new BadRequestException("Not in volunteer phase");
     }
 
-    // 방 참여자 검증
-    const isParticipant = await this.isRoomParticipant(userId, roomId);
-    if (!isParticipant) {
+    // 방 참여자 검증 — 선수만 지원할 수 있다.
+    // 관전자도 roomParticipant 행이 있어 예전에는 지원이 통과했다. 팀장 후보는 선수
+    // 목록에서 뽑으므로 관전자 지원자는 팀을 만들 때 빠지고, 팀이 하나 모자란 채로
+    // 경매가 시작돼 남은 전원이 한 팀에 들어갔다(2026-12 전수 점검 M-M1).
+    const participant = await this.prisma.roomParticipant.findFirst({
+      where: { userId, roomId },
+      select: { role: true },
+    });
+    if (!participant) {
       throw new ForbiddenException("방 참여자만 자원할 수 있습니다.");
+    }
+    if (participant.role === "SPECTATOR") {
+      throw new ForbiddenException("관전자는 팀장에 지원할 수 없습니다.");
     }
 
     const idx = phase.volunteers.indexOf(userId);

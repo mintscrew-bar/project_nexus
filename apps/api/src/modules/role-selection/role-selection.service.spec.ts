@@ -9,7 +9,12 @@ describe("RoleSelectionService 자동 밸런스 역할 잠금", () => {
         findFirst: jest.fn().mockResolvedValue({
           id: "member-1",
           assignedRole: "TOP",
-          team: { room: { teamMode: TeamMode.AUTO_BALANCE } },
+          team: {
+            room: {
+              teamMode: TeamMode.AUTO_BALANCE,
+              status: "ROLE_SELECTION",
+            },
+          },
         }),
         update: jest.fn(),
       },

@@ -293,10 +293,19 @@ export class RoleSelectionService implements OnModuleInit {
   async cancelRole(userId: string, roomId: string) {
     const member = await this.prisma.teamMember.findFirst({
       where: { userId, team: { roomId } },
-      include: { team: { select: { room: { select: { teamMode: true } } } } },
+      include: {
+        team: {
+          select: { room: { select: { teamMode: true, status: true } } },
+        },
+      },
     });
     if (!member) {
       throw new ForbiddenException("User is not a member of any team");
+    }
+    // 라인 선택 단계에서만 취소할 수 있다. 예전에는 방 상태를 보지 않아 경기 중에도
+    // 자기 라인을 지울 수 있었다(2026-12 전수 점검 L-R2). selectRole 과 같은 조건이다.
+    if (member.team.room.status !== RoomStatus.ROLE_SELECTION) {
+      throw new BadRequestException("역할 선택 단계가 아닙니다.");
     }
     if (!member.assignedRole) {
       throw new BadRequestException("선택된 역할이 없습니다.");
@@ -747,6 +756,26 @@ export class RoleSelectionService implements OnModuleInit {
 
   // 1회당 15초 연장, 인당 EXTENSION_MAX_PER_USER 회까지.
   // 반환값: 새 timerEnd(ms)와 해당 유저의 사용/잔여 횟수
+  /**
+   * 이 방의 마감을 늘려도 되는 사람인가 — 팀에 속한 선수이거나 방장.
+   *
+   * 연장은 메모리 상태만 보고 처리해서 누가 요청했는지 확인하지 않았다. 아무 회원이
+   * 남의 방 마감을 계정당 30초씩 늘릴 수 있었다(2026-12 전수 점검 L-R1).
+   */
+  async assertCanExtendTimer(userId: string, roomId: string): Promise<void> {
+    const member = await this.prisma.teamMember.findFirst({
+      where: { userId, team: { roomId } },
+      select: { id: true },
+    });
+    if (member) return;
+    const room = await this.prisma.room.findUnique({
+      where: { id: roomId },
+      select: { hostId: true },
+    });
+    if (room?.hostId === userId) return;
+    throw new ForbiddenException("이 방의 참가자만 시간을 연장할 수 있습니다.");
+  }
+
   extendTimer(
     userId: string,
     roomId: string,

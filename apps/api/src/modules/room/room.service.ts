@@ -3390,14 +3390,10 @@ export class RoomService {
       throw new BadRequestException("서로 다른 두 명을 선택해주세요.");
     }
 
-    // 교체 전 배치를 이력에 남긴다 (되감기용).
-    await this.pushAutoBalanceHistory(roomId);
-
-    await this.runSerializableTx(async (tx) => {
-      const room = await tx.room.findUnique({
-        where: { id: roomId },
-        select: { hostId: true, teamMode: true, status: true },
-      });
+    /** 이 방에서 자리를 바꿔도 되는 사람·단계인가 — 이력을 쌓기 전과 트랜잭션 안에서 한 번씩 본다 */
+    const assertSwappable = (
+      room: { hostId: string; teamMode: TeamMode; status: RoomStatus } | null,
+    ) => {
       if (!room) throw new NotFoundException("Room not found");
       if (room.hostId !== hostId || room.teamMode !== TeamMode.AUTO_BALANCE) {
         throw new ForbiddenException("방장만 편성을 바꿀 수 있습니다.");
@@ -3407,6 +3403,29 @@ export class RoomService {
           "편성 확인 단계에서만 자리를 바꿀 수 있습니다.",
         );
       }
+    };
+
+    // 권한을 먼저 확인한 뒤에 이력을 쌓는다. 예전에는 이력부터 쌓아서, 방장이 아닌
+    // 사람이 이 요청을 반복해 보내면 (교체는 거절되지만) 같은 배치가 이력에 쌓여
+    // 방장의 되감기 이력이 밀려났다(2026-12 전수 점검 L-R4).
+    assertSwappable(
+      await this.prisma.room.findUnique({
+        where: { id: roomId },
+        select: { hostId: true, teamMode: true, status: true },
+      }),
+    );
+
+    // 교체 전 배치를 이력에 남긴다 (되감기용).
+    await this.pushAutoBalanceHistory(roomId);
+
+    await this.runSerializableTx(async (tx) => {
+      // 위 확인과 이 트랜잭션 사이에 방이 바뀌었을 수 있어 다시 본다
+      assertSwappable(
+        await tx.room.findUnique({
+          where: { id: roomId },
+          select: { hostId: true, teamMode: true, status: true },
+        }),
+      );
 
       // 대진표가 생긴 뒤에 팀을 흔들면 매치와 어긋난다.
       const existingMatches = await tx.match.count({ where: { roomId } });
