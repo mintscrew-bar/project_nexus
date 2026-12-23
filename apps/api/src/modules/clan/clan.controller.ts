@@ -14,12 +14,17 @@ import {
   HttpCode,
   HttpStatus,
 } from "@nestjs/common";
+import { Throttle } from "@nestjs/throttler";
 import { FileInterceptor } from "@nestjs/platform-express";
 import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard";
 import { CurrentUser } from "../auth/decorators/current-user.decorator";
 import { Public } from "../auth/decorators/public.decorator";
 import { ClanService } from "./clan.service";
-import { UploadImageOptions, UploadService } from "../upload/upload.service";
+import {
+  UploadImageOptions,
+  UploadService,
+  UPLOAD_THROTTLE,
+} from "../upload/upload.service";
 import {
   CreateClanDto,
   UpdateClanDto,
@@ -125,6 +130,7 @@ export class ClanController {
    */
   @Post(":id/logo")
   @HttpCode(HttpStatus.OK)
+  @Throttle(UPLOAD_THROTTLE)
   @UseInterceptors(FileInterceptor("image"))
   async uploadClanLogo(
     @CurrentUser("sub") userId: string,
@@ -150,6 +156,7 @@ export class ClanController {
    */
   @Post(":id/banner")
   @HttpCode(HttpStatus.OK)
+  @Throttle(UPLOAD_THROTTLE)
   @UseInterceptors(FileInterceptor("image"))
   async uploadClanBanner(
     @CurrentUser("sub") userId: string,

@@ -27,7 +27,7 @@ import {
 } from "./dto/broadcast-control.dto";
 import { MatchGateway } from "../match/match.gateway";
 import { FileInterceptor } from "@nestjs/platform-express";
-import { UploadService } from "../upload/upload.service";
+import { UploadService, UPLOAD_THROTTLE } from "../upload/upload.service";
 import { UpdateBroadcastSettingsDto } from "./dto/broadcast-settings.dto";
 
 /**
@@ -128,6 +128,7 @@ export class BroadcastController {
   /** 하단바·대기 화면 로고 업로드 — 주소만 돌려주고 저장은 설정 저장 때 한다 */
   @Post("settings/logo")
   @UseGuards(JwtAuthGuard)
+  @Throttle(UPLOAD_THROTTLE)
   @UseInterceptors(FileInterceptor("logo"))
   async uploadLogo(@UploadedFile() file: Express.Multer.File) {
     if (!file) {
@@ -145,6 +146,7 @@ export class BroadcastController {
   // ── 로그인 조작 패널 ──
   @Post("settings/transition")
   @UseGuards(JwtAuthGuard)
+  @Throttle(UPLOAD_THROTTLE)
   @UseInterceptors(
     FileInterceptor("transition", { limits: { fileSize: 20 * 1024 * 1024 } }),
   )
@@ -154,6 +156,7 @@ export class BroadcastController {
   }
   @Post("settings/background")
   @UseGuards(JwtAuthGuard)
+  @Throttle(UPLOAD_THROTTLE)
   @UseInterceptors(
     FileInterceptor("background", { limits: { fileSize: 5 * 1024 * 1024 } }),
   )

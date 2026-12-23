@@ -31,7 +31,7 @@ import {
   UpsertStreamerLinkDto,
   SubmitAppealDto,
 } from "./dto";
-import { UploadService } from "../upload/upload.service";
+import { UploadService, UPLOAD_THROTTLE } from "../upload/upload.service";
 import { StreamerPlatform } from "@nexus/database";
 
 @Controller("users")
@@ -145,6 +145,7 @@ export class UserController {
   }
 
   @Post("me/streamer-links/:linkId/image")
+  @Throttle(UPLOAD_THROTTLE)
   @UseInterceptors(FileInterceptor("image"))
   async uploadMyStreamerLinkImage(
     @CurrentUser("sub") userId: string,
@@ -174,6 +175,7 @@ export class UserController {
   }
 
   @Post("me/avatar")
+  @Throttle(UPLOAD_THROTTLE)
   @UseInterceptors(FileInterceptor("avatar"))
   async uploadAvatar(
     @CurrentUser("sub") userId: string,
@@ -201,6 +203,7 @@ export class UserController {
   }
 
   @Post("me/profile-banner")
+  @Throttle(UPLOAD_THROTTLE)
   @UseInterceptors(FileInterceptor("banner"))
   async uploadProfileBanner(
     @CurrentUser("sub") userId: string,

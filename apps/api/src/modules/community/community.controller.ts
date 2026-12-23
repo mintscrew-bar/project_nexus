@@ -23,7 +23,7 @@ import { OptionalJwtGuard } from "../auth/guards/optional-jwt.guard";
 import { RolesGuard } from "../auth/guards/roles.guard";
 import { CurrentUser } from "../auth/decorators/current-user.decorator";
 import { Roles } from "../auth/decorators/roles.decorator";
-import { UploadService } from "../upload/upload.service";
+import { UploadService, UPLOAD_THROTTLE_BULK } from "../upload/upload.service";
 import { getClientIp } from "../../common/utils/client-ip";
 import { CommunityService } from "./community.service";
 import {
@@ -372,6 +372,7 @@ export class CommunityController {
   @Post("images")
   @UseGuards(JwtAuthGuard)
   @HttpCode(HttpStatus.CREATED)
+  @Throttle(UPLOAD_THROTTLE_BULK)
   @UseInterceptors(FileInterceptor("image"))
   async uploadImage(@UploadedFile() file: Express.Multer.File) {
     if (!file) {

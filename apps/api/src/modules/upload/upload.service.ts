@@ -58,6 +58,22 @@ const IMAGE_SIGNATURES: Array<
   },
 ];
 
+/**
+ * 디코딩을 허용하는 최대 픽셀 수(가로×세로). 8000×5000 정도까지 받는다.
+ * 4천만 픽셀 RGBA 는 펼쳐서 약 160MB 다 — api 컨테이너 한도(1536m) 안에서
+ * 동시에 몇 장을 처리해도 버틴다.
+ */
+export const MAX_INPUT_PIXELS = 40_000_000;
+
+/**
+ * 업로드 라우트 공통 요청 제한 — 회원 한 명이 1분에 10번까지.
+ * 전역 제한(분당 100회)만으로는 이미지 디코딩·변환이 분당 100번 돌 수 있다.
+ */
+export const UPLOAD_THROTTLE = { default: { limit: 10, ttl: 60_000 } };
+
+/** 글 하나에 그림을 여러 장 붙이는 곳(커뮤니티 본문)용 — 1분에 30번까지 */
+export const UPLOAD_THROTTLE_BULK = { default: { limit: 30, ttl: 60_000 } };
+
 @Injectable()
 export class UploadService {
   private readonly uploadDir = join(__dirname, "..", "..", "..", "uploads");
@@ -151,16 +167,36 @@ export class UploadService {
     const quality = options.quality ?? 82;
     const fit = options.fit ?? "inside";
 
-    const buffer = await sharp(input, { failOn: "none" })
-      .rotate()
-      .resize({
-        width: maxWidth,
-        height: maxHeight,
-        fit,
-        withoutEnlargement: true,
+    // 픽셀 한도를 반드시 건다. 파일 크기(5MB)는 "압축된" 크기라, 단색 초대형 PNG 처럼
+    // 몇 MB 짜리 파일이 펼치면 1GB 가까이 될 수 있다. sharp 기본 한도(약 2.68억 픽셀)는
+    // 그걸 그대로 디코딩해 API 프로세스가 메모리 부족으로 내려갔다(2026-12 전수 점검 H12).
+    let buffer: Buffer;
+    try {
+      buffer = await sharp(input, {
+        failOn: "none",
+        limitInputPixels: MAX_INPUT_PIXELS,
       })
-      .webp({ quality, effort: 4 })
-      .toBuffer();
+        .rotate()
+        .resize({
+          width: maxWidth,
+          height: maxHeight,
+          fit,
+          withoutEnlargement: true,
+        })
+        .webp({ quality, effort: 4 })
+        .toBuffer();
+    } catch (error) {
+      // 한도 초과·깨진 파일 모두 여기로 온다. 사용자 입력 문제이므로 500 이 아니라 400.
+      const message = (error as Error)?.message ?? "";
+      if (/pixel limit/i.test(message)) {
+        throw new BadRequestException(
+          "이미지 해상도가 너무 큽니다. 가로×세로 4천만 픽셀 이하로 줄여서 올려 주세요.",
+        );
+      }
+      throw new BadRequestException(
+        "이미지를 처리하지 못했습니다. 파일이 손상되지 않았는지 확인해 주세요.",
+      );
+    }
 
     return { buffer, mime: "image/webp", ext: ".webp" };
   }
