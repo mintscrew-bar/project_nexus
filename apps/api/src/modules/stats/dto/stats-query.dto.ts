@@ -6,6 +6,7 @@ import {
   IsString,
   Matches,
   Max,
+  MaxLength,
   Min,
 } from "class-validator";
 
@@ -25,22 +26,28 @@ export class SearchUsersQueryDto {
   limit?: number = 10;
 }
 
-// /stats/summoner/:gameName/:tagLine/matches
-export class MatchHistoryQueryDto {
-  @IsOptional()
-  @IsInt({ message: "count는 정수여야 합니다." })
-  @Min(1, { message: "count는 1 이상이어야 합니다." })
-  @Max(100, { message: "count는 100 이하여야 합니다." })
-  count?: number = 20;
+// /stats/champion-stats
+export class ChampionStatsQueryDto {
+  @IsString()
+  @IsNotEmpty({ message: "gameName은 필수입니다." })
+  @MaxLength(32, { message: "gameName이 너무 깁니다." })
+  gameName!: string;
 
-  @IsOptional()
-  @IsInt({ message: "queueId는 정수여야 합니다." })
-  queueId?: number;
+  @IsString()
+  @IsNotEmpty({ message: "tagLine은 필수입니다." })
+  @MaxLength(16, { message: "tagLine이 너무 깁니다." })
+  tagLine!: string;
 
+  /**
+   * 정해진 값만 받는다. 예전에는 문자열 그대로 서비스로 넘어가, 모르는 값이면 캐시가
+   * 전부 빗나가고 큐 필터가 비어 그 유저의 시즌 전체 판을 읽은 뒤 `match_stats_cache`
+   * 에 값마다 새 행을 남겼다(2026-12 전수 점검 H15).
+   */
   @IsOptional()
-  @IsInt({ message: "start는 정수여야 합니다." })
-  @Min(0, { message: "start는 0 이상이어야 합니다." })
-  start?: number = 0;
+  @IsIn(QUEUE_GROUPS, {
+    message: `queueGroup은 ${QUEUE_GROUPS.join(", ")} 중 하나여야 합니다.`,
+  })
+  queueGroup?: QueueGroupQuery;
 }
 
 // /stats/feed/:puuid — 소환사 전적 목록(저장분 먼저, 새 판은 뒤에서)
@@ -69,19 +76,6 @@ export class SummonerFeedQueryDto {
   @IsOptional()
   @IsIn(["1"], { message: "refresh는 1만 쓸 수 있습니다." })
   refresh?: string;
-}
-
-// /stats/user/:userId/riot-matches
-export class UserMatchHistoryQueryDto {
-  @IsOptional()
-  @IsInt({ message: "count는 정수여야 합니다." })
-  @Min(1, { message: "count는 1 이상이어야 합니다." })
-  @Max(100, { message: "count는 100 이하여야 합니다." })
-  count?: number = 20;
-
-  @IsOptional()
-  @IsInt({ message: "queueId는 정수여야 합니다." })
-  queueId?: number;
 }
 
 // /stats/summoner (find user by riot account)

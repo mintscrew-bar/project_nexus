@@ -43,7 +43,9 @@ export class RiotController {
   // Verification & Registration
   // ========================================
 
+  // 아이콘 인증 두 경로는 부를 때마다 Riot 을 호출한다 — 회원당 횟수를 따로 묶는다
   @Post("verify/start")
+  @Throttle({ default: { limit: 5, ttl: 60000 } })
   @HttpCode(HttpStatus.OK)
   @UseGuards(JwtAuthGuard)
   async startVerification(
@@ -58,6 +60,7 @@ export class RiotController {
   }
 
   @Get("verify/check")
+  @Throttle({ default: { limit: 10, ttl: 60000 } })
   @UseGuards(JwtAuthGuard)
   async checkVerification(@CurrentUser("sub") userId: string) {
     return this.riotService.checkVerification(userId);
@@ -92,7 +95,9 @@ export class RiotController {
     return this.riotService.setPrimaryAccount(userId, accountId);
   }
 
+  // 계정별 5분 쿨다운은 서비스가 건다. 여기서는 계정을 바꿔 가며 도는 것을 묶는다.
   @Post("accounts/:id/sync")
+  @Throttle({ default: { limit: 10, ttl: 60000 } })
   @HttpCode(HttpStatus.OK)
   @UseGuards(JwtAuthGuard)
   async syncAccount(

@@ -1481,43 +1481,35 @@ export class StatsService {
   }
 
   /**
-   * Get Riot match history for a summoner by gameName + tagLine
-   */
-  async getRiotMatchHistory(
-    gameName: string,
-    tagLine: string,
-    count: number = 20,
-    queueId?: number,
-    start: number = 0,
-  ) {
-    // First, get the summoner info to get PUUID
-    const summonerInfo = await this.riotService.getSummonerByRiotId(
-      gameName,
-      tagLine,
-    );
-
-    if (!summonerInfo) {
-      throw new NotFoundException("Summoner not found");
-    }
-
-    // Fetch match history using PUUID
-    const matches = await this.riotMatchService.getMatchHistoryByPuuid(
-      summonerInfo.puuid,
-      count,
-      queueId,
-      start,
-    );
-
-    return matches;
-  }
-
-  /**
    * Get match timeline (item purchases, gold/CS/XP per minute)
    */
   async getMatchTimeline(matchId: string) {
+    // 로그인 없이 열린 경로다. 우리 DB 가 아는 판(내전에 연결된 판, 전적으로 받아 둔 판)만
+    // Riot 에 묻는다. 예전에는 형식만 맞으면 아무 매치 ID 나 Riot 호출로 이어져, 익명
+    // 요청이 ID 를 바꿔 가며 전경 예산을 쓸 수 있었다(2026-12 전수 점검 H16).
+    if (!(await this.isKnownRiotMatch(matchId))) {
+      return null;
+    }
     const timeline = await this.riotMatchService.getMatchTimeline(matchId);
     await this.persistMatchTimelineSummary(matchId, timeline);
     return timeline;
+  }
+
+  /** 이 매치 ID 가 우리 DB 에 있는 판인가 — 내전에 연결됐거나 전적 캐시에 받아 둔 판 */
+  private async isKnownRiotMatch(matchId: string): Promise<boolean> {
+    // 형식이 틀린 값은 DB 도 조회하지 않는다
+    if (!/^[A-Z0-9]{2,10}_\d+$/.test(matchId)) return false;
+    // 기본 키로 찾는 전적 캐시를 먼저 본다 — 대부분 여기서 끝난다
+    const cached = await this.prisma.riotMatchCache.findUnique({
+      where: { matchId },
+      select: { matchId: true },
+    });
+    if (cached) return true;
+    const linked = await this.prisma.match.findFirst({
+      where: { riotMatchId: matchId },
+      select: { id: true },
+    });
+    return Boolean(linked);
   }
 
   private extractTimelineParticipantSummaries(timeline: any): Map<
@@ -1677,45 +1669,6 @@ export class StatsService {
         }`,
       );
     }
-  }
-
-  /**
-   * Get Riot match history for a user (uses primary Riot account)
-   */
-  async getUserRiotMatchHistory(
-    userId: string,
-    count: number = 20,
-    queueId?: number,
-  ) {
-    // Get user's primary Riot account
-    const user = await this.prisma.user.findUnique({
-      where: { id: userId },
-      include: {
-        riotAccounts: {
-          where: { isPrimary: true },
-          take: 1,
-        },
-      },
-    });
-
-    if (!user) {
-      throw new NotFoundException("User not found");
-    }
-
-    if (user.riotAccounts.length === 0) {
-      throw new NotFoundException("User has no linked Riot account");
-    }
-
-    const primaryAccount = user.riotAccounts[0];
-
-    // Fetch match history using PUUID
-    const matches = await this.riotMatchService.getMatchHistoryByPuuid(
-      primaryAccount.puuid,
-      count,
-      queueId,
-    );
-
-    return matches;
   }
 
   /**

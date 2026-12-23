@@ -89,6 +89,34 @@ describe("RiotMatchService 호출 간격과 예산", () => {
     expect(get).toHaveBeenCalledTimes(1);
   });
 
+  // 2026-12 전수 점검 H16: 404 를 기억하지 않아 같은 ID 로 Riot 을 계속 불렀고,
+  // 타임라인(1MB 안팎)이 상한 없이 메모리에 쌓였다.
+  it("Riot 이 404 를 준 타임라인은 잠시 기억해 다시 묻지 않는다", async () => {
+    const get = jest
+      .spyOn(axios, "get")
+      .mockRejectedValue({ response: { status: 404 } });
+
+    await expect(service.getMatchTimeline("KR_404")).resolves.toBeNull();
+    await expect(service.getMatchTimeline("KR_404")).resolves.toBeNull();
+
+    expect(get).toHaveBeenCalledTimes(1);
+  });
+
+  it("타임라인 캐시는 상한을 넘으면 먼저 넣은 것부터 버린다", async () => {
+    jest.spyOn(axios, "get").mockResolvedValue({ data: { info: {} } });
+    const max = (service as any).TIMELINE_CACHE_MAX_ENTRIES as number;
+    (service as any).waitForMatchRateLimit = jest.fn();
+
+    for (let i = 0; i < max + 5; i++) {
+      await service.getMatchTimeline(`KR_${i}`);
+    }
+
+    const cache = (service as any).timelineCache as Map<string, unknown>;
+    expect(cache.size).toBe(max);
+    expect(cache.has("KR_0")).toBe(false);
+    expect(cache.has(`KR_${max + 4}`)).toBe(true);
+  });
+
   it("새로 받기(fresh)는 저장된 목록을 읽지 않고 Riot 에서 받는다", async () => {
     redis.get.mockResolvedValue(JSON.stringify(["KR_OLD"]));
     jest.spyOn(axios, "get").mockResolvedValue({ data: ["KR_NEW", "KR_OLD"] });

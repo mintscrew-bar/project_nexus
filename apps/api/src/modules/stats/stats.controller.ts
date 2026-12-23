@@ -14,14 +14,12 @@ import { CurrentUser } from "../auth/decorators/current-user.decorator";
 import { StatsService } from "./stats.service";
 import { DataDragonService } from "../riot/data-dragon.service";
 import {
+  ChampionStatsQueryDto,
   FindSummonerQueryDto,
-  MatchHistoryQueryDto,
   RefreshStatsQueryDto,
   SearchUsersQueryDto,
   SummonerFeedQueryDto,
-  UserMatchHistoryQueryDto,
 } from "./dto/stats-query.dto";
-import { QueueGroup } from "./stats.service";
 import { SummonerFeedService } from "./summoner-feed.service";
 
 /** 전적 피드가 받는 큐 번호 — 솔로·자유·일반·드래프트·칼바람·사용자 설정 */
@@ -160,15 +158,11 @@ export class StatsController {
 
   @Get("champion-stats")
   @Throttle({ default: { limit: 20, ttl: 60000 } })
-  async getChampionStats(
-    @Query("gameName") gameName: string,
-    @Query("tagLine") tagLine: string,
-    @Query("queueGroup") queueGroup: QueueGroup = "ranked",
-  ) {
+  async getChampionStats(@Query() query: ChampionStatsQueryDto) {
     return this.statsService.getChampionStatsCacheByRiotId(
-      gameName,
-      tagLine,
-      queueGroup,
+      query.gameName,
+      query.tagLine,
+      query.queueGroup ?? "ranked",
     );
   }
 
@@ -235,38 +229,7 @@ export class StatsController {
     });
   }
 
-  /**
-   * Get Riot match history for a summoner (by gameName + tagLine)
-   */
-  @Get("summoner/:gameName/:tagLine/matches")
-  @Throttle({ default: { limit: 20, ttl: 60000 } })
-  async getSummonerMatchHistory(
-    @Param("gameName") gameName: string,
-    @Param("tagLine") tagLine: string,
-    @Query() query: MatchHistoryQueryDto,
-  ) {
-    return this.statsService.getRiotMatchHistory(
-      gameName,
-      tagLine,
-      query.count,
-      query.queueId,
-      query.start,
-    );
-  }
-
-  /**
-   * Get Riot match history for a user (uses primary Riot account)
-   */
-  @Get("user/:userId/riot-matches")
-  @Throttle({ default: { limit: 20, ttl: 60000 } })
-  async getUserRiotMatchHistory(
-    @Param("userId") userId: string,
-    @Query() query: UserMatchHistoryQueryDto,
-  ) {
-    return this.statsService.getUserRiotMatchHistory(
-      userId,
-      query.count,
-      query.queueId,
-    );
-  }
+  // 옛 전적 API 두 개(`summoner/:gameName/:tagLine/matches`, `user/:userId/riot-matches`)는
+  // 2026-12 전수 점검 H13 으로 없앴다. 로그인 없이 count=100 을 받아 요청 하나가 Riot 을
+  // 100번 불렀고, 피드(`feed/:puuid`)에 건 제한이 이 경로에는 없었다. 웹은 피드만 쓴다.
 }

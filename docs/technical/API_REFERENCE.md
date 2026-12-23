@@ -398,13 +398,11 @@
 - `GET /stats/user/:userId/champion-stats` — 챔피언 통계 (auth)
 - `GET /stats/user/:userId/position-stats` — 포지션 통계 (auth)
 - `GET /stats/user/:userId/riot-accounts` — 연동된 Riot 계정 (auth)
-- `GET /stats/user/:userId/riot-matches` — Riot 매치 이력 (public)
 
 ### 매치 / 챔피언
 
 - `GET /stats/match/:matchId/timeline` — 매치 타임라인 (public)
 - `GET /stats/champion-stats` — 전체 챔피언 통계 (public)
-- `GET /stats/summoner/:gameName/:tagLine/matches` — Summoner 매치 이력 (public)
 - `GET /stats/summoner/:gameName/:tagLine/ranked-champion-stats` — Summoner 랭크 챔피언 통계 (public)
 
 ### 페치/리프레시

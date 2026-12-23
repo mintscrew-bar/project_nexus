@@ -90,6 +90,9 @@ const PUUID_BY_ID_TTL_SEC = 60 * 60;
 const puuidByIdKey = (gameName: string, tagLine: string) =>
   `riot:puuid-by-id:${gameName.toLowerCase()}:${tagLine.toLowerCase()}`;
 
+/** 같은 계정의 랭크 강제 갱신 사이 최소 간격 */
+export const RANK_SYNC_COOLDOWN_MS = 5 * 60 * 1000;
+
 @Injectable()
 export class RiotService {
   private readonly logger = new Logger(RiotService.name);
@@ -953,6 +956,17 @@ export class RiotService {
     }
     if (account.userId !== userId) {
       throw new ForbiddenException("Cannot sync another user's account");
+    }
+
+    // 방금 갱신한 계정은 Riot 을 다시 부르지 않고 저장된 값을 그대로 돌려준다.
+    // 예전에는 lastSyncedAt 을 기록만 하고 검사하지 않아, 회원 한 명이 갱신을 반복해
+    // 전역 Riot 예산(2분에 95건)을 혼자 비울 수 있었다(2026-12 전수 점검 H14).
+    // 티어는 한 판(15분 이상)이 끝나야 바뀌므로 이 간격 안에서는 값이 같다.
+    if (
+      account.lastSyncedAt &&
+      Date.now() - account.lastSyncedAt.getTime() < RANK_SYNC_COOLDOWN_MS
+    ) {
+      return account;
     }
 
     // Use PUUID for ranked info to avoid issues with undefined summonerId

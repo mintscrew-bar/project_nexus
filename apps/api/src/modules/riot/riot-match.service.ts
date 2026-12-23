@@ -210,6 +210,13 @@ export class RiotMatchService {
     { data: any; expires: number }
   >();
   private readonly MATCH_CACHE_TTL_MS = 60 * 60 * 1000; // 1 hour
+  /**
+   * 타임라인 캐시 개수 상한. 타임라인 하나가 1MB 안팎이라 상한 없이 1시간씩 쌓이면
+   * 프로세스 메모리를 그대로 먹는다(2026-12 전수 점검 H16). 넘치면 먼저 넣은 것부터 버린다.
+   */
+  private readonly TIMELINE_CACHE_MAX_ENTRIES = 40;
+  /** Riot 이 404 를 준 타임라인은 이 시간 동안 다시 묻지 않는다 */
+  private readonly TIMELINE_NOT_FOUND_TTL_MS = 10 * 60 * 1000;
 
   constructor(
     private readonly configService: ConfigService,
@@ -687,6 +694,18 @@ export class RiotMatchService {
     }
   }
 
+  /** 타임라인 캐시에 넣는다. 상한을 넘으면 가장 먼저 넣은 항목부터 버린다. */
+  private setTimelineCache(matchId: string, data: any, ttlMs: number): void {
+    // Map 은 넣은 순서를 지킨다 — 다시 넣을 때는 지웠다 넣어 맨 뒤로 보낸다
+    this.timelineCache.delete(matchId);
+    this.timelineCache.set(matchId, { data, expires: Date.now() + ttlMs });
+    while (this.timelineCache.size > this.TIMELINE_CACHE_MAX_ENTRIES) {
+      const oldest = this.timelineCache.keys().next().value;
+      if (oldest === undefined) break;
+      this.timelineCache.delete(oldest);
+    }
+  }
+
   /**
    * Get match timeline (detailed events) with cache + 429 retry
    */
@@ -725,15 +744,14 @@ export class RiotMatchService {
         timeout: 15000,
       });
 
-      this.timelineCache.set(matchId, {
-        data: response.data,
-        expires: Date.now() + this.MATCH_CACHE_TTL_MS,
-      });
+      this.setTimelineCache(matchId, response.data, this.MATCH_CACHE_TTL_MS);
 
       return response.data;
     } catch (error: any) {
       if (error.response?.status === 404) {
         this.logger.warn(`Match timeline not found: ${matchId}`);
+        // 없는 판을 같은 ID 로 계속 물어 Riot 예산을 쓰지 않게 짧게 기억한다
+        this.setTimelineCache(matchId, null, this.TIMELINE_NOT_FOUND_TTL_MS);
         return null;
       }
 

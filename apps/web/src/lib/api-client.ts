@@ -2874,22 +2874,6 @@ export const statsApi = {
     };
   },
 
-  getSummonerRiotMatches: async (
-    gameName: string,
-    tagLine: string,
-    count: number = 20,
-    queueId?: number,
-    start: number = 0,
-  ) => {
-    const response = await apiClient.get(
-      `/stats/summoner/${encodeURIComponent(stripInvisibleChars(gameName))}/${encodeURIComponent(stripInvisibleChars(tagLine))}/matches`,
-      {
-        params: { count, queueId, start },
-      },
-    );
-    return response.data;
-  },
-
   /**
    * 소환사 전적 피드 — 저장된 판을 바로 주고 새 판은 서버가 뒤에서 받는다.
    * 응답의 sync.active 가 true 면 조금 뒤 다시 읽는다(components/matches/summoner-feed.ts).
@@ -2918,17 +2902,6 @@ export const statsApi = {
         },
       },
     );
-    return response.data;
-  },
-
-  getUserRiotMatches: async (
-    userId: string,
-    count: number = 20,
-    queueId?: number,
-  ) => {
-    const response = await apiClient.get(`/stats/user/${userId}/riot-matches`, {
-      params: { count, queueId },
-    });
     return response.data;
   },
 
