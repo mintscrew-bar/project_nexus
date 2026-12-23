@@ -7,7 +7,10 @@ import {
   BadRequestException,
   ForbiddenException,
 } from "@nestjs/common";
-import { PrismaService } from "../prisma/prisma.service";
+import {
+  PrismaService,
+  type NexusTransactionClient,
+} from "../prisma/prisma.service";
 import {
   UserRole,
   UserStatus,
@@ -2373,7 +2376,7 @@ export class AdminService {
 
   /** 경매 카드 확인용 봇 프로필. 실제 이용자 데이터와 섞이지 않는 testbot 전용 값이다. */
   private async ensureBotRiotProfile(
-    client: Prisma.TransactionClient | PrismaService,
+    client: NexusTransactionClient | PrismaService,
     riotAccountId: string,
     botNumber: number,
   ): Promise<void> {
@@ -2405,7 +2408,7 @@ export class AdminService {
   /** testbot_01 ~ testbot_{count} 유저를 없으면 생성, 있으면 반환 */
   async ensureBotUsers(
     count: number,
-    client: Prisma.TransactionClient | PrismaService = this.prisma,
+    client: NexusTransactionClient | PrismaService = this.prisma,
   ): Promise<{ id: string; username: string }[]> {
     const bots: { id: string; username: string }[] = [];
 

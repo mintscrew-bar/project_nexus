@@ -6,7 +6,10 @@ import {
   ConflictException,
 } from "@nestjs/common";
 import { randomBytes } from "crypto";
-import { PrismaService } from "../prisma/prisma.service";
+import {
+  PrismaService,
+  type NexusTransactionClient,
+} from "../prisma/prisma.service";
 import { Prisma } from "@nexus/database";
 import {
   ClanActivityType,
@@ -738,7 +741,7 @@ export class ClanService {
     }
 
     // 원자적 트랜잭션: clan.ownerId + 역할 두 건을 한 번에 처리
-    await this.prisma.$transaction(async (tx: Prisma.TransactionClient) => {
+    await this.prisma.$transaction(async (tx: NexusTransactionClient) => {
       await tx.clan.update({
         where: { id: clanId },
         data: { ownerId: newOwnerId },
@@ -1279,7 +1282,7 @@ export class ClanService {
 
     // 멤버십 중복 검사 + 정원 확인 + 초대 처리 + 멤버 추가를 원자적으로 실행
     const membership = await this.prisma.$transaction(
-      async (tx: Prisma.TransactionClient) => {
+      async (tx: NexusTransactionClient) => {
         // 이미 클랜이 있는지 확인
         const existingMembership = await tx.clanMember.findFirst({
           where: {
@@ -1357,7 +1360,7 @@ export class ClanService {
 
     if (accept) {
       // 멤버십 중복 검사 + 초대 처리 + 멤버 추가를 원자적으로 실행
-      await this.prisma.$transaction(async (tx: Prisma.TransactionClient) => {
+      await this.prisma.$transaction(async (tx: NexusTransactionClient) => {
         const existingMembership = await tx.clanMember.findFirst({
           where: {
             userId,
@@ -1448,7 +1451,7 @@ export class ClanService {
 
     if (accept) {
       // 정원 확인 + 초대 처리 + 멤버 추가를 원자적으로 실행
-      await this.prisma.$transaction(async (tx: Prisma.TransactionClient) => {
+      await this.prisma.$transaction(async (tx: NexusTransactionClient) => {
         const existingMembership = await tx.clanMember.findFirst({
           where: {
             userId: request.inviterId,

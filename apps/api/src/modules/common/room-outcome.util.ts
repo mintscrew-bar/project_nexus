@@ -1,5 +1,5 @@
+import type { NexusPrismaClient } from "@/modules/prisma/prisma.service";
 import { Logger } from "@nestjs/common";
-import { PrismaClient } from "@nexus/database";
 import { isTestBotUser, TEST_BOT_USER_WHERE } from "./test-bot.util";
 
 const logger = new Logger("RoomOutcome");
@@ -15,7 +15,7 @@ const logger = new Logger("RoomOutcome");
  * 불려도 `roomId` 가 유일해 한 줄만 남는다.
  */
 export async function recordRoomOutcome(
-  prisma: Pick<PrismaClient, "room" | "roomOutcome">,
+  prisma: Pick<NexusPrismaClient, "room" | "roomOutcome">,
   roomId: string,
 ): Promise<void> {
   try {
@@ -101,7 +101,7 @@ export async function recordRoomOutcome(
  * 오류는 로그만 남긴다.
  */
 export async function bumpRoomPeakHumans(
-  prisma: Pick<PrismaClient, "room" | "roomParticipant">,
+  prisma: Pick<NexusPrismaClient, "room" | "roomParticipant">,
   roomId: string,
 ): Promise<void> {
   try {

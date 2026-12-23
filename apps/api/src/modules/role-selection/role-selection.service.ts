@@ -9,7 +9,10 @@ import {
   OnModuleInit,
   forwardRef,
 } from "@nestjs/common";
-import { PrismaService } from "../prisma/prisma.service";
+import {
+  PrismaService,
+  type NexusTransactionClient,
+} from "../prisma/prisma.service";
 import { RedisService } from "../redis/redis.service";
 import { GameTitle, Prisma, RoomStatus, Role, TeamMode } from "@nexus/database";
 import { MatchService } from "../match/match.service";
@@ -54,6 +57,19 @@ const ROLE_SELECTION_TTL_SECONDS = 2 * 60 * 60;
  * 돌지 않게 복원 시점부터 이만큼은 보장한다.
  */
 const RESTORE_MIN_REMAINING_MS = 15_000;
+
+/**
+ * 팀원 옆에 실어 보내는 사용자 정보는 화면에 그리는 세 필드뿐이다.
+ *
+ * 예전에는 `user: true` 로 계정 행 전체(이메일·제재 상태·권한·접속 시각 등)를 읽어,
+ * 그 결과가 `role-selection-completed` 방송과 REST 응답에 그대로 실려 나갔다
+ * (2026-12 전수 점검 H1). 이 서비스 안에서 user 의 다른 필드를 읽는 코드는 없다.
+ */
+const ROLE_SELECTION_USER_SELECT = {
+  id: true,
+  username: true,
+  avatar: true,
+} as const;
 
 @Injectable()
 export class RoleSelectionService implements OnModuleInit {
@@ -189,7 +205,7 @@ export class RoleSelectionService implements OnModuleInit {
    * 역할 동시 선택 충돌(P2034) 발생 시 직렬화 트랜잭션을 재시도한다.
    */
   private async runSerializableTx<T>(
-    fn: (tx: Prisma.TransactionClient) => Promise<T>,
+    fn: (tx: NexusTransactionClient) => Promise<T>,
     maxRetries = 3,
   ): Promise<T> {
     for (let attempt = 1; attempt <= maxRetries; attempt++) {
@@ -220,7 +236,7 @@ export class RoleSelectionService implements OnModuleInit {
           include: {
             members: {
               include: {
-                user: true,
+                user: { select: ROLE_SELECTION_USER_SELECT },
               },
             },
           },
@@ -306,7 +322,7 @@ export class RoleSelectionService implements OnModuleInit {
             include: {
               members: {
                 include: {
-                  user: true,
+                  user: { select: ROLE_SELECTION_USER_SELECT },
                 },
               },
             },
@@ -375,7 +391,7 @@ export class RoleSelectionService implements OnModuleInit {
       // updateMany는 include를 지원하지 않으므로 업데이트 후 재조회
       const updatedMember = await tx.teamMember.findUnique({
         where: { id: userTeamMember.id },
-        include: { user: true },
+        include: { user: { select: ROLE_SELECTION_USER_SELECT } },
       });
 
       if (!updatedMember) {
@@ -399,7 +415,7 @@ export class RoleSelectionService implements OnModuleInit {
 
   async checkAllRolesSelected(
     roomId: string,
-    tx: Prisma.TransactionClient | PrismaService = this.prisma,
+    tx: NexusTransactionClient | PrismaService = this.prisma,
   ): Promise<boolean> {
     const room = await tx.room.findUnique({
       where: { id: roomId },
@@ -612,7 +628,7 @@ export class RoleSelectionService implements OnModuleInit {
           include: {
             members: {
               include: {
-                user: true,
+                user: { select: ROLE_SELECTION_USER_SELECT },
               },
             },
           },
@@ -648,7 +664,7 @@ export class RoleSelectionService implements OnModuleInit {
           include: {
             members: {
               include: {
-                user: true,
+                user: { select: ROLE_SELECTION_USER_SELECT },
               },
             },
           },

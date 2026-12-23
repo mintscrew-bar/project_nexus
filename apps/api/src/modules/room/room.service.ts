@@ -9,7 +9,10 @@ import {
   Logger,
 } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
-import { PrismaService } from "../prisma/prisma.service";
+import {
+  PrismaService,
+  type NexusTransactionClient,
+} from "../prisma/prisma.service";
 import { startBlocked } from "./start-blocked";
 import { ShutdownService } from "../common/shutdown.service";
 import {
@@ -197,7 +200,7 @@ export class RoomService {
    * 동시성 충돌(P2034) 발생 시 직렬화 트랜잭션을 재시도한다.
    */
   private async runSerializableTx<T>(
-    fn: (tx: Prisma.TransactionClient) => Promise<T>,
+    fn: (tx: NexusTransactionClient) => Promise<T>,
     maxRetries = 3,
   ): Promise<T> {
     for (let attempt = 1; attempt <= maxRetries; attempt++) {
@@ -228,7 +231,7 @@ export class RoomService {
   ];
 
   private async createManualTeamSlots(
-    tx: Prisma.TransactionClient,
+    tx: NexusTransactionClient,
     roomId: string,
     hostId: string,
     maxParticipants: number,
@@ -248,7 +251,7 @@ export class RoomService {
   }
 
   private async clearTeamSetup(
-    tx: Prisma.TransactionClient,
+    tx: NexusTransactionClient,
     roomId: string,
     resetReady = false,
   ) {
@@ -266,7 +269,7 @@ export class RoomService {
   }
 
   private async preserveCompletedMatchesForReuse(
-    tx: Prisma.TransactionClient,
+    tx: NexusTransactionClient,
     roomId: string,
   ) {
     const room = await tx.room.findUnique({
@@ -397,7 +400,7 @@ export class RoomService {
   async deleteRoomData(roomId: string) {
     // 지우기 전에 결과 한 줄을 남긴다 — 방은 지워지면 흔적이 없다.
     await recordRoomOutcome(this.prisma, roomId);
-    await this.prisma.$transaction(async (tx: Prisma.TransactionClient) => {
+    await this.prisma.$transaction(async (tx: NexusTransactionClient) => {
       const room = await tx.room.findUnique({
         where: { id: roomId },
         include: { host: { select: { id: true, username: true } } },
@@ -1106,7 +1109,7 @@ export class RoomService {
     // 슬롯 생성 등 중간 단계에서 예외가 나면 Room까지 통째로 롤백돼
     // "방 생성 실패"인데 orphan 방만 남는 상황을 막는다.
     const room = await this.prisma.$transaction(
-      async (tx: Prisma.TransactionClient) => {
+      async (tx: NexusTransactionClient) => {
         const created = await tx.room.create({
           data: {
             name: roomName,
@@ -1708,6 +1711,8 @@ export class RoomService {
     const switchResult = await this.runSerializableTx(async (tx) => {
       const room = await tx.room.findUnique({
         where: { id: dto.roomId },
+        // 방 비밀번호 해시는 전역 omit 으로 기본 제외된다. 입장 검증을 하는 여기서만 읽는다.
+        omit: { password: false },
         include: {
           participants: true,
         },
@@ -1750,11 +1755,19 @@ export class RoomService {
       // Verify password for private rooms
       // 친구에게 받은 유효한 초대가 있으면 비밀번호를 묻지 않는다 — 초대가 곧
       // 입장권이다(운영자 결정, 2026-09-22). 초대는 방 참가자만 보낼 수 있다.
-      if (
-        room.isPrivate &&
-        room.password &&
-        !(await this.hasValidRoomInvite(userId, room.id))
-      ) {
+      if (room.isPrivate && !(await this.hasValidRoomInvite(userId, room.id))) {
+        // 비공개인데 해시가 없으면(데이터 불일치, 또는 누군가 위 omit 해제를 지운 경우)
+        // 검증을 건너뛰지 않고 막는다. 예전 조건(isPrivate && password)은 해시가 안 읽히면
+        // 비공개 방이 그대로 열렸다.
+        if (!room.password) {
+          this.logger.error(
+            `비공개 방 ${room.id} 의 비밀번호 해시를 읽지 못해 입장을 거부했다`,
+          );
+          throw new BadRequestException(
+            "이 방은 지금 입장할 수 없습니다. 방장에게 초대를 요청해 주세요.",
+          );
+        }
+
         if (!dto.password) {
           throw new BadRequestException("Password required");
         }
@@ -2550,7 +2563,7 @@ export class RoomService {
           updates.maxParticipants !== room.maxParticipants));
 
     if (manualSetupChanged) {
-      await this.prisma.$transaction(async (tx: Prisma.TransactionClient) => {
+      await this.prisma.$transaction(async (tx: NexusTransactionClient) => {
         await this.clearTeamSetup(tx, roomId, true);
         if (nextTeamMode === TeamMode.MANUAL_TEAM) {
           await this.createManualTeamSlots(
@@ -2913,7 +2926,7 @@ export class RoomService {
 
     // 교체와 같은 격리 수준을 쓴다. 재편성은 팀을 지우고 다시 만드는 작업이라
     // 동시에 두 번 들어오면 팀이 중복 생성될 수 있다.
-    await this.runSerializableTx(async (tx: Prisma.TransactionClient) => {
+    await this.runSerializableTx(async (tx: NexusTransactionClient) => {
       await this.clearTeamSetup(tx, roomId);
       for (let index = 0; index < assignments.length; index++) {
         const assignment = assignments[index];
@@ -3301,7 +3314,7 @@ export class RoomService {
 
   /** 교환으로 팀장이 빠진 자리를 상대 인원이 이어받게 한다 */
   private async transferCaptaincyOnSwapTx(
-    tx: Prisma.TransactionClient,
+    tx: NexusTransactionClient,
     roomId: string,
     leaving: { userId: string; teamId: string; team: { captainId: string } },
     incoming: { userId: string },
@@ -3579,7 +3592,7 @@ export class RoomService {
   }
 
   async rollbackToWaiting(roomId: string) {
-    await this.prisma.$transaction(async (tx: Prisma.TransactionClient) => {
+    await this.prisma.$transaction(async (tx: NexusTransactionClient) => {
       const room = await tx.room.findUnique({ where: { id: roomId } });
       await this.clearTeamSetup(tx, roomId, true);
       if (room?.teamMode === TeamMode.MANUAL_TEAM) {
@@ -3775,7 +3788,7 @@ export class RoomService {
       );
 
     // 트랜잭션으로 방 상태를 WAITING으로 리셋
-    await this.prisma.$transaction(async (tx: Prisma.TransactionClient) => {
+    await this.prisma.$transaction(async (tx: NexusTransactionClient) => {
       // 참가자 팀 배정 해제 및 레디 상태 초기화
       await tx.roomParticipant.updateMany({
         where: { roomId },
@@ -3919,7 +3932,7 @@ export class RoomService {
         Boolean(providerId),
       );
 
-    await this.prisma.$transaction(async (tx: Prisma.TransactionClient) => {
+    await this.prisma.$transaction(async (tx: NexusTransactionClient) => {
       await tx.roomParticipant.updateMany({
         where: { roomId },
         data: {

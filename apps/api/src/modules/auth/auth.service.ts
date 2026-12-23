@@ -449,8 +449,21 @@ export class AuthService {
     }
 
     // Find user
+    // 비밀번호 해시와 제재 칼럼은 전역 omit 으로 기본 제외된다(@nexus/database 의
+    // SENSITIVE_FIELD_OMIT). 로그인 검증에 필요한 것만 직접 고른다.
     const user = await this.prisma.user.findFirst({
       where: { OR: [{ emailLookupHash: loginSubject }, { email: dto.email }] },
+      select: {
+        id: true,
+        username: true,
+        role: true,
+        password: true,
+        isBanned: true,
+        banUntil: true,
+        banReason: true,
+        isRestricted: true,
+        restrictedUntil: true,
+      },
     });
 
     if (!user || !user.password) {
@@ -727,15 +740,26 @@ export class AuthService {
     let usedLegacyPlaintextSession = false;
 
     // Validate session (DB read only — no rotation)
+    // 토큰 재발급에 쓰는 값과 제재 검사에 쓰는 값만 읽는다.
+    // 제재 칼럼은 전역 omit 대상이라 `user: true` 로는 읽히지 않는다.
+    const sessionUserSelect = {
+      id: true,
+      username: true,
+      role: true,
+      isBanned: true,
+      banUntil: true,
+      isRestricted: true,
+      restrictedUntil: true,
+    } as const;
     let session = await this.prisma.session.findUnique({
       where: { refreshToken: refreshTokenHash },
-      include: { user: true },
+      include: { user: { select: sessionUserSelect } },
     });
 
     if (!session) {
       session = await this.prisma.session.findUnique({
         where: { refreshToken },
-        include: { user: true },
+        include: { user: { select: sessionUserSelect } },
       });
       usedLegacyPlaintextSession = !!session;
     }

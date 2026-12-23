@@ -1,7 +1,10 @@
 import { BadRequestException, Injectable, Optional } from "@nestjs/common";
 import { EventEmitter2 } from "@nestjs/event-emitter";
 import { MedalReason, Prisma } from "@nexus/database";
-import { PrismaService } from "../prisma/prisma.service";
+import {
+  PrismaService,
+  type NexusTransactionClient,
+} from "../prisma/prisma.service";
 
 /** 잔액 변경 이벤트 이름 — NotificationGateway 가 받아 그 사람에게 소켓으로 보낸다 */
 export const MEDAL_BALANCE_EVENT = "medal.balance.changed";
@@ -199,7 +202,7 @@ export class MedalService {
    * 바깥 트랜잭션 안에서 원장을 남긴다(구매처럼 다른 변경과 함께 묶어야 할 때).
    * 중복 키는 P2002 로 그대로 던진다 — 바깥 트랜잭션이 통째로 되돌려지게.
    */
-  async recordInTx(tx: Prisma.TransactionClient, input: MedalEntryInput) {
+  async recordInTx(tx: NexusTransactionClient, input: MedalEntryInput) {
     assertValidInput(input);
     const { userId, amount } = input;
 

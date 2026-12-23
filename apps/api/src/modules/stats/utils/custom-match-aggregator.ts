@@ -1,4 +1,5 @@
-import { Prisma, PrismaClient } from "@nexus/database";
+import type { NexusPrismaClient } from "@/modules/prisma/prisma.service";
+import { Prisma } from "@nexus/database";
 import { NO_TEST_BOT_MATCH_SQL } from "../../common/test-bot.util";
 
 export type CustomMatchPeriod = "30d" | "90d" | "all";
@@ -15,7 +16,7 @@ export type CustomMatchGroupBy =
  */
 export type MatchStatsSource = "custom" | "ranked-community" | "all";
 
-type CustomAggregationClient = Pick<PrismaClient, "$queryRaw">;
+type CustomAggregationClient = Pick<NexusPrismaClient, "$queryRaw">;
 
 export interface AggregateCustomMatchStatsOptions {
   userId?: string;

@@ -9,11 +9,13 @@ import {
   OnModuleInit,
 } from "@nestjs/common";
 import { randomInt } from "crypto";
-import { PrismaService } from "../prisma/prisma.service";
+import {
+  PrismaService,
+  type NexusTransactionClient,
+} from "../prisma/prisma.service";
 import { RedisService } from "../redis/redis.service";
 import { startBlocked } from "./start-blocked";
 import { RoomStatus, TeamMode, TeamCaptainSelection } from "@nexus/database";
-import { Prisma } from "@nexus/database";
 import {
   calculateCaptainScore,
   calculateTierScore,
@@ -278,7 +280,7 @@ export class SnakeDraftService implements OnModuleInit {
 
     // 팀 생성 + 상태 전환 + 캡틴 배정을 원자적으로 처리
     const teams = await this.prisma.$transaction(
-      async (tx: Prisma.TransactionClient) => {
+      async (tx: NexusTransactionClient) => {
         const createdTeams = await Promise.all(
           captains.map(async (captain, index) => {
             return tx.team.create({
@@ -584,7 +586,7 @@ export class SnakeDraftService implements OnModuleInit {
       select: { pickTimeLimit: true },
     });
 
-    await this.prisma.$transaction(async (tx: Prisma.TransactionClient) => {
+    await this.prisma.$transaction(async (tx: NexusTransactionClient) => {
       // teamId: null 조건 — 트랜잭션 안에서 재검증해 동시 픽/자동픽 중복 배정 방지
       // 이미 배정된 경우 Prisma P2025(RecordNotFound)를 던져 트랜잭션 롤백
       await tx.roomParticipant.update({

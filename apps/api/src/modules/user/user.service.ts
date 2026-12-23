@@ -103,17 +103,21 @@ export class UserService {
     const stats = await this.getUserStats(userId);
 
     // Strip sensitive fields before returning
+    // 비밀번호·이메일·토큰 해시·제재 상태·유입 경로·접속 시각은 Prisma 전역 omit
+    // (@nexus/database 의 SENSITIVE_FIELD_OMIT)으로 애초에 읽히지 않는다.
+    // 여기서는 그 밖에 프로필에 실을 이유가 없는 값만 뺀다.
     const {
-      password: _pw,
-      email: _email,
-      isBanned: _ib,
-      banReason: _br,
-      bannedAt: _ba,
-      banUntil: _be,
-      isRestricted: _ir,
-      restrictedUntil: _ru,
       emailVerified: _ev,
       settings: _settings,
+      // 방송 연출 설정·토큰 발급 시각은 방송 화면(broadcast 모듈)이 따로 읽는다
+      broadcastTokenCreatedAt: _btc,
+      broadcastControlTokenCreatedAt: _bctc,
+      broadcastLiveRoomId: _blr,
+      broadcastScene: _bs,
+      broadcastLowerThirdVisible: _blt,
+      broadcastAnnouncement: _ban,
+      broadcastBreakEndsAt: _bbe,
+      broadcastSettings: _bset,
       ...safeUser
     } = user;
 

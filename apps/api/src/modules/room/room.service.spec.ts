@@ -308,6 +308,66 @@ describe("RoomService", () => {
     });
   });
 
+  describe("joinRoom — 비공개 방 비밀번호", () => {
+    const privateRoom = {
+      id: "target-room",
+      name: "비공개 방",
+      status: RoomStatus.WAITING,
+      isPrivate: true,
+      password: "$2b$10$abcdefghijklmnopqrstuuJ0Qm0mYF2vC8mJ1uY3b7yH4eN5wS6K2",
+      allowSpectators: true,
+      maxParticipants: 10,
+      participants: [],
+    };
+
+    beforeEach(() => {
+      prisma.roomParticipant.findMany.mockResolvedValue([]);
+      prisma.authProvider.findFirst.mockResolvedValue({ id: "discord" });
+      prisma.riotAccount.findFirst.mockResolvedValue({ id: "riot" });
+    });
+
+    it("입장 검증 쿼리에서만 비밀번호 해시를 다시 읽는다", async () => {
+      // 전역 omit 으로 room.password 는 기본 제외된다. joinRoom 이 이걸 끄지 않으면
+      // 해시가 undefined 로 읽혀 검증 자체가 성립하지 않는다.
+      prisma.room.findUnique.mockResolvedValue(privateRoom);
+
+      await expect(
+        service.joinRoom("user-1", { roomId: "target-room" }),
+      ).rejects.toThrow("Password required");
+      expect(prisma.room.findUnique).toHaveBeenCalledWith(
+        expect.objectContaining({ omit: { password: false } }),
+      );
+    });
+
+    it("비공개인데 해시를 읽지 못하면 검증을 건너뛰지 않고 막는다", async () => {
+      // 예전 조건(isPrivate && password)은 해시가 없으면 비공개 방이 그대로 열렸다.
+      prisma.room.findUnique.mockResolvedValue({
+        ...privateRoom,
+        password: undefined,
+      });
+
+      await expect(
+        service.joinRoom("user-1", {
+          roomId: "target-room",
+          password: "아무거나",
+        }),
+      ).rejects.toThrow("이 방은 지금 입장할 수 없습니다");
+      expect(prisma.roomParticipant.create).not.toHaveBeenCalled();
+    });
+
+    it("틀린 비밀번호는 거절한다", async () => {
+      prisma.room.findUnique.mockResolvedValue(privateRoom);
+
+      await expect(
+        service.joinRoom("user-1", {
+          roomId: "target-room",
+          password: "틀린 비밀번호",
+        }),
+      ).rejects.toThrow("Invalid password");
+      expect(prisma.roomParticipant.create).not.toHaveBeenCalled();
+    });
+  });
+
   describe("leaveRoom — 방장 퇴장 시 해산", () => {
     const makeRoom = (overrides: Record<string, unknown> = {}) => ({
       id: "room-1",

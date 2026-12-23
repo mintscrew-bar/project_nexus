@@ -10,7 +10,10 @@ import {
   Optional,
 } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
-import { PrismaService } from "../prisma/prisma.service";
+import {
+  PrismaService,
+  type NexusTransactionClient,
+} from "../prisma/prisma.service";
 import { RiotTournamentService } from "../riot/riot-tournament.service";
 import { MatchDataCollectionService } from "./match-data-collection.service";
 import { NotificationService } from "../notification/notification.service";
@@ -2061,7 +2064,7 @@ export class MatchService {
 
   /** 투표 집계 후 최다 득표자를 Match에 반영 (트랜잭션 내부용) */
   private async recalculateVoteWinnerTx(
-    tx: Prisma.TransactionClient,
+    tx: NexusTransactionClient,
     matchId: string,
     voteType: VoteType,
   ) {

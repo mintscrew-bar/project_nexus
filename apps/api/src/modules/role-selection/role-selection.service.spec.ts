@@ -224,3 +224,66 @@ describe("RoleSelectionGateway.advanceAfterTeams — 게임별 다음 단계", (
     expect(service.startRoleSelection).toHaveBeenCalled();
   });
 });
+
+describe("RoleSelectionService 응답에 실리는 사용자 정보", () => {
+  // 2026-12 전수 점검 H1: `user: true` 로 읽은 계정 행 전체가
+  // role-selection-completed 방송과 REST 응답에 그대로 실려 나갔다.
+  const userSelect = { select: { id: true, username: true, avatar: true } };
+  const teamsInclude = {
+    teams: { include: { members: { include: { user: userSelect } } } },
+  };
+
+  it("역할 선택 시작은 팀원의 id·이름·아바타만 읽는다", async () => {
+    const prisma: any = {
+      room: {
+        findUnique: jest.fn().mockResolvedValue({
+          id: "room-1",
+          gameTitle: "LOL",
+          status: RoomStatus.DRAFT_COMPLETED,
+          teams: [],
+        }),
+        update: jest.fn().mockResolvedValue({}),
+      },
+    };
+    const service = new RoleSelectionService(prisma as any, {} as any);
+
+    await service.startRoleSelection("room-1");
+
+    expect(prisma.room.findUnique).toHaveBeenCalledWith({
+      where: { id: "room-1" },
+      include: teamsInclude,
+    });
+    service.clearRoleSelectionState("room-1");
+  });
+
+  it("역할 선택 완료가 돌려주는 방도 같은 세 필드만 읽는다", async () => {
+    const prisma: any = {
+      room: {
+        findUnique: jest.fn().mockResolvedValue({
+          id: "room-1",
+          hostId: "host-1",
+          // 포지션이 없는 게임이면 "모두 골랐는지" 검사를 건너뛴다
+          gameTitle: "PUBG",
+          teams: [],
+        }),
+      },
+    };
+    const matchService = { generateBracket: jest.fn().mockResolvedValue({}) };
+    const service = new RoleSelectionService(
+      prisma as any,
+      matchService as any,
+    );
+
+    await service.completeRoleSelection("room-1");
+
+    // 계정 행을 통째로 읽는 조회가 하나도 없어야 한다
+    const calls = prisma.room.findUnique.mock.calls.map(
+      (call: any[]) => call[0],
+    );
+    expect(JSON.stringify(calls)).not.toContain('"user":true');
+    expect(calls).toContainEqual({
+      where: { id: "room-1" },
+      include: teamsInclude,
+    });
+  });
+});

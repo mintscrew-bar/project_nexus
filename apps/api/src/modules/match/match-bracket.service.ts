@@ -5,8 +5,10 @@ import {
   ForbiddenException,
   Logger,
 } from "@nestjs/common";
-import { PrismaService } from "../prisma/prisma.service";
-import { Prisma } from "@nexus/database";
+import {
+  PrismaService,
+  type NexusTransactionClient,
+} from "../prisma/prisma.service";
 import {
   RoomStatus,
   MatchStatus,
@@ -194,7 +196,7 @@ export class MatchBracketService {
     // 시리즈(대진 슬롯)와 각 시리즈의 1세트를 함께 만든다.
     // 2세트 이후는 미리 만들지 않는다 — 2-0으로 끝나면 3세트는 치르지 않으므로
     // 미리 만들어두면 완주 판정에서 빼는 예외 처리가 계속 따라붙는다.
-    await this.prisma.$transaction(async (tx: Prisma.TransactionClient) => {
+    await this.prisma.$transaction(async (tx: NexusTransactionClient) => {
       for (const slot of bracket.matches) {
         const series = await tx.matchSeries.create({
           data: {

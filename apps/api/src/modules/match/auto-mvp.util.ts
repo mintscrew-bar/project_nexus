@@ -1,4 +1,4 @@
-import type { Prisma } from "@nexus/database";
+import type { NexusTransactionClient } from "@/modules/prisma/prisma.service";
 
 /**
  * 경기 기록으로 MVP·ACE 를 정한다.
@@ -34,7 +34,7 @@ export function pickMvpAce(participants: CarryStatLine[]): {
   return { mvpUserId: mvp?.userId ?? null, aceUserId: ace?.userId ?? null };
 }
 
-type MvpClient = Pick<Prisma.TransactionClient, "matchParticipant" | "match">;
+type MvpClient = Pick<NexusTransactionClient, "matchParticipant" | "match">;
 
 /**
  * 저장된 참가자 기록으로 그 경기의 MVP·ACE 를 다시 매긴다.

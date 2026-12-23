@@ -8,7 +8,10 @@
   OnModuleInit,
   Logger,
 } from "@nestjs/common";
-import { PrismaService } from "../prisma/prisma.service";
+import {
+  PrismaService,
+  type NexusTransactionClient,
+} from "../prisma/prisma.service";
 import { startBlocked } from "../room/start-blocked";
 import { RedisService } from "../redis/redis.service";
 import { Prisma } from "@nexus/database";
@@ -628,7 +631,7 @@ export class AuctionService implements OnModuleInit {
 
     // 팀 생성 + 상태 전환 + 캡틴 배정을 원자적으로 처리
     const teams = await this.prisma.$transaction(
-      async (tx: Prisma.TransactionClient) => {
+      async (tx: NexusTransactionClient) => {
         const createdTeams = await Promise.all(
           captainParticipants.map(async (captain: any, index: number) => {
             const initialBudget = room.startingPoints || 1000;
@@ -1446,7 +1449,7 @@ export class AuctionService implements OnModuleInit {
 
       // Atomic update: deduct budget, assign player, update participant
       // 트랜잭션 내부에서 remainingBudget을 재조회해 stale read 방지
-      await this.prisma.$transaction(async (tx: Prisma.TransactionClient) => {
+      await this.prisma.$transaction(async (tx: NexusTransactionClient) => {
         const freshTeam = await tx.team.findUniqueOrThrow({
           where: { id: team.id },
           select: { remainingBudget: true },
@@ -1558,7 +1561,7 @@ export class AuctionService implements OnModuleInit {
         };
       }
 
-      await this.prisma.$transaction(async (tx: Prisma.TransactionClient) => {
+      await this.prisma.$transaction(async (tx: NexusTransactionClient) => {
         if (targetTeam.remainingBudget === 0 && !targetTeam.hasReceivedBonus) {
           await tx.team.update({
             where: { id: targetTeam.id },
@@ -1674,7 +1677,7 @@ export class AuctionService implements OnModuleInit {
     const targetTeam = incompleteTeams[0];
 
     // 남은 플레이어 전원을 한 트랜잭션으로 배정 (부분 배정 방지)
-    await this.prisma.$transaction(async (tx: Prisma.TransactionClient) => {
+    await this.prisma.$transaction(async (tx: NexusTransactionClient) => {
       for (const participant of remainingParticipants) {
         await tx.teamMember.create({
           data: {
