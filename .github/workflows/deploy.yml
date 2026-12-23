@@ -20,11 +20,13 @@ jobs:
       ${{ github.event.workflow_run.conclusion == 'success'
       && github.event.workflow_run.event == 'push'
       && github.event.workflow_run.head_repository.full_name == github.repository }}
-    # 라벨 없이 `self-hosted` 로만 고르므로, 등록이 남은 다른 러너가 켜지면 그쪽이 이 잡을
-    # 집을 수 있다. 아래 "운영 러너 확인" 단계가 nexus-f1 이 아니면 바로 멈춘다.
-    # GitHub 에서 러너에 `nexus-f1` 라벨을 붙인 뒤에는 `[self-hosted, nexus-f1]` 로 좁힌다
-    # (라벨이 없는 상태에서 먼저 바꾸면 잡이 러너를 못 찾아 배포가 멈춘다).
-    runs-on: self-hosted
+    # 운영 호스트(F1)의 러너만 고른다. `self-hosted` 만 적으면 등록이 남은 다른 러너가
+    # 켜졌을 때 그쪽이 이 잡을 집을 수 있다(2026-12 전수 점검 O-M1).
+    # `nexus-f1` 은 러너 "이름"이 아니라 러너에 붙인 "라벨"이다(운영자 확인 2026-12-23).
+    # 러너를 다시 등록할 때 이 라벨을 빼먹으면 잡이 러너를 못 찾아 "Waiting for a runner"
+    # 에서 멈춘다 — 그때는 Settings → Actions → Runners 에서 라벨을 다시 붙인다.
+    # 아래 "운영 러너 확인" 단계는 라벨이 엉뚱한 러너에 붙었을 때를 위한 두 번째 확인이다.
+    runs-on: [self-hosted, nexus-f1]
     # 이미지 pull 이 대부분을 차지한다. GHCR 이 느린 날엔 api+web 를 받는 데만 15분이 걸렸다(2026-10-23,
     # 그때 제한이 15분이라 롤아웃 전에 취소됐다). pull 단계에 따로 25분 제한을 두고 전체는 40분으로 잡는다.
     timeout-minutes: 40
