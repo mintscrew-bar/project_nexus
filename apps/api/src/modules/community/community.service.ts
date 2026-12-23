@@ -20,6 +20,10 @@ import {
 } from "@nexus/database";
 import { DiscordAdminAlertService } from "../discord/discord-admin-alert.service";
 import { isActiveGameTitle } from "../../common/dto/active-game-title";
+import {
+  sanitizeRichTextDocument,
+  sanitizeStoredRichText,
+} from "./rich-text-sanitizer";
 
 /**
  * 기본 게시판 슬러그 → 레거시 PostCategory enum 매핑.
@@ -142,12 +146,13 @@ function normalizeRichTextJson(value: unknown): Prisma.InputJsonValue {
     throw new BadRequestException("본문 JSON 형식이 올바르지 않습니다.");
   }
 
-  const serialized = JSON.stringify(value);
-  if (serialized.length > RICH_TEXT_JSON_MAX_BYTES) {
+  // 크기를 먼저 본다 — 큰 입력을 검증하느라 시간을 쓰지 않게
+  if (JSON.stringify(value).length > RICH_TEXT_JSON_MAX_BYTES) {
     throw new BadRequestException("본문 데이터가 너무 큽니다.");
   }
 
-  return JSON.parse(serialized) as Prisma.InputJsonValue;
+  // 편집기가 만드는 노드·마크·속성만 남긴다 (M-W1, rich-text-sanitizer.ts)
+  return sanitizeRichTextDocument(value) as Prisma.InputJsonValue;
 }
 
 function resolveContentFormat(
@@ -429,8 +434,16 @@ export class CommunityService {
     }
 
     // 블라인드되지 않은 게시글의 댓글 중 블라인드된 댓글만 마스킹
+    // 리치텍스트는 내보낼 때도 같은 검증을 거친다 — 검증을 넣기 전에 저장된 글에
+    // 임의 속성이 남아 있을 수 있다(M-W1). 걸린 글은 일반 글자 본문으로 대신 보여 준다.
+    const safeJson =
+      post.contentFormat === PostContentFormat.RICHTEXT
+        ? sanitizeStoredRichText(post.contentJson)
+        : null;
     const maskedPost = {
       ...post,
+      contentFormat: safeJson ? post.contentFormat : PostContentFormat.MARKDOWN,
+      contentJson: safeJson,
       comments: post.comments.map((c: (typeof post.comments)[number]) => ({
         ...c,
         content:

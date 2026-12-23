@@ -82,6 +82,58 @@ describe("커뮤니티 목록·상세의 응답 범위", () => {
     expect(comments.include.replies.take).toBe(POST_DETAIL_MAX_REPLIES);
   });
 
+  describe("저장돼 있던 리치텍스트를 내보낼 때 (M-W1)", () => {
+    const serve = async (contentJson: unknown) => {
+      const service = Object.create(CommunityService.prototype) as any;
+      service.prisma = {
+        post: {
+          findFirst: jest.fn(async () => ({
+            id: "p1",
+            title: "제목",
+            content: "일반 글자 본문",
+            contentFormat: "RICHTEXT",
+            contentJson,
+            isBlinded: false,
+            comments: [],
+          })),
+          update: jest.fn(),
+        },
+      };
+      return (service as CommunityService).getPostById("p1");
+    };
+    const linkDoc = (attrs: object) => ({
+      type: "doc",
+      content: [
+        {
+          type: "paragraph",
+          content: [
+            { type: "text", text: "a", marks: [{ type: "link", attrs }] },
+          ],
+        },
+      ],
+    });
+
+    it("검증 전에 저장된 임의 속성은 빼고 내보낸다", async () => {
+      const result = (await serve(
+        linkDoc({ href: "https://a.com", class: "fixed inset-0 opacity-0" }),
+      )) as any;
+
+      expect(result.contentFormat).toBe("RICHTEXT");
+      expect(result.contentJson).toEqual(linkDoc({ href: "https://a.com" }));
+    });
+
+    it("검증에 걸리는 문서는 일반 글자 본문으로 대신 내보낸다", async () => {
+      const result = (await serve({
+        type: "doc",
+        content: [{ type: "iframe", attrs: { src: "https://evil.example" } }],
+      })) as any;
+
+      expect(result.contentFormat).toBe("MARKDOWN");
+      expect(result.contentJson).toBeNull();
+      expect(result.content).toBe("일반 글자 본문");
+    });
+  });
+
   it("댓글 작성에는 전역 한도보다 좁은 요청 제한이 걸려 있다 (M-C5)", () => {
     const limit = Reflect.getMetadata(
       "THROTTLER:LIMITdefault",
