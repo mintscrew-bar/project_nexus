@@ -400,6 +400,119 @@ describe("AuctionService", () => {
       expect(state.timerEnd).toBe(0);
     });
 
+    // 2026-12 전수 점검 H11: 현재 매물이 ID 로 고정돼 있지 않아, 입찰 도중 점수가
+    // 바뀌어 정렬 1순위가 달라지면 다른 선수가 앞 선수에게 걸린 값에 낙찰됐다.
+    describe("입찰 도중 정렬 순서가 바뀌어도 매물이 바뀌지 않는다", () => {
+      /** 점수가 높을수록 앞에 온다 — 티어로 순서를 만든다 */
+      const participant = (id: string, tier: string) => ({
+        id,
+        userId: `user-${id}`,
+        joinedAt: new Date("2026-01-01T00:00:00Z"),
+        user: { riotAccounts: [{ tier, rank: "I", lp: 0 }] },
+      });
+      const mockSale = () => {
+        prisma.team.findUnique.mockResolvedValue({
+          id: "team-winner",
+          remainingBudget: 1000,
+        });
+        prisma.$transaction = jest.fn((cb) => cb(prisma));
+        prisma.team.update = jest.fn();
+        prisma.teamMember.create = jest.fn();
+        prisma.roomParticipant.update = jest.fn();
+      };
+
+      it("p1 에 입찰이 걸린 뒤 p2 의 점수가 더 높아져도 낙찰되는 것은 p1 이다", async () => {
+        (service as any).auctionStates.set(roomId, {
+          roomId,
+          currentPlayerIndex: 0,
+          currentPlayerId: "p1",
+          currentHighestBid: 800,
+          currentHighestBidder: "team-winner",
+          timerEnd: Date.now() + 10000,
+          yuchalCount: 0,
+          maxYuchalCycles: 2,
+          bidIncrement: 100,
+          deferredPlayerIds: [],
+          yuchalCountsByPlayer: {},
+        });
+        // 입찰 뒤 p2 가 대표 계정을 높은 계정으로 바꿨다 — 정렬하면 p2 가 맨 앞이다
+        prisma.room.findUnique.mockResolvedValue({
+          id: roomId,
+          bidTimeLimit: 30,
+          participants: [
+            participant("p1", "GOLD"),
+            participant("p2", "CHALLENGER"),
+          ],
+          teams: [],
+        });
+        mockSale();
+
+        const result = await service.resolveCurrentBid(roomId);
+
+        expect(result.sold).toBe(true);
+        expect(result.player?.userId).toBe("user-p1");
+        expect(prisma.roomParticipant.update).toHaveBeenCalledWith(
+          expect.objectContaining({
+            where: { id: "p1", teamId: null },
+          }),
+        );
+        // 다음 매물은 남은 사람 중에서 새로 고른다
+        const state = (service as any).auctionStates.get(roomId);
+        expect(state.currentPlayerId).toBe("p2");
+      });
+
+      it("고정된 매물이 이미 팔려 목록에 없으면 정렬 순서로 다음 매물을 고른다", () => {
+        const state: any = {
+          currentPlayerIndex: 0,
+          currentPlayerId: "sold-player",
+          deferredPlayerIds: [],
+          yuchalCountsByPlayer: {},
+          yuchalCount: 0,
+        };
+        const current = (service as any)._syncCurrentAuctionPlayer(state, [
+          participant("p2", "CHALLENGER"),
+          participant("p1", "GOLD"),
+        ]);
+
+        expect(current.id).toBe("p2");
+        expect(state.currentPlayerId).toBe("p2");
+        expect(state.currentPlayerIndex).toBe(0);
+      });
+
+      it("유찰로 미뤄진 매물은 고정이 풀리고 다음 사람으로 넘어간다", () => {
+        const state: any = {
+          currentPlayerIndex: 0,
+          currentPlayerId: "p1",
+          deferredPlayerIds: ["p1"],
+          yuchalCountsByPlayer: { p1: 1 },
+          yuchalCount: 0,
+        };
+        const current = (service as any)._syncCurrentAuctionPlayer(state, [
+          participant("p1", "CHALLENGER"),
+          participant("p2", "GOLD"),
+        ]);
+
+        expect(current.id).toBe("p2");
+        expect(state.currentPlayerId).toBe("p2");
+        expect(state.currentPlayerIndex).toBe(1);
+      });
+
+      it("배포 전에 시작된 상태(고정 값 없음)는 첫 동기화에서 채운다", () => {
+        const state: any = {
+          currentPlayerIndex: 0,
+          deferredPlayerIds: [],
+          yuchalCountsByPlayer: {},
+          yuchalCount: 0,
+        };
+        (service as any)._syncCurrentAuctionPlayer(state, [
+          participant("p1", "GOLD"),
+          participant("p2", "SILVER"),
+        ]);
+
+        expect(state.currentPlayerId).toBe("p1");
+      });
+    });
+
     it("다음 매물 시작 시 방 설정 시간으로 타이머를 재시작한다", async () => {
       const now = 1_700_000_000_000;
       jest.spyOn(Date, "now").mockReturnValue(now);

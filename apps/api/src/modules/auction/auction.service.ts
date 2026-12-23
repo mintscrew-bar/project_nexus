@@ -63,6 +63,16 @@ export interface AuctionState {
   roomId: string;
   hostId?: string;
   currentPlayerIndex: number;
+  /**
+   * 지금 경매 중인 매물(참가자 ID). 낙찰·유찰로 넘어갈 때만 바뀐다.
+   *
+   * 예전에는 이 값이 없고, 입찰·낙찰 때마다 미배정 참가자를 대표 Riot 계정 점수로
+   * 다시 정렬해 "첫 사람"을 현재 매물로 삼았다. 입찰 도중 점수가 바뀌면(대표 계정
+   * 전환, 티어 동기화, 방장 티어 조정) 정렬 1순위가 달라져, 다른 선수가 앞 선수에게
+   * 걸린 최고가 그대로 낙찰됐다(2026-12 전수 점검 H11).
+   * 배포 전에 시작된 경매 상태에는 없을 수 있다 — 그때는 첫 동기화에서 채운다.
+   */
+  currentPlayerId?: string | null;
   currentHighestBid: number;
   currentHighestBidder: string | null; // teamId of the current leading bidder
   currentHighestBidderName?: string | null;
@@ -330,9 +340,20 @@ export class AuctionService implements OnModuleInit {
     );
 
     const deferred = new Set(state.deferredPlayerIds);
-    let nextIndex = participants.findIndex(
-      (participant) => !deferred.has(participant.id),
-    );
+    // 고정된 현재 매물이 아직 팔리지도 유찰되지도 않았으면 그대로 둔다.
+    // 정렬 순서(점수)는 "다음 매물을 고를 때"만 쓴다 — 입찰 도중 점수가 바뀌어
+    // 순서가 달라져도 걸린 입찰이 다른 선수에게 넘어가지 않는다.
+    const pinnedId = state.currentPlayerId ?? null;
+    const pinnedIndex =
+      pinnedId && !deferred.has(pinnedId)
+        ? participants.findIndex((participant) => participant.id === pinnedId)
+        : -1;
+    let nextIndex =
+      pinnedIndex !== -1
+        ? pinnedIndex
+        : participants.findIndex(
+            (participant) => !deferred.has(participant.id),
+          );
 
     // Every remaining player has appeared once. Start the next unsold cycle.
     if (nextIndex === -1 && participants.length > 0) {
@@ -342,6 +363,7 @@ export class AuctionService implements OnModuleInit {
 
     state.currentPlayerIndex = Math.max(0, nextIndex);
     const currentPlayer = participants[nextIndex];
+    state.currentPlayerId = currentPlayer?.id ?? null;
     if (state.skipVotePlayerId !== (currentPlayer?.id ?? null)) {
       state.skipVotePlayerId = currentPlayer?.id ?? null;
       state.skipTeamIds = [];
@@ -602,6 +624,7 @@ export class AuctionService implements OnModuleInit {
       maxYuchalCycles: numTeams,
       deferredPlayerIds: [],
       yuchalCountsByPlayer: {},
+      currentPlayerId: (players[0] as any)?.id ?? null,
       skipVotePlayerId: (players[0] as any)?.id ?? null,
       skipTeamIds: [],
       skipVotesRequired: teams.length,
@@ -863,6 +886,7 @@ export class AuctionService implements OnModuleInit {
       maxYuchalCycles: numTeamsFinal,
       deferredPlayerIds: [],
       yuchalCountsByPlayer: {},
+      currentPlayerId: nonCaptains[0]?.id ?? null,
       skipVotePlayerId: nonCaptains[0]?.id ?? null,
       skipTeamIds: [],
       skipVotesRequired: teams.length,
@@ -941,6 +965,7 @@ export class AuctionService implements OnModuleInit {
       maxYuchalCycles: numTeams,
       deferredPlayerIds: [],
       yuchalCountsByPlayer: {},
+      currentPlayerId: nonCaptains[0]?.id ?? null,
       skipVotePlayerId: nonCaptains[0]?.id ?? null,
       skipTeamIds: [],
       skipVotesRequired: teams.length,

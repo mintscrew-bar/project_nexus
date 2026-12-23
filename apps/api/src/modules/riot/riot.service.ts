@@ -12,7 +12,7 @@ import { PrismaService } from "../prisma/prisma.service";
 import { BalanceScoreService } from "../common/balance-score.service";
 import { RedisService } from "../redis/redis.service";
 import { DiscordBotService } from "../discord/discord-bot.service";
-import { Role } from "@nexus/database";
+import { Role, RoomStatus } from "@nexus/database";
 import axios from "axios";
 import {
   getPeakTierUpdate,
@@ -1080,6 +1080,31 @@ export class RiotService {
     return accounts;
   }
 
+  /**
+   * 팀 구성(팀장 선정·경매·드래프트)이 진행 중인 방의 선수는 대표 계정을 바꿀 수 없다.
+   *
+   * 경매 매물 순서와 카드의 티어는 대표 계정으로 정해진다. 구성 도중 대표 계정을
+   * 높거나 낮은 부계정으로 바꾸면 남은 매물 순서와 입찰자가 보는 정보가 달라진다
+   * (2026-12 전수 점검 H11). 관전자는 매물이 아니므로 막지 않는다.
+   */
+  private async assertNotInTeamFormation(userId: string): Promise<void> {
+    const active = await this.prisma.roomParticipant.findFirst({
+      where: {
+        userId,
+        role: { not: "SPECTATOR" },
+        room: {
+          status: { in: [RoomStatus.TEAM_SELECTION, RoomStatus.DRAFT] },
+        },
+      },
+      select: { roomId: true },
+    });
+    if (active) {
+      throw new BadRequestException(
+        "팀 구성이 진행 중인 내전에 참가하고 있어 대표 계정을 바꿀 수 없습니다. 팀 구성이 끝난 뒤 다시 시도해 주세요.",
+      );
+    }
+  }
+
   async setPrimaryAccount(userId: string, riotAccountId: string) {
     const account = await this.prisma.riotAccount.findFirst({
       where: { id: riotAccountId, userId },
@@ -1087,6 +1112,11 @@ export class RiotService {
 
     if (!account) {
       throw new NotFoundException("Riot account not found");
+    }
+
+    // 이미 대표인 계정을 다시 고르는 것은 아무것도 바꾸지 않으므로 막지 않는다
+    if (!account.isPrimary) {
+      await this.assertNotInTeamFormation(userId);
     }
 
     await this.prisma.riotAccount.updateMany({
@@ -1128,6 +1158,8 @@ export class RiotService {
 
     // 삭제하려는 계정이 대표 계정이면 다른 계정을 대표로 지정
     if (account.isPrimary) {
+      // 대표 계정을 지우면 대표가 바뀐다 — 전환과 같은 조건으로 막는다
+      await this.assertNotInTeamFormation(userId);
       const other = await this.prisma.riotAccount.findFirst({
         where: { userId, id: { not: riotAccountId } },
         orderBy: { verifiedAt: "desc" },
