@@ -65,8 +65,13 @@ CORS_ORIGINS=http://localhost:3000
 ### 3. 인프라 시작 (PostgreSQL + Redis)
 
 ```bash
-docker compose -f docker-compose.dev.yml up -d
+docker compose -f docker-compose.dev.yml up -d postgres redis
 ```
+
+- 서비스 이름을 빼면 dev api·web 컨테이너까지 뜬다.
+- 프로젝트 이름은 `nexus-dev` 로 고정돼 있다. 운영 호스트(F1)에서는 띄우지 않는다.
+- 포트는 `127.0.0.1` 에만 열린다. 다른 기기에서 붙어야 하면 `DEV_BIND_ADDR=0.0.0.0` 을 앞에 붙인다.
+- 2026-12-23 이전에 만든 dev DB 는 옛 프로젝트 이름의 볼륨(`<폴더명>_postgres_data_dev`)에 남아 있다. 새 이름으로는 빈 DB 가 뜨므로 `pnpm db:push` 로 스키마를 다시 올린다. 옛 데이터가 필요하면 `docker volume ls | grep postgres_data_dev` 로 찾아 덤프해 옮긴다.
 
 ### 4. Prisma 클라이언트 생성 및 DB 반영
 
@@ -125,8 +130,8 @@ pnpm test             # 전체 테스트
 pnpm db:generate      # Prisma 클라이언트 재생성
 pnpm db:push          # 스키마를 DB에 반영
 pnpm db:studio        # DB GUI (:5555)
-pnpm compose:up       # docker compose up --build
-pnpm compose:down     # docker compose down
+pnpm compose:up       # dev compose 전체(api·web 포함)를 빌드해 띄운다
+pnpm compose:down     # dev compose 를 내린다(프로젝트 nexus-dev 만)
 ```
 
 ---
@@ -179,7 +184,8 @@ project_nexus/
 ├─ scripts/         서버 셋업 스크립트
 ├─ .env             환경변수 (git 미추적)
 ├─ docker-compose.dev.yml   개발용 (PostgreSQL + Redis)
-└─ docker-compose.yml       프로덕션용 (전체 스택)
+├─ docker-compose.yml       소스에서 빌드해 한 대에서 띄워 보는 구성 (운영 아님)
+└─ docker-compose.prod.yml  운영 (GHCR 이미지 + nginx + cloudflared)
 ```
 
 ---

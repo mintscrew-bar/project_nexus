@@ -25,8 +25,12 @@ pnpm db:studio        # Open Prisma Studio GUI on :5555
 cd apps/api && pnpm test      # Jest tests for API
 
 # Infrastructure (Docker)
-docker compose -f docker-compose.dev.yml up -d   # Start PostgreSQL + Redis
+docker compose -f docker-compose.dev.yml up -d postgres redis   # Start PostgreSQL + Redis
 ```
+
+- 서비스 이름(`postgres redis`)을 빼면 dev api·web 컨테이너까지 뜬다.
+- **운영 호스트(F1)에서는 dev compose 를 띄우지 않는다.** 프로젝트 이름은 `nexus-dev`(dev)·`nexus-local`(기본 compose)·`nexus`(운영)로 나뉘어 있다 — 예전에는 셋이 같은 이름이라 F1 에서 dev compose 를 치면 운영 컨테이너가 갈아 끼워졌다.
+- dev 포트는 `127.0.0.1` 에만 연다. 다른 기기에서 붙어야 하면 `DEV_BIND_ADDR=0.0.0.0`.
 
 **Dev startup sequence**: Docker (postgres+redis) → `pnpm db:generate` → `pnpm db:push` → `pnpm dev`
 

@@ -1,5 +1,19 @@
 # 개발용 Docker Compose - 전체 스택 (DB + Redis + API + Web)
-# 사용법: docker compose -f docker-compose.dev.yml up -d
+# 사용법: docker compose -f docker-compose.dev.yml up -d postgres redis
+#   (서비스 이름을 빼면 api·web 컨테이너까지 뜬다. 평소 개발은 DB·Redis 만 띄우고 `pnpm dev`)
+#
+# ⚠ 운영 호스트(F1)에서는 띄우지 않는다.
+#
+# 프로젝트 이름을 여기서 고정한다. 이름이 없으면 폴더명이 프로젝트 이름이 되는데,
+# 운영 클론의 폴더가 `nexus` 라 운영(docker-compose.prod.yml 의 `name: nexus`)과 같아지고
+# 서비스 이름(postgres·redis·api·web)도 같다. 그 상태에서 이 파일로 up 하면 compose 가
+# 운영 컨테이너를 dev 설정으로 갈아 끼우고, down 하면 운영 컨테이너를 지운다
+# (2026-12 전수 점검 O1).
+name: nexus-dev
+
+# 포트는 기본으로 이 컴퓨터 안에서만 연다. Docker 는 ufw 를 우회해 포트를 열기 때문에
+# 0.0.0.0 으로 두면 비밀번호가 고정값인 DB·Redis 가 같은 공유기의 모든 기기에 열린다.
+# 다른 기기(폰 등)에서 붙어야 하면 DEV_BIND_ADDR=0.0.0.0 으로 띄운다.
 
 services:
   postgres:
@@ -13,7 +27,7 @@ services:
     volumes:
       - postgres_data_dev:/var/lib/postgresql/data
     ports:
-      - "${POSTGRES_HOST_PORT:-5432}:5432"
+      - "${DEV_BIND_ADDR:-127.0.0.1}:${POSTGRES_HOST_PORT:-5432}:5432"
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U nexus"]
       interval: 5s
@@ -26,7 +40,7 @@ services:
     restart: unless-stopped
     command: redis-server
     ports:
-      - "${REDIS_HOST_PORT:-6379}:6379"
+      - "${DEV_BIND_ADDR:-127.0.0.1}:${REDIS_HOST_PORT:-6379}:6379"
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
@@ -52,7 +66,7 @@ services:
       - .:/app
       - dev_node_modules:/app/node_modules
     ports:
-      - "${API_HOST_PORT:-4000}:4000"
+      - "${DEV_BIND_ADDR:-127.0.0.1}:${API_HOST_PORT:-4000}:4000"
     env_file: .env
     environment:
       DATABASE_URL: postgresql://nexus:nexus_password@postgres:5432/nexus?schema=public
@@ -80,7 +94,7 @@ services:
       - .:/app
       - dev_node_modules:/app/node_modules
     ports:
-      - "${WEB_HOST_PORT:-3000}:3000"
+      - "${DEV_BIND_ADDR:-127.0.0.1}:${WEB_HOST_PORT:-3000}:3000"
     env_file: .env
     environment:
       API_URL: http://api:4000

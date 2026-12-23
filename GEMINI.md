@@ -33,7 +33,7 @@ The project is structured as a `pnpm` workspace monorepo managed by `turborepo`.
 
 3.  **Start the development database** using Docker Compose:
     ```bash
-    docker compose -f docker-compose.dev.yml up -d
+    docker compose -f docker-compose.dev.yml up -d postgres redis
     ```
 
 4.  **Apply database schema changes and generate the Prisma client**:

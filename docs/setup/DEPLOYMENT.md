@@ -35,8 +35,15 @@ NEXUS_ENV_FILE=.env.example docker compose --env-file .env.example -f docker-com
 ## 3. Start
 
 ```bash
-pnpm compose:prod:up
+docker compose --env-file .env.production -f docker-compose.prod.yml pull api web
+docker compose --env-file .env.production -f docker-compose.prod.yml \
+  up -d postgres redis api web nginx
 ```
+
+- Always name the services. A bare `up -d` also starts `cloudflared` and `uptime-kuma`.
+- Do not pass `--build` on the production host: images are built by CI and pulled from GHCR.
+  (`pnpm compose:prod:up` did both and was removed, together with `compose:prod:down`.)
+- Do not use `down` for routine recovery — restart the one service instead.
 
 The API image runs `prisma migrate deploy` before starting. Production must not use `prisma db push`.
 

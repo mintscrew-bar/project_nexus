@@ -1,3 +1,12 @@
+# 소스에서 빌드해 한 대에서 통째로 띄워 보는 구성(터널·nginx 없음).
+# 운영 배포는 docker-compose.prod.yml 이다 — 이 파일은 운영에 쓰지 않는다.
+#
+# 프로젝트 이름을 고정한다. `-f` 없이 `docker compose ...` 를 치면 이 파일이 잡히는데,
+# 이름이 없으면 폴더명(운영 클론은 `nexus`)이 프로젝트 이름이 돼 운영 컨테이너·볼륨
+# (postgres_data 등)을 같은 프로젝트로 보고 갈아 끼우거나 지운다(2026-12 전수 점검 O1).
+# 이름이 다르면 운영 호스트에서 실수로 쳐도 컨테이너 이름 충돌로 멈춘다.
+name: nexus-local
+
 services:
   postgres:
     image: postgres:16-alpine
@@ -43,7 +52,7 @@ services:
       DATABASE_URL: postgresql://${POSTGRES_USER:-nexus}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-nexus}?schema=public
       REDIS_URL: redis://redis:6379
     ports:
-      - "${API_HOST_PORT:-4000}:4000"
+      - "${LOCAL_BIND_ADDR:-127.0.0.1}:${API_HOST_PORT:-4000}:4000"
     volumes:
       - uploads_data:/app/uploads
     depends_on:
@@ -88,7 +97,7 @@ services:
       DISCORD_CLIENT_ID: ${DISCORD_CLIENT_ID}
       DISCORD_CLIENT_SECRET: ${DISCORD_CLIENT_SECRET}
     ports:
-      - "${WEB_HOST_PORT:-3000}:3000"
+      - "${LOCAL_BIND_ADDR:-127.0.0.1}:${WEB_HOST_PORT:-3000}:3000"
     depends_on:
       api:
         condition: service_healthy
