@@ -19,7 +19,7 @@ import {
   UserMatchesQueryDto,
   MatchHistoryQueryDto,
 } from "./dto/match-query.dto";
-import { ReportMatchResultDto, SubmitVoteDto } from "./dto/match-actions.dto";
+import { ReportMatchResultDto } from "./dto/match-actions.dto";
 
 @Controller("matches")
 @UseGuards(JwtAuthGuard)
@@ -130,32 +130,9 @@ export class MatchController {
     return this.resultFlow.report(userId, matchId, body.winnerId);
   }
 
-  // ========================================
-  // MVP / ACE 투표
-  // ========================================
-
-  @Post(":id/vote")
-  @HttpCode(HttpStatus.OK)
-  async submitVote(
-    @CurrentUser("sub") userId: string,
-    @Param("id") matchId: string,
-    @Body() body: SubmitVoteDto,
-  ) {
-    return this.matchService.submitVote(
-      userId,
-      matchId,
-      body.votedForId,
-      body.voteType,
-    );
-  }
-
-  @Get(":id/votes")
-  async getMatchVotes(
-    @CurrentUser("sub") userId: string,
-    @Param("id") matchId: string,
-  ) {
-    return this.matchService.getMatchVotes(matchId, userId);
-  }
+  // MVP·ACE 투표 API(`POST :id/vote`, `GET :id/votes`)는 없앴다 — 화면이 없어 아무도 쓰지
+  // 않는데, 자기 투표 금지도 기간 제한도 없어 1표로 자동 판정(auto-mvp.util)을 덮어쓸 수
+  // 있었다(2026-12 전수 점검 M-M2). MVP·ACE 는 경기 지표로 자동 판정한다.
 
   // ========================================
   // Match Details & Stats

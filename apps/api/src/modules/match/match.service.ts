@@ -10,10 +10,7 @@ import {
   Optional,
 } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
-import {
-  PrismaService,
-  type NexusTransactionClient,
-} from "../prisma/prisma.service";
+import { PrismaService } from "../prisma/prisma.service";
 import { RiotTournamentService } from "../riot/riot-tournament.service";
 import { MatchDataCollectionService } from "./match-data-collection.service";
 import { NotificationService } from "../notification/notification.service";
@@ -23,13 +20,7 @@ import { MatchSeriesService } from "./match-series.service";
 import { RankingService } from "../ranking/ranking.service";
 import { BalanceScoreService } from "../common/balance-score.service";
 import { NO_TEST_BOT_MATCH_WHERE } from "../common/test-bot.util";
-import {
-  Prisma,
-  RoomStatus,
-  MatchStatus,
-  BracketType,
-  VoteType,
-} from "@nexus/database";
+import { Prisma, RoomStatus, MatchStatus, BracketType } from "@nexus/database";
 import {
   getChampionKoreanName,
   getSummonerSpellKoreanName,
@@ -37,11 +28,7 @@ import {
 
 // Re-export types for backward compatibility
 export type { BracketMatch, Bracket } from "./match-bracket.service";
-import {
-  resolveMatchMembers,
-  resolveWinnerSlot,
-  type TeamSlot,
-} from "./match-roster.util";
+import { resolveWinnerSlot } from "./match-roster.util";
 import { applyEffectiveChampions } from "../common/inhouse-champions.util";
 
 @Injectable()
@@ -1934,163 +1921,5 @@ export class MatchService {
     return matches
       .map((match) => match.riotMatchId)
       .filter((riotMatchId): riotMatchId is string => Boolean(riotMatchId));
-  }
-
-  // ========================================
-  // MVP / ACE 투표
-  // ========================================
-
-  /**
-   * MVP(이긴 팀) 또는 ACE(진 팀) 투표 제출.
-   * 매치가 COMPLETED 상태여야 하며, 투표자는 해당 매치 참가자여야 한다.
-   * 투표 대상은 voteType에 맞는 팀(이긴 팀/진 팀) 소속이어야 한다.
-   */
-  async submitVote(
-    voterId: string,
-    matchId: string,
-    votedForId: string,
-    voteType: VoteType,
-  ) {
-    const match = await this.prisma.match.findUnique({
-      where: { id: matchId },
-      include: {
-        teamA: { include: { members: true } },
-        teamB: { include: { members: true } },
-        // 방이 정리되면 팀·팀멤버가 사라지므로 스냅샷이 유일한 참가자 근거가 된다.
-        rosterSnapshots: true,
-      },
-    });
-
-    if (!match) throw new NotFoundException("Match not found");
-    if (match.status !== MatchStatus.COMPLETED) {
-      throw new BadRequestException("투표는 경기 종료 후에만 가능합니다.");
-    }
-
-    // winnerId 도 방 삭제 시 NULL 이 되므로 스냅샷까지 본다.
-    const winnerSlot = resolveWinnerSlot(match);
-    if (!winnerSlot) {
-      throw new BadRequestException("경기 결과가 아직 입력되지 않았습니다.");
-    }
-
-    const members = resolveMatchMembers(match);
-
-    // 투표자가 해당 매치 참가자인지 확인
-    if (!members.some((member) => member.userId === voterId)) {
-      throw new ForbiddenException("해당 경기 참가자만 투표할 수 있습니다.");
-    }
-
-    // 투표 대상이 올바른 팀인지 확인
-    const loserSlot: TeamSlot = winnerSlot === "A" ? "B" : "A";
-    const isInSlot = (userId: string, slot: TeamSlot) =>
-      members.some(
-        (member) => member.userId === userId && member.slot === slot,
-      );
-
-    if (voteType === VoteType.MVP) {
-      if (!isInSlot(votedForId, winnerSlot)) {
-        throw new BadRequestException(
-          "MVP는 이긴 팀 멤버만 선택할 수 있습니다.",
-        );
-      }
-    } else {
-      if (!isInSlot(votedForId, loserSlot)) {
-        throw new BadRequestException("ACE는 진 팀 멤버만 선택할 수 있습니다.");
-      }
-    }
-
-    // vote create + 집계 갱신을 트랜잭션으로 묶어 원자성 보장
-    try {
-      await this.prisma.$transaction(async (tx) => {
-        await tx.matchVote.create({
-          data: { matchId, voterId, votedForId, voteType },
-        });
-        await this.recalculateVoteWinnerTx(tx, matchId, voteType);
-      });
-    } catch (err: any) {
-      // Prisma unique constraint 위반 (P2002) — 동시 요청으로 중복 투표 시도
-      if (err?.code === "P2002") {
-        throw new BadRequestException("이미 투표하셨습니다.");
-      }
-      throw err;
-    }
-
-    return { message: "투표가 완료되었습니다." };
-  }
-
-  /**
-   * 매치의 현재 투표 현황 조회.
-   * MVP/ACE 후보별 득표 수와 내 투표 여부를 반환한다.
-   */
-  async getMatchVotes(matchId: string, userId?: string) {
-    const votes = await this.prisma.matchVote.findMany({
-      where: { matchId },
-      include: {
-        votedFor: { select: { id: true, username: true, avatar: true } },
-      },
-    });
-
-    // 타입별 득표 집계
-    const tally = (type: VoteType) => {
-      const filtered = votes.filter((v) => v.voteType === type);
-      const counts: Record<
-        string,
-        { user: (typeof filtered)[0]["votedFor"]; count: number }
-      > = {};
-      for (const v of filtered) {
-        const key = v.votedForId;
-        if (!counts[key]) counts[key] = { user: v.votedFor, count: 0 };
-        counts[key].count++;
-      }
-      return Object.values(counts).sort((a, b) => b.count - a.count);
-    };
-
-    return {
-      mvp: tally(VoteType.MVP),
-      ace: tally(VoteType.ACE),
-      myVotes: userId
-        ? {
-            mvp:
-              votes.find(
-                (v) => v.voterId === userId && v.voteType === VoteType.MVP,
-              )?.votedForId ?? null,
-            ace:
-              votes.find(
-                (v) => v.voterId === userId && v.voteType === VoteType.ACE,
-              )?.votedForId ?? null,
-          }
-        : null,
-    };
-  }
-
-  /** 투표 집계 후 최다 득표자를 Match에 반영 (트랜잭션 내부용) */
-  private async recalculateVoteWinnerTx(
-    tx: NexusTransactionClient,
-    matchId: string,
-    voteType: VoteType,
-  ) {
-    const votes = await tx.matchVote.groupBy({
-      by: ["votedForId"],
-      where: { matchId, voteType },
-      _count: { votedForId: true },
-      // 동표 시 votedForId 오름차순으로 결정론적 선택
-      orderBy: [{ _count: { votedForId: "desc" } }, { votedForId: "asc" }],
-      take: 1,
-    });
-
-    if (votes.length === 0) return;
-    const topUserId = votes[0].votedForId;
-
-    await tx.match.update({
-      where: { id: matchId },
-      data:
-        voteType === VoteType.MVP
-          ? { mvpUserId: topUserId }
-          : { aceUserId: topUserId },
-    });
-  }
-
-  /** 트랜잭션 없이 독립 호출용 (외부에서 집계 재계산이 필요한 경우) */
-  private async recalculateVoteWinner(matchId: string, voteType: VoteType) {
-    await this.recalculateVoteWinnerTx(this.prisma, matchId, voteType);
   }
 }

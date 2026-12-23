@@ -9,5 +9,4 @@ export {
   SendRoomMessageDto,
   SetBroadcastFocusDto,
   SetBroadcastLiveDto,
-  SnakeDraftPickDto,
 } from "./room-actions.dto";

@@ -25,7 +25,6 @@ import {
   SendRoomMessageDto,
   SetBroadcastFocusDto,
   SetBroadcastLiveDto,
-  SnakeDraftPickDto,
   UpdateRoomDto,
 } from "./dto";
 import { SnakeDraftService } from "./snake-draft.service";
@@ -411,35 +410,11 @@ export class RoomController {
   // Snake Draft
   // ========================================
 
-  @Post(":id/snake-draft/start")
-  @HttpCode(HttpStatus.OK)
-  async startSnakeDraft(
-    @CurrentUser("sub") userId: string,
-    @Param("id") roomId: string,
-  ) {
-    const result = await this.snakeDraftService.startSnakeDraft(userId, roomId);
-
-    // Broadcast draft-started to all connected clients + start auto-pick timer
-    const clientState =
-      await this.snakeDraftService.getClientDraftState(roomId);
-    if (clientState) {
-      this.snakeDraftGateway.emitDraftStarted(roomId, clientState);
-    }
-    // 스네이크 드래프트 시작 → 방 상태 변경 delta 전송
-    this.roomGateway.broadcastRoomDelta("update", roomId);
-
-    return result;
-  }
-
-  @Post(":id/snake-draft/pick")
-  @HttpCode(HttpStatus.OK)
-  async makeSnakeDraftPick(
-    @CurrentUser("sub") userId: string,
-    @Param("id") roomId: string,
-    @Body() body: SnakeDraftPickDto,
-  ) {
-    return this.snakeDraftService.makePick(userId, roomId, body.targetPlayerId);
-  }
+  // 드래프트를 "바꾸는" REST 경로(start·pick·auto-pick·complete)는 없앴다 — 화면은 소켓만
+  // 쓰는데, 이 경로들은 소켓 핸들러가 잡는 락과 방송을 건너뛰었다. 자기 차례 팀장이 pick 을
+  // 두 번 동시에 보내면 한 차례에 두 명을 가져갈 수 있었다(2026-12 전수 점검 M-R2).
+  // 시작은 `/room` 의 start-game, 픽·자동픽·완료는 `/snake-draft` 소켓이 맡는다.
+  // 아래 상태 조회는 소켓이 끊겼을 때 화면이 쓰는 읽기 전용 폴백이라 남긴다.
 
   @Get(":id/snake-draft/state")
   async getSnakeDraftState(@Param("id") roomId: string) {
@@ -452,27 +427,5 @@ export class RoomController {
       return { error: "Draft not started" };
     }
     return { state };
-  }
-
-  @Post(":id/snake-draft/auto-pick")
-  @HttpCode(HttpStatus.OK)
-  async autoPickSnakeDraft(
-    @CurrentUser("sub") userId: string,
-    @Param("id") roomId: string,
-  ) {
-    // 호스트만 자동픽 실행 가능
-    await this.roomService.assertHost(userId, roomId);
-    return this.snakeDraftService.autoPick(roomId);
-  }
-
-  @Post(":id/snake-draft/complete")
-  @HttpCode(HttpStatus.OK)
-  async completeSnakeDraft(
-    @CurrentUser("sub") userId: string,
-    @Param("id") roomId: string,
-  ) {
-    // 호스트만 드래프트 완료 가능
-    await this.roomService.assertHost(userId, roomId);
-    return this.snakeDraftService.completeDraft(roomId);
   }
 }

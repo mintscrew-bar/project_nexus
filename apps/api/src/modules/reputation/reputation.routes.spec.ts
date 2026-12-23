@@ -49,13 +49,21 @@ describe("평판 컨트롤러 경로", () => {
     expect(routes).not.toContain(route);
   });
 
+  // 옛 별점 평가 — 경기 뒤 평가가 칭찬으로 바뀌어 화면이 쓰지 않는다(전수 점검 L-A9).
+  // 예전에는 이 둘을 아래 "웹이 쓰는 경로"에 적어 두었지만, 호출 함수만 남아 있었고
+  // 부르는 화면은 없었다.
+  it.each(["POST ratings", "GET users/:userId/ratings"])(
+    "옛 별점 평가 경로 %s 는 없다",
+    (route) => {
+      expect(routes).not.toContain(route);
+    },
+  );
+
   it("웹이 쓰는 경로는 남아 있다", () => {
     expect(routes).toEqual(
       expect.arrayContaining([
         "GET commendations/pending",
         "POST commendations",
-        "POST ratings",
-        "GET users/:userId/ratings",
         "GET users/:userId/stats",
         "POST reports",
       ]),

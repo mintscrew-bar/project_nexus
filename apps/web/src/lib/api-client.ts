@@ -1195,23 +1195,8 @@ export const auctionApi = {
 
 // Snake Draft 관련 API
 export const snakeDraftApi = {
-  startDraft: async (roomId: string, captainSelection: "RANDOM" | "TIER") => {
-    const response = await apiClient.post(
-      `/rooms/${roomId}/snake-draft/start`,
-      {
-        captainSelection,
-      },
-    );
-    return response.data;
-  },
-
-  makePick: async (roomId: string, targetPlayerId: string) => {
-    const response = await apiClient.post(`/rooms/${roomId}/snake-draft/pick`, {
-      targetPlayerId,
-    });
-    return response.data;
-  },
-
+  // 시작·픽은 소켓으로만 한다(`/room` 의 start-game, `/snake-draft`). REST 경로는 서버에서
+  // 없앴다. 아래 조회는 소켓이 끊겼을 때의 읽기 전용 폴백이다.
   getDraftState: async (roomId: string) => {
     const response = await apiClient.get(`/rooms/${roomId}/snake-draft/state`);
     return response.data;
@@ -1307,19 +1292,6 @@ export const matchApi = {
     const response = await apiClient.get(
       `/matches/user/${userId}/riot-match-ids`,
     );
-    return response.data;
-  },
-
-  submitVote: async (
-    matchId: string,
-    data: { votedForId: string; voteType: "MVP" | "ACE" },
-  ) => {
-    const response = await apiClient.post(`/matches/${matchId}/vote`, data);
-    return response.data;
-  },
-
-  getMatchVotes: async (matchId: string) => {
-    const response = await apiClient.get(`/matches/${matchId}/votes`);
     return response.data;
   },
 };
@@ -2058,28 +2030,6 @@ export const reputationApi = {
     commendations: { targetUserId: string; tags: string[] }[];
   }) => {
     const response = await apiClient.post("/reputation/commendations", data);
-    return response.data;
-  },
-
-  rateUser: async (data: {
-    targetUserId: string;
-    matchId: string;
-    skillRating: number;
-    attitudeRating: number;
-    communicationRating: number;
-    comment?: string;
-  }) => {
-    const response = await apiClient.post("/reputation/ratings", data);
-    return response.data;
-  },
-
-  getUserRatings: async (userId: string, limit = 10) => {
-    const response = await apiClient.get(
-      `/reputation/users/${userId}/ratings`,
-      {
-        params: { limit },
-      },
-    );
     return response.data;
   },
 

@@ -1,5 +1,4 @@
-import { VoteType } from "@nexus/database";
-import { IsEnum, IsNotEmpty, IsString, MaxLength } from "class-validator";
+import { IsNotEmpty, IsString, MaxLength } from "class-validator";
 import { KeepRaw } from "../../../common/keep-raw.decorator";
 
 /**
@@ -14,16 +13,4 @@ export class ReportMatchResultDto {
   @IsNotEmpty({ message: "승리 팀을 지정해주세요." })
   @MaxLength(64, { message: "winnerId 형식이 올바르지 않습니다." })
   winnerId!: string;
-}
-
-/** POST :id/vote — MVP/ACE 투표 */
-export class SubmitVoteDto {
-  @KeepRaw()
-  @IsString()
-  @IsNotEmpty({ message: "투표할 대상을 지정해주세요." })
-  @MaxLength(64, { message: "votedForId 형식이 올바르지 않습니다." })
-  votedForId!: string;
-
-  @IsEnum(VoteType, { message: "voteType은 MVP 또는 ACE여야 합니다." })
-  voteType!: VoteType;
 }

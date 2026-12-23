@@ -111,11 +111,8 @@
 
 ### 사다리타기 (Snake Draft)
 
-- `POST /rooms/:id/snake-draft/start` — 드래프트 시작 (호스트, auth)
-- `POST /rooms/:id/snake-draft/pick` — 픽 (auth)
-- `GET /rooms/:id/snake-draft/state` — 드래프트 상태 (public)
-- `POST /rooms/:id/snake-draft/auto-pick` — 자동 픽 실행 (auth)
-- `POST /rooms/:id/snake-draft/complete` — 드래프트 완료 (auth)
+- `GET /rooms/:id/snake-draft/state` — 드래프트 상태 (auth, 소켓이 끊겼을 때의 읽기 전용 폴백)
+- 드래프트 시작·픽·자동픽·완료는 REST 가 아니라 소켓으로만 한다(`/room` 의 `start-game`, `/snake-draft`). REST 경로는 2026-12-23 에 없앴다.
 
 > 드래프트 규칙: 스네이크 순서, 30초 픽 타이머, 만료 시 자동 픽.
 
@@ -318,8 +315,6 @@
 
 ### 평가
 
-- `POST /reputation/ratings` — 플레이어 평가 (auth)
-- `GET /reputation/users/:userId/ratings` — 사용자 평가 내역 (public)
 - `GET /reputation/users/:userId/stats` — 사용자 평판 통계 (public)
 
 ### 신고

@@ -52,10 +52,6 @@ interface SnakeDraftStoreState {
   sessionAbortMessage: string | null;
 
   // REST API methods
-  startDraft: (
-    roomId: string,
-    captainSelection: "RANDOM" | "TIER",
-  ) => Promise<void>;
   makePick: (roomId: string, playerId: string) => Promise<void>;
   getDraftState: (roomId: string) => Promise<void>;
 
@@ -72,22 +68,6 @@ export const useSnakeDraftStore = create<SnakeDraftStoreState>((set, get) => ({
   error: null,
   sessionAbortedAt: null,
   sessionAbortMessage: null,
-
-  startDraft: async (roomId: string, captainSelection: "RANDOM" | "TIER") => {
-    set({ isLoading: true, error: null });
-    try {
-      await snakeDraftApi.startDraft(roomId, captainSelection);
-      set({ isLoading: false });
-    } catch (err: any) {
-      set({
-        error:
-          err.response?.data?.message ||
-          err.message ||
-          "Failed to start draft.",
-        isLoading: false,
-      });
-    }
-  },
 
   makePick: async (roomId: string, playerId: string) => {
     set({ isLoading: true, error: null });

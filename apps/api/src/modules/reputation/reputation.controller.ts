@@ -4,7 +4,6 @@ import {
   Post,
   Body,
   Param,
-  Query,
   UseGuards,
   HttpCode,
   HttpStatus,
@@ -13,11 +12,7 @@ import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard";
 import { CurrentUser } from "../auth/decorators/current-user.decorator";
 import { ReputationService } from "./reputation.service";
 import { CommendationService } from "./commendation.service";
-import {
-  SubmitCommendationsDto,
-  SubmitRatingDto,
-  SubmitReportDto,
-} from "./dto";
+import { SubmitCommendationsDto, SubmitReportDto } from "./dto";
 
 @Controller("reputation")
 export class ReputationController {
@@ -51,27 +46,6 @@ export class ReputationController {
   // ========================================
   // Rating System
   // ========================================
-
-  @Post("ratings")
-  @UseGuards(JwtAuthGuard)
-  @HttpCode(HttpStatus.CREATED)
-  async submitRating(
-    @CurrentUser("sub") userId: string,
-    @Body() dto: SubmitRatingDto,
-  ) {
-    return this.reputationService.submitRating(userId, dto);
-  }
-
-  @Get("users/:userId/ratings")
-  async getUserRatings(
-    @Param("userId") userId: string,
-    @Query("limit") limit?: string,
-  ) {
-    return this.reputationService.getUserRatings(
-      userId,
-      limit ? parseInt(limit, 10) || 10 : 10,
-    );
-  }
 
   @Get("users/:userId/stats")
   async getUserStats(@Param("userId") userId: string) {

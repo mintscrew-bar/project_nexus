@@ -16,13 +16,11 @@ import { AdminController } from "../modules/admin/admin.controller";
 import { AdminService } from "../modules/admin/admin.service";
 import { RoomController } from "../modules/room/room.controller";
 import { RoomService } from "../modules/room/room.service";
-import { SnakeDraftService } from "../modules/room/snake-draft.service";
 import { RiotController } from "../modules/riot/riot.controller";
 import { RiotService } from "../modules/riot/riot.service";
 import { RiotTournamentService } from "../modules/riot/riot-tournament.service";
 import { ReputationController } from "../modules/reputation/reputation.controller";
 import { MatchController } from "../modules/match/match.controller";
-import { MatchService } from "../modules/match/match.service";
 import { MatchResultFlowService } from "../modules/match/match-result-flow.service";
 import { RoleSelectionController } from "../modules/role-selection/role-selection.controller";
 import { RoleSelectionService } from "../modules/role-selection/role-selection.service";
@@ -313,16 +311,6 @@ const cases = (): Case[] => [
     bad: { content: "가".repeat(501) },
   },
   {
-    name: "드래프트 픽",
-    method: "POST",
-    path: "/rooms/r1/snake-draft/pick",
-    body: { targetPlayerId: "p2" },
-    service: SnakeDraftService,
-    fn: "makePick",
-    args: ["u1", "r1", "p2"],
-    bad: { targetPlayerId: "" },
-  },
-  {
     name: "방 설정 저장 (설정 창 전체 payload)",
     method: "PUT",
     path: "/rooms/r1",
@@ -374,16 +362,6 @@ const cases = (): Case[] => [
     fn: "report",
     args: ["u1", "m1", "t1"],
     bad: { winnerId: { not: "" } },
-  },
-  {
-    name: "MVP 투표",
-    method: "POST",
-    path: "/matches/m1/vote",
-    body: { votedForId: "u3", voteType: "MVP" },
-    service: MatchService,
-    fn: "submitVote",
-    args: ["u1", "m1", "u3", "MVP"],
-    bad: { votedForId: "u3", voteType: "BEST" },
   },
   // ── role-selection · presence · community · board ──
   {

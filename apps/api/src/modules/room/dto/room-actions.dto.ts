@@ -1,10 +1,4 @@
-import {
-  IsBoolean,
-  IsNotEmpty,
-  IsOptional,
-  IsString,
-  MaxLength,
-} from "class-validator";
+import { IsBoolean, IsOptional, IsString, MaxLength } from "class-validator";
 import { KeepRaw } from "../../../common/keep-raw.decorator";
 
 /**
@@ -51,13 +45,4 @@ export class SendRoomMessageDto {
   @IsString({ message: "content는 문자열이어야 합니다." })
   @MaxLength(500, { message: "메시지는 500자 이하여야 합니다." })
   content!: string;
-}
-
-/** POST :id/snake-draft/pick */
-export class SnakeDraftPickDto {
-  @KeepRaw()
-  @IsString({ message: "targetPlayerId는 문자열이어야 합니다." })
-  @IsNotEmpty({ message: "선택할 플레이어를 지정해주세요." })
-  @MaxLength(64, { message: "targetPlayerId 형식이 올바르지 않습니다." })
-  targetPlayerId!: string;
 }

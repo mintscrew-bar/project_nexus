@@ -12,7 +12,6 @@ export function useSnakeDraft(roomId?: string) {
     isConnected,
     isLoading,
     error,
-    startDraft,
     makePick,
     getDraftState,
     connectToDraft,
@@ -37,7 +36,6 @@ export function useSnakeDraft(roomId?: string) {
     isConnected,
     isLoading,
     error,
-    startDraft,
     makePick,
     getDraftState,
   };

@@ -13,7 +13,7 @@ import {
 } from "@nestjs/common";
 import type { Response } from "express";
 import { Throttle } from "@nestjs/throttler";
-import { GameTitle, StreamerPlatform, UserRole } from "@nexus/database";
+import { GameTitle, UserRole } from "@nexus/database";
 import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard";
 import { OptionalJwtGuard } from "../auth/guards/optional-jwt.guard";
 import { RolesGuard } from "../auth/guards/roles.guard";
@@ -225,13 +225,7 @@ export class StreamerController {
     return this.streamerService.refreshAllLiveStates();
   }
 
-  /** 단일 채널 라이브 상태 (프로필 페이지 등에서 on-demand 조회) */
-  @Get(":platform/:channelId/live")
-  @Throttle({ default: { limit: 60, ttl: 60000 } })
-  liveState(
-    @Param("platform") platform: StreamerPlatform,
-    @Param("channelId") channelId: string,
-  ) {
-    return this.streamerService.getLiveState(platform, channelId);
-  }
+  // 단일 채널 라이브 조회(`GET :platform/:channelId/live`)는 없앴다 — 화면이 쓰지 않는데,
+  // 아무 채널 ID 나 넣어 치지직·숲 API 를 우리 서버가 대신 부르게 할 수 있었다
+  // (2026-12 전수 점검 L-B3). 라이브 상태는 주기 갱신한 값을 목록·프로필 응답에 실어 준다.
 }

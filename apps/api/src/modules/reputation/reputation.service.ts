@@ -2,24 +2,13 @@ import {
   Injectable,
   NotFoundException,
   BadRequestException,
-  ForbiddenException,
   ConflictException,
 } from "@nestjs/common";
 import { PrismaService } from "../prisma/prisma.service";
 import { ReportReason, ReportStatus } from "../community/community.types";
 import { DiscordAdminAlertService } from "../discord/discord-admin-alert.service";
-import { MatchStatus, UserRole } from "@nexus/database";
-import { resolveMatchMembers } from "../match/match-roster.util";
+import { UserRole } from "@nexus/database";
 import { summarizeCommendations } from "./commendation.service";
-
-export interface SubmitRatingDto {
-  targetUserId: string;
-  matchId: string;
-  skillRating: number; // 1-5
-  attitudeRating: number; // 1-5
-  communicationRating: number; // 1-5
-  comment?: string;
-}
 
 export interface SubmitReportDto {
   targetUserId: string;
@@ -44,113 +33,10 @@ export class ReputationService {
   // Rating System
   // ========================================
 
-  async submitRating(reporterId: string, dto: SubmitRatingDto) {
-    // Validate ratings are 1-5
-    if (
-      dto.skillRating < 1 ||
-      dto.skillRating > 5 ||
-      dto.attitudeRating < 1 ||
-      dto.attitudeRating > 5 ||
-      dto.communicationRating < 1 ||
-      dto.communicationRating > 5
-    ) {
-      throw new BadRequestException("Ratings must be between 1 and 5");
-    }
-
-    // Cannot rate yourself
-    if (reporterId === dto.targetUserId) {
-      throw new BadRequestException("Cannot rate yourself");
-    }
-
-    // Verify match exists
-    const match = await this.prisma.match.findUnique({
-      where: { id: dto.matchId },
-      include: {
-        teamA: { include: { members: true } },
-        teamB: { include: { members: true } },
-        // 방이 정리되면 팀·팀멤버가 사라진다. 스냅샷이 유일한 참가자 근거다.
-        rosterSnapshots: true,
-      },
-    });
-
-    if (!match) {
-      throw new NotFoundException("Match not found");
-    }
-
-    if (match.status !== MatchStatus.COMPLETED) {
-      throw new BadRequestException("완료된 매치만 평가할 수 있습니다.");
-    }
-
-    // Verify both users were in the match
-    const allMembers = resolveMatchMembers(match).map(
-      (member) => member.userId,
-    );
-
-    if (
-      !allMembers.includes(reporterId) ||
-      !allMembers.includes(dto.targetUserId)
-    ) {
-      throw new ForbiddenException(
-        "해당 경기에 참여한 유저만 서로 평가할 수 있습니다.",
-      );
-    }
-
-    // Check if already rated
-    const existingRating = await this.prisma.userRating.findUnique({
-      where: {
-        reporterId_targetUserId_matchId: {
-          reporterId,
-          targetUserId: dto.targetUserId,
-          matchId: dto.matchId,
-        },
-      },
-    });
-
-    if (existingRating) {
-      throw new ConflictException("You already rated this user for this match");
-    }
-
-    // Create rating
-    const rating = await this.prisma.userRating.create({
-      data: {
-        reporterId,
-        targetUserId: dto.targetUserId,
-        matchId: dto.matchId,
-        skillRating: dto.skillRating,
-        attitudeRating: dto.attitudeRating,
-        communicationRating: dto.communicationRating,
-        comment: dto.comment,
-      },
-    });
-
-    // Update user's reputation stats
-    await this.updateUserReputationStats(dto.targetUserId);
-
-    return rating;
-  }
-
-  async getUserRatings(userId: string, limit = 10) {
-    return this.prisma.userRating.findMany({
-      where: { targetUserId: userId },
-      include: {
-        reporter: {
-          select: {
-            id: true,
-            username: true,
-            avatar: true,
-          },
-        },
-        match: {
-          select: {
-            id: true,
-            createdAt: true,
-          },
-        },
-      },
-      orderBy: { createdAt: "desc" },
-      take: limit,
-    });
-  }
+  // 옛 별점 평가(`submitRating`·`getUserRatings`)는 없앴다 — 경기 뒤 평가는 칭찬
+  // (CommendationService)으로 바뀌어 화면이 쓰지 않는다. 조회 쪽은 로그인 없이 평가자
+  // 신원을 내주고 limit 상한도 없었다(2026-12 전수 점검 L-A9).
+  // 이미 쌓인 별점은 아래 통계 조회가 계속 읽는다.
 
   async getUserReputationStats(userId: string) {
     const [ratings, commendationMap] = await Promise.all([
@@ -203,18 +89,6 @@ export class ReputationService {
       overallAverage: parseFloat(overall.toFixed(2)),
       commendations,
     };
-  }
-
-  private async updateUserReputationStats(userId: string) {
-    const stats = await this.getUserReputationStats(userId);
-
-    // Update user record with reputation stats
-    await this.prisma.user.update({
-      where: { id: userId },
-      data: {
-        reputationScore: stats.overallAverage,
-      },
-    });
   }
 
   // ========================================

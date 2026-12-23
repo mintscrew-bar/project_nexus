@@ -6,7 +6,6 @@ import {
   SendRoomMessageDto,
   SetBroadcastFocusDto,
   SetBroadcastLiveDto,
-  SnakeDraftPickDto,
 } from "./room-actions.dto";
 
 /**
@@ -104,22 +103,4 @@ describe("SendRoomMessageDto", () => {
     ["객체", { content: { a: 1 } }],
     ["모르는 키", { content: "x", roomId: "r" }],
   ])("거부한다: %s", (_n, body) => rejects(SendRoomMessageDto, body));
-});
-
-describe("SnakeDraftPickDto", () => {
-  it("클라이언트 payload", () =>
-    expect(
-      run(
-        SnakeDraftPickDto,
-        wire({ targetPlayerId: "cmuon9bzl0001rp1oy3hixflt" }),
-      ),
-    ).resolves.toMatchObject({ targetPlayerId: "cmuon9bzl0001rp1oy3hixflt" }));
-
-  it.each([
-    ["없음", {}],
-    ["빈 문자열", { targetPlayerId: "" }],
-    ["객체", { targetPlayerId: { not: "" } }],
-    ["너무 김", { targetPlayerId: "a".repeat(65) }],
-    ["모르는 키", { targetPlayerId: "x", force: true }],
-  ])("거부한다: %s", (_n, body) => rejects(SnakeDraftPickDto, body));
 });
