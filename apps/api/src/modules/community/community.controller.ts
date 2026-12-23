@@ -122,6 +122,9 @@ export class CommunityController {
 
   @Post("posts/:id/comments")
   @UseGuards(JwtAuthGuard)
+  // 댓글 도배 방지 — 전역 한도(분당 100회)만 걸려 있어 한 사람이 분당 100개를 달 수
+  // 있었고, 개마다 글쓴이에게 알림이 갔다(2026-12 전수 점검 M-C5).
+  @Throttle({ default: { limit: 10, ttl: 60000 } })
   @HttpCode(HttpStatus.CREATED)
   async createComment(
     @CurrentUser("sub") userId: string,

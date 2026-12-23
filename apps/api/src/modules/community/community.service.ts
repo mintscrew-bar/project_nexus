@@ -93,6 +93,45 @@ function containsBannedWord(text: string): boolean {
 
 const RICH_TEXT_JSON_MAX_BYTES = 200_000;
 
+/** 글 목록·북마크 목록에 싣는 본문 미리보기 길이(글자) */
+export const POST_LIST_EXCERPT_LENGTH = 300;
+/** 글 상세가 한 번에 읽는 댓글 수 — 최상위 댓글과, 댓글 하나의 답글 */
+export const POST_DETAIL_MAX_COMMENTS = 500;
+export const POST_DETAIL_MAX_REPLIES = 200;
+
+const BLINDED_POST_TITLE = "[블라인드 처리된 게시글]";
+
+/**
+ * 목록에 싣는 글 한 건 — 본문은 미리보기만, 리치텍스트 JSON 은 뺀다.
+ *
+ * 예전에는 비로그인 글 목록이 글마다 본문 전체와 리치텍스트 JSON(최대 200KB)을 실었다.
+ * 목록 화면은 본문을 그리지 않고, RSS 피드만 앞부분을 쓴다(2026-12 전수 점검 M-C6).
+ * 블라인드된 글은 관리자가 아니면 제목과 본문을 가린다 — 북마크 목록이 이 처리 없이
+ * 원문을 그대로 돌려줬다(M-C2).
+ */
+export function toPostListItem<
+  T extends {
+    title: string;
+    content: string;
+    contentJson?: unknown;
+    isBlinded: boolean;
+  },
+>(post: T, isAdmin: boolean): T {
+  if (post.isBlinded && !isAdmin) {
+    return {
+      ...post,
+      title: BLINDED_POST_TITLE,
+      content: "",
+      contentJson: null,
+    };
+  }
+  return {
+    ...post,
+    content: post.content.slice(0, POST_LIST_EXCERPT_LENGTH),
+    contentJson: null,
+  };
+}
+
 function normalizeRichTextJson(value: unknown): Prisma.InputJsonValue {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
     throw new BadRequestException("본문 JSON 형식이 올바르지 않습니다.");
@@ -351,11 +390,17 @@ export class CommunityService {
                   select: { likes: true },
                 },
               },
+              // 삭제된 답글은 싣지 않는다. 예전에는 이 조건이 없어 삭제한 답글의 본문이
+              // 비로그인에게도 그대로 내려갔다(2026-12 전수 점검 M-C1).
+              where: { isDeleted: false },
               orderBy: { createdAt: "asc" },
+              take: POST_DETAIL_MAX_REPLIES,
             },
           },
           where: { parentId: null, isDeleted: false }, // Only top-level, non-deleted comments
           orderBy: { createdAt: "desc" },
+          // 상한 없이 전부 읽으면 댓글을 쏟아부은 글 하나가 상세 조회를 무겁게 만든다(M-C5)
+          take: POST_DETAIL_MAX_COMMENTS,
         },
       },
     });
@@ -522,17 +567,9 @@ export class CommunityService {
 
     // 블라인드 게시물: 관리자가 아니면 제목만 "[블라인드 처리된 게시글]"로 표시, 내용 숨김
     const isAdmin = filters?.isAdmin ?? false;
-    const maskedPosts = posts.map((post: (typeof posts)[number]) => {
-      if (post.isBlinded && !isAdmin) {
-        return {
-          ...post,
-          title: "[블라인드 처리된 게시글]",
-          content: "",
-          contentJson: null,
-        };
-      }
-      return post;
-    });
+    const maskedPosts = posts.map((post: (typeof posts)[number]) =>
+      toPostListItem(post, isAdmin),
+    );
 
     return { posts: maskedPosts, total };
   }
@@ -1014,7 +1051,12 @@ export class CommunityService {
     return !!bm;
   }
 
-  async getUserBookmarks(userId: string, limit = 20, offset = 0) {
+  async getUserBookmarks(
+    userId: string,
+    limit = 20,
+    offset = 0,
+    isAdmin = false,
+  ) {
     const [bookmarks, total] = await Promise.all([
       this.prisma.postBookmark.findMany({
         where: { userId, post: { isDeleted: false } },
@@ -1036,8 +1078,11 @@ export class CommunityService {
       }),
     ]);
 
+    // 글 목록과 같은 모양으로 — 블라인드된 글은 가리고 본문은 미리보기만 (M-C2)
     return {
-      posts: bookmarks.map((b: (typeof bookmarks)[number]) => b.post),
+      posts: bookmarks.map((b: (typeof bookmarks)[number]) =>
+        toPostListItem(b.post, isAdmin),
+      ),
       total,
     };
   }

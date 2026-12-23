@@ -65,6 +65,9 @@ interface OfficerPermissions {
   officerCanManageInvitations: boolean;
 }
 
+/** 공개 클랜 목록이 한 번에 돌려주는 최대 수 */
+export const CLAN_LIST_MAX = 200;
+
 @Injectable()
 export class ClanService {
   constructor(
@@ -336,6 +339,10 @@ export class ClanService {
         },
       },
       orderBy,
+      // 공개 목록이 상한 없이 전부 읽었다(2026-12 전수 점검 M-C6). 화면이 한 번에 받아
+      // 그리는 구조라 페이지를 나누지는 않고 상한만 둔다 — 클랜이 이 수를 넘기면
+      // 목록 화면에 페이지 나누기를 붙여야 한다.
+      take: CLAN_LIST_MAX,
     });
   }
 
