@@ -1,0 +1,155 @@
+name: 외부 감시
+
+# 운영 호스트(F1) "밖"에서 공개 주소를 찔러 본다.
+#
+# F1 안의 감시(Uptime Kuma·cron 알림)는 정전·회선 단절·호스트 정지 때 같이 죽고, 알림을 보낼
+# 회선도 끊긴다. 그래서 집에 아무도 없을 때 사이트가 내려가면 제보가 올 때까지 몰랐다
+# (2026-12 전수 점검 O4). 이 워크플로는 GitHub 러너에서 돌아 F1 의 상태와 무관하다.
+#
+# 한계 — GitHub 의 예약 실행은 붐빌 때 수 분~수십 분 밀린다. "10분 안에 반드시"가 아니라
+# "한참 모르고 지나가지는 않게"가 목표다. 초 단위 감시가 필요하면 외부 감시 서비스를 쓴다.
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# 앞 실행이 끝나기 전에 다음 실행이 겹치면 상태 파일을 서로 덮어쓴다
+concurrency:
+  group: uptime
+  cancel-in-progress: false
+
+jobs:
+  site:
+    name: 공개 헬스체크
+    # 포크에서는 돌지 않는다(시크릿이 없고, 남의 저장소에서 우리 사이트를 찌를 이유도 없다)
+    if: github.repository == 'mintscrew-bar/project_nexus'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      # 저장소 변수 PUBLIC_HEALTH_URL 로 바꿀 수 있다
+      HEALTH_URL: ${{ vars.PUBLIC_HEALTH_URL || 'https://labs-nexus.com/api/health' }}
+      STATE_FILE: .uptime/state
+      # 내려가 있는 동안 다시 알리는 간격(분)
+      REMIND_MINUTES: 120
+
+    steps:
+      # 직전 상태(up/down, 내려간 시각, 마지막 알림 시각)를 읽는다. 상태가 바뀔 때만 새로
+      # 저장하므로 캐시 항목은 드물게 생긴다. 키는 매번 새로 써야 해서 run_id 를 붙인다.
+      - name: 직전 상태 읽기
+        uses: actions/cache/restore@v4
+        with:
+          path: .uptime
+          key: uptime-state-${{ github.run_id }}
+          restore-keys: uptime-state-
+
+      - name: 공개 주소 확인
+        id: check
+        run: |
+          set -uo pipefail
+          # 배포 중에는 api 가 잠깐(수십 초) 502 를 낸다. 세 번, 30초 간격으로 본다.
+          ATTEMPTS="${ATTEMPTS:-3}"
+          GAP_SECONDS="${GAP_SECONDS:-30}"
+          codes=""
+          result="down"
+          for i in $(seq 1 "$ATTEMPTS"); do
+            code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 15 "$HEALTH_URL" 2>/dev/null || true)
+            [ -z "$code" ] && code=000
+            codes="$codes $code"
+            echo "시도 $i: HTTP $code"
+            if [ "$code" = "200" ]; then
+              result="up"
+              break
+            fi
+            [ "$i" -lt "$ATTEMPTS" ] && sleep "$GAP_SECONDS"
+          done
+
+          if [ "$result" != "up" ]; then
+            # 연결 실패(000)·5xx 만 "내려감"으로 본다. Cloudflare 터널이 끊기면 530 이 온다.
+            # 403·429 처럼 러너 IP 가 막힌 응답은 사이트가 죽은 것과 구분이 안 되므로
+            # 알리지 않고 경고만 남긴다(오경보가 잦으면 알림을 무시하게 된다).
+            for code in $codes; do
+              case "$code" in
+                000 | 5??) ;;
+                *) result="unknown" ;;
+              esac
+            done
+          fi
+          echo "판정: $result (응답:$codes)"
+          echo "result=$result" >> "$GITHUB_OUTPUT"
+          echo "codes=${codes# }" >> "$GITHUB_OUTPUT"
+
+      - name: 상태 비교와 알림
+        id: decide
+        env:
+          RESULT: ${{ steps.check.outputs.result }}
+          CODES: ${{ steps.check.outputs.codes }}
+          # 운영 알림 채널. 없으면 배포 실패 알림 채널로 보낸다.
+          WEBHOOK: ${{ secrets.NEXUS_OPS_WEBHOOK || secrets.DEPLOY_ALERT_DISCORD_WEBHOOK }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -uo pipefail
+          mkdir -p "$(dirname "$STATE_FILE")"
+          now=$(date +%s)
+          prev="up"
+          since="$now"
+          alerted="0"
+          if [ -f "$STATE_FILE" ]; then
+            # 형식: <up|down> <내려간 시각> <마지막 알림 시각>
+            read -r prev since alerted < "$STATE_FILE" || true
+          fi
+          [ "$prev" = "down" ] || prev="up"
+
+          send() {
+            if [ -z "${WEBHOOK:-}" ]; then
+              echo "::warning::알림 웹훅 Secret 이 없어 알리지 못했다: $1"
+              return 0
+            fi
+            # 고정 문구·숫자·URL 만 넣으므로 JSON 이스케이프가 필요한 문자는 없다
+            printf '{"content":"%s"}' "$1" \
+              | curl -fsS -X POST -H "Content-Type: application/json" -d @- "$WEBHOOK" > /dev/null \
+              || echo "::warning::알림 전송 실패"
+          }
+
+          changed="false"
+          case "$RESULT" in
+            up)
+              if [ "$prev" = "down" ]; then
+                mins=$(((now - since) / 60))
+                send "🟢 **NEXUS 사이트 복구** — 외부에서 다시 응답합니다 (약 ${mins}분 동안 응답 없음)"
+                echo "up $now 0" > "$STATE_FILE.new"
+                changed="true"
+              fi
+              ;;
+            down)
+              if [ "$prev" = "up" ]; then
+                send "🔴 **NEXUS 사이트 응답 없음** — 외부에서 공개 주소가 열리지 않습니다 (응답: ${CODES})\\n정전·회선·터널·호스트 정지를 확인하세요.\\n로그: ${RUN_URL}"
+                echo "down $now $now" > "$STATE_FILE.new"
+                changed="true"
+              elif [ $(((now - alerted) / 60)) -ge "$REMIND_MINUTES" ]; then
+                mins=$(((now - since) / 60))
+                send "🔴 **NEXUS 사이트 여전히 응답 없음** — ${mins}분째입니다 (응답: ${CODES})\\n로그: ${RUN_URL}"
+                echo "down $since $now" > "$STATE_FILE.new"
+                changed="true"
+              fi
+              ;;
+            *)
+              echo "::warning::판정 불가(응답: ${CODES}) — 러너 IP 가 막혔을 수 있다. 상태는 그대로 둔다"
+              ;;
+          esac
+
+          if [ "$changed" = "true" ]; then
+            mv -f "$STATE_FILE.new" "$STATE_FILE"
+          fi
+          echo "changed=$changed" >> "$GITHUB_OUTPUT"
+          echo "직전: $prev → 이번: $RESULT (상태 저장: $changed)"
+
+      - name: 상태 저장
+        if: steps.decide.outputs.changed == 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: .uptime
+          key: uptime-state-${{ github.run_id }}

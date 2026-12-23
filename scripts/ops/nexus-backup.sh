@@ -279,8 +279,16 @@ if [ -n "${NEXUS_BACKUP_R2_REMOTE:-}" ]; then
   fi
 fi
 
+# 오프사이트 사본이 하나도 설정돼 있지 않으면 실패로 알린다.
+# 예전에는 로그 한 줄만 남기고 성공으로 끝나서, 배포 Secret 이 빠져 R2 설정이 사라져도
+# 매일 "성공"하면서 사본은 이 호스트의 디스크 하나에만 쌓였다(2026-12 전수 점검 O5).
+# 일부러 로컬 사본만 두는 호스트는 NEXUS_BACKUP_OFFSITE_OPTIONAL=1 로 끈다.
 if [ -z "${NEXUS_BACKUP_RSYNC_TARGET:-}" ] && [ -z "${NEXUS_BACKUP_R2_REMOTE:-}" ]; then
-  log "오프사이트 사본 미설정 — 호스트 로컬 사본만 존재 (호스트 전손 시 함께 사라짐)"
+  if [ "${NEXUS_BACKUP_OFFSITE_OPTIONAL:-0}" = "1" ]; then
+    log "오프사이트 사본 미설정 — 호스트 로컬 사본만 존재 (NEXUS_BACKUP_OFFSITE_OPTIONAL=1)"
+  else
+    fail "오프사이트 사본 미설정(R2·rsync 둘 다 없음) — 로컬 사본만 있어 디스크가 죽으면 함께 사라짐"
+  fi
 fi
 
 ELAPSED=$(($(date +%s) - START))
