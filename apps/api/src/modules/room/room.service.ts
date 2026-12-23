@@ -2823,7 +2823,8 @@ export class RoomService {
 
     this.refreshDiscordRoomNotification(roomId);
 
-    return { message: "Participant kicked" };
+    // kickedUserId: 컨트롤러가 이 사람의 소켓을 방에서 빼는 데 쓴다
+    return { message: "Participant kicked", kickedUserId: participant.userId };
   }
 
   // ========================================

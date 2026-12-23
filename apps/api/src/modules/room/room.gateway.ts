@@ -163,10 +163,23 @@ export class RoomGateway
       .map((key) => key.slice(0, -suffix.length));
   }
 
+  /**
+   * 이 사람의 소켓을 모두 방(Socket.IO 룸)에서 뺀다.
+   *
+   * 소켓 leave-room 뿐 아니라 REST 퇴장·강퇴에서도 부른다. 예전에는 REST 로 나가거나
+   * 강퇴돼도 소켓이 룸에 남아, 방을 떠난 사람이 채팅과 갱신을 계속 받았다
+   * (2026-12 전수 점검 M-R6).
+   *
+   * `event`: 당사자 소켓에 보낼 알림. 스스로 나간 것은 `room-left`, 방장이 내보낸 것은
+   * `room-kicked` — 웹이 안내 문구를 다르게 띄운다.
+   */
   detachUserFromRoom(
     roomId: string,
     userId: string,
-    options?: { skipRoomLeftForSocketId?: string },
+    options?: {
+      skipRoomLeftForSocketId?: string;
+      event?: "room-left" | "room-kicked";
+    },
   ) {
     const key = this.getRoomUserSocketKey(roomId, userId);
     const pendingCleanup = this.disconnectCleanupTimers.get(key);
@@ -180,7 +193,7 @@ export class RoomGateway
     for (const socketId of [...sockets]) {
       const socket = this.getSocketById(socketId);
       if (socketId !== options?.skipRoomLeftForSocketId) {
-        socket?.emit("room-left", { roomId });
+        socket?.emit(options?.event ?? "room-left", { roomId });
       }
       socket?.leave(roomId);
       this.socketRooms.delete(socketId);

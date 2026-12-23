@@ -138,6 +138,8 @@ export default function TournamentLobbyPage() {
 
   const [isSettingsModalOpen, setIsSettingsModalOpen] = useState(false);
   const [isLeaveConfirmOpen, setIsLeaveConfirmOpen] = useState(false);
+  // 나가기를 누른 뒤 목록으로 넘어갈 때까지 — 그 사이 서는 오류 화면을 가린다
+  const [isLeaving, setIsLeaving] = useState(false);
   const [isUserSettingsModalOpen, setIsUserSettingsModalOpen] = useState(false);
   const [isBroadcastModalOpen, setIsBroadcastModalOpen] = useState(false);
   const [kickTarget, setKickTarget] = useState<{
@@ -238,6 +240,14 @@ export default function TournamentLobbyPage() {
     announceRoomDisbanded(roomId);
     router.replace(`${gamePrefix}/tournaments`);
   }, [error, roomId, router, gamePrefix]);
+
+  // 방장이 나를 내보냈다 — 안내 토스트를 띄우고 내전 목록으로 보낸다.
+  useEffect(() => {
+    if (!error?.startsWith("ROOM_KICKED::") || hasRedirected.current) return;
+    hasRedirected.current = true;
+    addToast(error.split("::")[1] || "방에서 내보내졌습니다.", "warning");
+    router.replace(`${gamePrefix}/tournaments`);
+  }, [error, router, addToast, gamePrefix]);
 
   useEffect(() => {
     if (!error?.startsWith("ACTIVE_ROOM_EXISTS::")) return;
@@ -588,6 +598,17 @@ export default function TournamentLobbyPage() {
     );
   }
 
+  // 스스로 나가는 중 — 목록으로 넘어갈 때까지 오류 화면 대신 빈 대기 화면을 둔다
+  if (isLeaving) {
+    return (
+      <div className="flex-grow flex items-center justify-center p-8">
+        <p className="text-text-secondary animate-fade-in">
+          로비에서 나가는 중...
+        </p>
+      </div>
+    );
+  }
+
   if (error) {
     return (
       <LobbyErrorState
@@ -832,6 +853,9 @@ export default function TournamentLobbyPage() {
       return;
     }
 
+    // 서버가 퇴장 처리와 함께 이 소켓에 room-left 를 보내 스토어에 "로비에서 나갔습니다"
+    // 오류가 잠깐 선다. 목록으로 넘어가기 전에 오류 화면이 번쩍이지 않게 표시해 둔다.
+    setIsLeaving(true);
     try {
       await roomApi.leaveRoom(room.id);
       disconnect({ skipLeave: true });

@@ -10,6 +10,9 @@ const announcedRoomIds = new Set<string>();
 
 export const ROOM_DISBANDED_MESSAGE = "방장이 나가서 방이 해산되었습니다.";
 
+/** 방장이 나를 방에서 내보냈을 때의 안내 문구 */
+export const ROOM_KICKED_MESSAGE = "방장이 방에서 내보냈습니다.";
+
 export function announceRoomDisbanded(
   roomId: string,
   message: string = ROOM_DISBANDED_MESSAGE,

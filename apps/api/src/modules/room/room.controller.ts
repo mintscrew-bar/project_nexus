@@ -241,6 +241,10 @@ export class RoomController {
     // 슬롯이 보존되지 않은 경우(실제 퇴장)에만 소켓으로 브로드캐스트.
     // 게임 진행 중 보존(preserved=true)이면 클라에 user-left를 보내지 않는다.
     if (!result?.preserved) {
+      // 나간 사람의 소켓을 방에서 먼저 뺀다. 웹의 나가기 버튼은 이 REST 경로를 쓰는데
+      // 예전에는 소켓을 빼지 않아, 다른 탭·기기에 열어 둔 로비가 채팅과 갱신을 계속
+      // 받았다(2026-12 전수 점검 M-R6).
+      this.roomGateway.detachUserFromRoom(roomId, userId);
       this.roomGateway.notifyRoomUpdate(roomId, "user-left", {
         userId,
         username: result?.username ?? "",
@@ -354,11 +358,18 @@ export class RoomController {
     @Param("id") roomId: string,
     @Param("participantId") participantId: string,
   ) {
-    const result = await this.roomService.kickParticipant(
+    const { kickedUserId, ...result } = await this.roomService.kickParticipant(
       userId,
       roomId,
       participantId,
     );
+    // 강퇴된 사람의 소켓을 방에서 뺀다. 예전에는 DB 의 참가자 행만 지워서, 강퇴된 뒤에도
+    // 채팅과 갱신을 계속 받았다(2026-12 전수 점검 M-R6). 당사자에게는 room-kicked 를
+    // 보내 웹이 로비에서 내보내게 한다. 남은 사람들에게 가는 participant-kicked 보다
+    // 먼저 빼서, 당사자가 그 방송을 받지 않게 한다.
+    this.roomGateway.detachUserFromRoom(roomId, kickedUserId, {
+      event: "room-kicked",
+    });
     // 강퇴 성공 → 방 안 클라이언트들에게 즉시 알림 (UI 갱신용)
     this.roomGateway.notifyRoomUpdate(roomId, "participant-kicked", {
       participantId,

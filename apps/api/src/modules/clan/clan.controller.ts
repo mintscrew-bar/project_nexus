@@ -227,8 +227,10 @@ export class ClanController {
   ) {
     const result = await this.clanService.leaveClan(userId, clanId);
 
-    // Broadcast member left to all clan members
+    // Broadcast member left to all clan members.
+    // 방송은 나간 사람도 받아야 화면이 갱신되므로 먼저 보내고, 그 뒤에 룸에서 뺀다.
     this.clanGateway.emitMemberLeft(clanId, { userId, username });
+    this.clanGateway.detachUserFromClan(clanId, userId);
 
     return result;
   }
@@ -248,6 +250,8 @@ export class ClanController {
       username: result.kickedUser?.username || "Unknown",
       kickedBy: kickerUsername,
     });
+    // 강퇴된 사람도 위 방송은 받고(화면 갱신), 그 뒤로는 클랜 채팅을 받지 않는다
+    this.clanGateway.detachUserFromClan(clanId, memberId);
 
     return result;
   }

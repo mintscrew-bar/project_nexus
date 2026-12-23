@@ -257,6 +257,28 @@ export class ClanGateway
     }
   }
 
+  /**
+   * 이 사람의 소켓을 모두 클랜 룸에서 뺀다 — 탈퇴·강퇴 뒤에 부른다.
+   *
+   * 연결할 때 속한 클랜 룸에 자동으로 들어가는데, 빼는 코드가 없어서 탈퇴·강퇴된
+   * 사람이 연결을 끊기 전까지 클랜 채팅을 계속 받았다. 스스로 leave-clan-chat 을 보내도
+   * "멤버가 아님"으로 거절됐다(2026-12 전수 점검 M-C3).
+   */
+  detachUserFromClan(clanId: string, userId: string) {
+    const sockets = (this.server as any)?.sockets;
+    // 네임스페이스면 Map<id, Socket>, 루트 서버면 그 안의 sockets 가 Map 이다
+    const socketMap: Map<string, AuthenticatedSocket> | undefined =
+      sockets instanceof Map ? sockets : sockets?.sockets;
+    if (socketMap) {
+      for (const socket of socketMap.values()) {
+        if (socket.userId === userId) {
+          void socket.leave(`clan:${clanId}`);
+        }
+      }
+    }
+    this.stopTyping(clanId, userId);
+  }
+
   // ========================================
   // Emit Events (called from service or controller)
   // ========================================

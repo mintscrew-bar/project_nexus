@@ -1,5 +1,8 @@
 import { create } from "zustand";
-import { ROOM_DISBANDED_MESSAGE } from "@/lib/room-disband-notice";
+import {
+  ROOM_DISBANDED_MESSAGE,
+  ROOM_KICKED_MESSAGE,
+} from "@/lib/room-disband-notice";
 import type { Socket } from "socket.io-client";
 import { roomApi } from "@/lib/api-client";
 import { createAuthenticatedSocket } from "@/lib/socket-client";
@@ -292,6 +295,14 @@ export const useLobbyStore = create<LobbyStoreState>((set, get) => ({
     socket.on("room-disbanded", () => {
       get().disconnect({ skipLeave: true });
       set({ error: `ROOM_DISBANDED::${ROOM_DISBANDED_MESSAGE}` });
+    });
+
+    // 방장이 나를 내보냈다. 서버가 이 소켓을 이미 방에서 뺐으므로 연결을 끊는다.
+    // 로비 화면은 이 에러 코드를 보고 안내를 띄우고 목록으로 보낸다 — 예전에는 강퇴돼도
+    // 로비 화면에 그대로 남아 채팅을 계속 받았다(2026-12 전수 점검 M-R6).
+    socket.on("room-kicked", () => {
+      get().disconnect({ skipLeave: true });
+      set({ error: `ROOM_KICKED::${ROOM_KICKED_MESSAGE}` });
     });
 
     socket.on("participant-kicked", (data: { participantId: string }) => {
