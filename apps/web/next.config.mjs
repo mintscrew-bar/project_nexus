@@ -316,7 +316,7 @@ const nextConfig = {
         // Next.js Route Handler가 있는 경로 제외: auth/*, csp-report
         // 나머지는 NestJS 백엔드로 프록시
         source:
-          "/api/:path((?!auth/refresh|auth/login|auth/logout|auth/register|auth/me|auth/callback|csp-report).*)",
+          "/api/:path((?!auth/refresh|auth/logout|auth/me|auth/callback|csp-report).*)",
         destination: `${process.env.API_URL || "http://localhost:4000"}/api/:path*`,
       },
       {

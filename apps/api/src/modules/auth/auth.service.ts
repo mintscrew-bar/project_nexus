@@ -1,8 +1,6 @@
 import {
   BadRequestException,
   ConflictException,
-  HttpException,
-  HttpStatus,
   Injectable,
   Logger,
   UnauthorizedException,
@@ -11,7 +9,6 @@ import { ConfigService } from "@nestjs/config";
 import { JwtService } from "@nestjs/jwt";
 import { AuthProviderType } from "@nexus/database";
 import { nextSessionExpiry, shouldRenewSession } from "@nexus/types";
-import * as bcrypt from "bcrypt";
 import {
   createCipheriv,
   createDecipheriv,
@@ -44,21 +41,6 @@ export interface TokenPayload {
   sub: string; // User ID
   username: string;
   role: string; // UserRole: USER | MODERATOR | ADMIN
-}
-
-export interface RegisterDto {
-  email: string;
-  password: string;
-  username: string;
-  termsOfService: boolean;
-  privacyPolicy: boolean;
-  ageVerification: boolean;
-  marketingConsent?: boolean;
-}
-
-export interface LoginDto {
-  email: string;
-  password: string;
 }
 
 @Injectable()
@@ -370,182 +352,10 @@ export class AuthService {
     }
   }
 
-  async register(
-    dto: RegisterDto,
-    attribution: SignupAttribution | null = null,
-  ) {
-    // Validate terms agreement
-    if (!dto.termsOfService || !dto.privacyPolicy || !dto.ageVerification) {
-      throw new BadRequestException("Must agree to required terms");
-    }
-
-    // Check if email exists
-    const emailLookupHash = sensitiveLookup(dto.email);
-    const existingUser = await this.prisma.user.findFirst({
-      where: { OR: [{ emailLookupHash }, { email: dto.email }] },
-    });
-
-    if (existingUser) {
-      throw new ConflictException("Email already registered");
-    }
-
-    // Hash password
-    const hashedPassword = await bcrypt.hash(dto.password, 12);
-
-    // Create user
-    const user = await this.prisma.user.create({
-      data: {
-        email: null,
-        emailEncrypted: encryptSensitive(dto.email),
-        emailLookupHash,
-        password: hashedPassword,
-        username: dto.username,
-        authProviders: {
-          create: {
-            provider: AuthProviderType.EMAIL,
-            // Do not duplicate an email address in auth_providers. The HMAC is
-            // stable for uniqueness but cannot be reversed without the secret.
-            providerId: emailLookupHash,
-          },
-        },
-        termsAgreements: {
-          create: {
-            termsOfService: dto.termsOfService,
-            privacyPolicy: dto.privacyPolicy,
-            ageVerification: dto.ageVerification,
-            marketingConsent: dto.marketingConsent || false,
-          },
-        },
-      },
-    });
-
-    await this.recordSignupAttribution(user.id, attribution);
-
-    return this.generateTokens(user);
-  }
-
-  async login(dto: LoginDto, ip: string = "unknown") {
-    const loginSubject = sensitiveLookup(dto.email);
-    const failKey = `login_fail:${loginSubject}:${sensitiveLookup(ip)}`;
-    const lockKey = `login_lock:${loginSubject}`;
-
-    // 계정 잠금 확인 (10회 이상 실패 → 30분 잠금)
-    const accountLocked = await this.redis.exists(lockKey);
-    if (accountLocked) {
-      throw new HttpException(
-        "로그인 시도가 너무 많습니다. 30분 후에 다시 시도해주세요.",
-        HttpStatus.TOO_MANY_REQUESTS,
-      );
-    }
-
-    // IP+이메일 조합 잠금 확인 (5회 이상 실패 → 15분 잠금)
-    const failCountStr = await this.redis.get(failKey);
-    const failCount = failCountStr ? parseInt(failCountStr, 10) || 0 : 0;
-    if (failCount >= 5) {
-      throw new HttpException(
-        "로그인 시도가 너무 많습니다. 15분 후에 다시 시도해주세요.",
-        HttpStatus.TOO_MANY_REQUESTS,
-      );
-    }
-
-    // Find user
-    // 비밀번호 해시와 제재 칼럼은 전역 omit 으로 기본 제외된다(@nexus/database 의
-    // SENSITIVE_FIELD_OMIT). 로그인 검증에 필요한 것만 직접 고른다.
-    const user = await this.prisma.user.findFirst({
-      where: { OR: [{ emailLookupHash: loginSubject }, { email: dto.email }] },
-      select: {
-        id: true,
-        username: true,
-        role: true,
-        password: true,
-        isBanned: true,
-        banUntil: true,
-        banReason: true,
-        isRestricted: true,
-        restrictedUntil: true,
-      },
-    });
-
-    if (!user || !user.password) {
-      // 실패 카운터 증가 (유저가 없어도 타이밍 공격 방지를 위해 카운트)
-      await this.incrementLoginFailure(failKey, lockKey);
-      throw new UnauthorizedException("Invalid credentials");
-    }
-
-    // Verify password
-    const isPasswordValid = await bcrypt.compare(dto.password, user.password);
-
-    if (!isPasswordValid) {
-      // 실패 카운터 증가
-      await this.incrementLoginFailure(failKey, lockKey);
-      throw new UnauthorizedException("Invalid credentials");
-    }
-
-    // 로그인 성공 → 실패 카운터 초기화
-    await Promise.all([this.redis.del(failKey), this.redis.del(lockKey)]);
-
-    // Check if banned
-    if (user.isBanned) {
-      if (user.banUntil && user.banUntil <= new Date()) {
-        // Temporary ban expired — lift it
-        await this.prisma.user.update({
-          where: { id: user.id },
-          data: {
-            isBanned: false,
-            banReason: null,
-            bannedAt: null,
-            banUntil: null,
-          },
-        });
-      } else {
-        const until = user.banUntil
-          ? ` until ${user.banUntil.toISOString()}`
-          : " permanently";
-        throw new UnauthorizedException(
-          `Account is banned${until}. Reason: ${user.banReason || "N/A"}`,
-        );
-      }
-    }
-
-    // Check if restricted
-    if (user.isRestricted && user.restrictedUntil) {
-      if (user.restrictedUntil > new Date()) {
-        throw new UnauthorizedException(
-          `Account restricted until ${user.restrictedUntil.toISOString()}`,
-        );
-      } else {
-        // Lift restriction
-        await this.prisma.user.update({
-          where: { id: user.id },
-          data: { isRestricted: false, restrictedUntil: null },
-        });
-      }
-    }
-
-    return this.generateTokens(user);
-  }
-
-  /**
-   * 로그인 실패 카운터 증가 및 계정 잠금 처리
-   * - IP+이메일 조합: 15분 TTL
-   * - 10회 이상 실패 시 계정 자체를 30분 잠금
-   */
-  private async incrementLoginFailure(
-    failKey: string,
-    lockKey: string,
-  ): Promise<void> {
-    const count = await this.redis.incr(failKey);
-
-    // 첫 번째 실패 시 TTL 설정 (15분)
-    if (count === 1) {
-      await this.redis.expire(failKey, 900);
-    }
-
-    // 10회 이상 실패 시 계정 잠금 (30분)
-    if (count >= 10) {
-      await this.redis.set(lockKey, "1", 1800);
-    }
-  }
+  // 이메일 가입·로그인(register/login)은 2026-12 전수 점검 H4 로 없앴다.
+  // 로그인 화면은 Discord 전용이고, 가입 API 는 이메일 소유를 확인하지 않아
+  // 남의 주소로 계정을 먼저 만들어 둘 수 있었다(그 사람이 Discord 로 처음 들어올 때
+  // 이메일이 같다는 이유로 그 계정에 연결된다). 다시 열려면 이메일 인증부터 만든다.
 
   // ========================================
   // Token Management

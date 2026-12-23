@@ -47,8 +47,7 @@
 
 ### 기본 인증
 
-- `POST /auth/register` — 이메일 회원가입 (public)
-- `POST /auth/login` — 이메일 로그인 (public)
+- ~~`POST /auth/register`~~, ~~`POST /auth/login`~~ — 이메일 가입·로그인은 2026-12 에 없앴다(이메일 소유 확인이 없어 계정 선점이 가능했다). 로그인은 Discord 전용
 - `POST /auth/refresh` — 토큰 갱신 (public)
 - `POST /auth/logout` — 로그아웃 (auth)
 - `GET /auth/me` — 현재 사용자 조회 (auth)

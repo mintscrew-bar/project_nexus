@@ -18,11 +18,10 @@ import { Throttle } from "@nestjs/throttler";
 import { REFRESH_SESSION_MS } from "@nexus/types";
 import { CookieOptions, Request, Response } from "express";
 import { AuthService } from "./auth.service";
-import { AgreeToTermsDto, ExchangeCodeDto, LoginDto, RegisterDto } from "./dto";
+import { AgreeToTermsDto, ExchangeCodeDto } from "./dto";
 import { CurrentUser } from "./decorators/current-user.decorator";
 import { JwtAuthGuard } from "./guards/jwt-auth.guard";
 import { JwtRefreshGuard } from "./guards/jwt-refresh.guard";
-import { getClientIp } from "../../common/utils/client-ip";
 import {
   ATTRIBUTION_COOKIE,
   parseAttributionCookie,
@@ -72,51 +71,15 @@ export class AuthController {
   }
 
   // ========================================
-  // Email Registration & Login
+  // Email Registration & Login — 닫음 (2026-12 전수 점검 H4)
   // ========================================
-
-  // 회원가입: 1분에 3회까지
-  @Post("register")
-  @Throttle({ default: { limit: 3, ttl: 60000 } })
-  @HttpCode(HttpStatus.CREATED)
-  async register(
-    @Body() dto: RegisterDto,
-    @Req() req: Request,
-    @Res() res: Response,
-  ) {
-    const tokens = await this.authService.register(
-      dto,
-      parseAttributionCookie(req.cookies?.[ATTRIBUTION_COOKIE]),
-    );
-
-    this.setRefreshTokenCookie(res, tokens.refreshToken);
-
-    return res.json({
-      accessToken: tokens.accessToken,
-      message: "Registration successful",
-    });
-  }
-
-  // 로그인: 1분에 5회까지
-  @Post("login")
-  @Throttle({ default: { limit: 5, ttl: 60000 } })
-  @HttpCode(HttpStatus.OK)
-  async login(
-    @Body() dto: LoginDto,
-    @Req() req: Request,
-    @Res() res: Response,
-  ) {
-    // X-Forwarded-For 직접 파싱 금지 — 위조 시 IP+이메일 로그인 잠금이 무력화된다.
-    const ip = getClientIp(req);
-    const tokens = await this.authService.login(dto, ip);
-
-    this.setRefreshTokenCookie(res, tokens.refreshToken);
-
-    return res.json({
-      accessToken: tokens.accessToken,
-      message: "Login successful",
-    });
-  }
+  //
+  // 로그인 화면은 처음부터 Discord 전용인데 `POST /auth/register`·`/auth/login` 이
+  // 열려 있었다. 가입 API 는 이메일 소유를 확인하지 않아, 아직 가입하지 않은 사람의
+  // 주소로 누군가 먼저 계정을 만들어 두면 그 사람이 Discord 로 처음 들어올 때
+  // (이메일이 같다는 이유로) 그 계정에 연결돼 두 사람이 한 계정을 쓰게 됐다.
+  // 쓰는 화면도, 이메일로 가입한 계정도 없어(운영자 확인 2026-12-23) 엔드포인트를 없앤다.
+  // 이메일 가입을 다시 열려면 이메일 인증 절차를 먼저 만든다.
 
   // ========================================
   // Discord OAuth
