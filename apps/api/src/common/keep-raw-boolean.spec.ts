@@ -4,7 +4,7 @@ import { join } from "path";
 import { BadRequestException, ValidationPipe } from "@nestjs/common";
 import { GLOBAL_VALIDATION_PIPE_OPTIONS } from "./validation-pipe.options";
 import { UpdateSettingsDto } from "../modules/user/dto/update-settings.dto";
-import { RegisterDto } from "../modules/auth/dto/register.dto";
+import { AgreeToTermsDto } from "../modules/auth/dto/agree-terms.dto";
 import { ResolveDto } from "../modules/clan/dto/clan-body.dto";
 
 /**
@@ -81,19 +81,18 @@ describe("문자열 'false' 는 true 로 바뀌지 않고 400 이다 (대표 DTO
     ).resolves.toMatchObject({ notifyMatchStart: false });
   });
 
-  it("회원가입: 약관 동의가 문자열로 통과하지 않는다", async () => {
+  // 이메일 가입 DTO 로 보던 사례다. 이메일 가입을 없애면서(2026-12) 지금 실제로
+  // 쓰이는 Discord 가입자의 약관 동의 DTO 로 옮겼다.
+  it("가입 약관 동의: 문자열로 통과하지 않는다", async () => {
     const base = {
-      email: "a@b.co",
-      password: "password123",
-      username: "tester",
       privacyPolicy: true,
       ageVerification: true,
     };
     await expect(
-      run(RegisterDto, { ...base, termsOfService: "false" }),
+      run(AgreeToTermsDto, { ...base, termsOfService: "false" }),
     ).rejects.toBeInstanceOf(BadRequestException);
     await expect(
-      run(RegisterDto, { ...base, termsOfService: true }),
+      run(AgreeToTermsDto, { ...base, termsOfService: true }),
     ).resolves.toBeDefined();
   });
 
