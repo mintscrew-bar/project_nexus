@@ -2738,7 +2738,7 @@ export class AdminService {
         ? AdminAction.APPEAL_APPROVE
         : AdminAction.APPEAL_REJECT;
 
-    return this.prisma.$transaction(async (tx) => {
+    const updated = await this.prisma.$transaction(async (tx) => {
       // 이의신청 상태 업데이트
       const updated = await tx.appeal.update({
         where: { id: appealId },
@@ -2778,6 +2778,15 @@ export class AdminService {
 
       return updated;
     });
+
+    // 승인으로 DB 의 제재를 풀었으면 접속 차단 표시(Redis `auth:revoked`)도 맞춘다.
+    // 예전에는 DB 만 풀어서, 영구 밴은 표시가 만료 없이 남아 승인 뒤에도 계속 401 이었다
+    // (2026-12 전수 점검 M-A3). 트랜잭션이 끝난 뒤의 DB 상태를 기준으로 한다.
+    if (status === "APPROVED") {
+      await this.syncAccessRevocation(appeal.userId);
+    }
+
+    return updated;
   }
 
   // ── Discord 길드 연동 (멀티 길드) ──────────────────────────────────────────

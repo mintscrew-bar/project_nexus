@@ -393,6 +393,12 @@ describe("DiscordBotService 모집 공지 — 참가 버튼과 역할 멘션", (
   const emojiService = { ensureRecruitEmojis: jest.fn() };
 
   function makeService(prisma: any = {}) {
+    // 상태를 바꾸는 봇 경로는 계정의 제재 상태를 본다(M-D3). 테스트가 따로 주지
+    // 않으면 제재 없는 계정으로 둔다.
+    prisma = {
+      user: { findUnique: jest.fn().mockResolvedValue({ isBanned: false }) },
+      ...prisma,
+    };
     return new DiscordBotService(
       config as any,
       prisma as any,
@@ -518,6 +524,35 @@ describe("DiscordBotService 모집 공지 — 참가 버튼과 역할 멘션", (
 
       expect(joinRoom).toHaveBeenCalledWith("nexus-1", { roomId: "room-1" });
       expect(interaction.editReply.mock.calls[0][0]).toContain("참가했습니다");
+    });
+
+    it("정지된 계정은 참가시키지 않고 제한 안내를 보여준다 (M-D3)", async () => {
+      const prisma = {
+        authProvider: {
+          findFirst: jest.fn().mockResolvedValue({ userId: "nexus-1" }),
+        },
+        room: {
+          findUnique: jest
+            .fn()
+            .mockResolvedValue({ isPrivate: false, participants: [] }),
+        },
+        user: {
+          findUnique: jest
+            .fn()
+            .mockResolvedValue({ isBanned: true, banUntil: null }),
+        },
+      };
+      const service = makeService(prisma);
+      const joinRoom = jest.fn().mockResolvedValue({});
+      service.setRoomJoiner({ joinRoom });
+      const interaction = makeInteraction();
+
+      await (service as any).handleJoinRoomButton(interaction);
+
+      expect(joinRoom).not.toHaveBeenCalled();
+      expect(interaction.editReply.mock.calls[0][0]).toContain(
+        "이용이 제한된 계정입니다",
+      );
     });
 
     it("참가 실패 사유를 그대로 보여주고 로비 링크를 함께 준다", async () => {
@@ -698,6 +733,8 @@ describe("DiscordBotService 예약 개설", () => {
     ),
   };
   const prisma = {
+    // 방을 여는 계정의 제재 상태 조회(M-D3) — 제재 없는 계정
+    user: { findUnique: jest.fn().mockResolvedValue({ isBanned: false }) },
     authProvider: {
       findFirst: jest.fn().mockResolvedValue({ userId: "user-1" }),
     },
