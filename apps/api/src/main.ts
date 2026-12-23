@@ -129,4 +129,13 @@ async function bootstrap() {
   }
 }
 
+// 처리되지 않은 Promise 거부는 Node 기본 동작이 "프로세스 종료"다. 이 프로세스는
+// 진행 중인 경매·드래프트 상태를 메모리에 들고 있고 모든 소켓이 여기 붙어 있어,
+// 어느 구석의 await 누락 하나가 서비스 전체 재시작으로 번진다(2026-12 전수 점검 H6).
+// 기록만 남기고 계속 돈다. 동기 코드의 잡히지 않은 예외(uncaughtException)는 상태를
+// 믿을 수 없으므로 건드리지 않는다 — 기본 동작대로 내려가고 PM2 가 다시 올린다.
+process.on("unhandledRejection", (reason) => {
+  console.error("[Process] 처리되지 않은 Promise 거부:", reason);
+});
+
 bootstrap();

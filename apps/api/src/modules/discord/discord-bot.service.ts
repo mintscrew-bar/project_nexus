@@ -294,18 +294,71 @@ export class DiscordBotService implements OnModuleInit, OnModuleDestroy {
       );
     });
 
-    this.client.on("interactionCreate", this.handleInteraction.bind(this));
-    this.client.on("guildMemberAdd", this.handleGuildMemberAdd.bind(this));
+    // discord.js 클라이언트는 captureRejections 가 켜져 있어, 비동기 리스너가 거부되면
+    // 그 오류를 "error" 이벤트로 다시 내보낸다. "error" 리스너가 없으면 그 순간
+    // 잡히지 않은 예외가 돼 API 프로세스 전체가 내려간다 — 진행 중인 경매·드래프트의
+    // 메모리 상태와 모든 소켓이 함께 끊긴다(2026-12 전수 점검 H6).
+    // 그래서 (1) "error" 를 받아 기록만 하고, (2) 리스너마다 예외를 삼키는 껍질을 씌운다.
+    this.client.on("error", (error) => {
+      console.error("[DiscordBot] 클라이언트 오류:", error);
+    });
+
+    this.client.on(
+      "interactionCreate",
+      this.safeListener("interactionCreate", (interaction: Interaction) =>
+        this.handleInteraction(interaction),
+      ),
+    );
+    this.client.on(
+      "guildMemberAdd",
+      this.safeListener("guildMemberAdd", (member: GuildMember) =>
+        this.handleGuildMemberAdd(member),
+      ),
+    );
 
     // ─── 멀티 길드 라이프사이클 ───
     // 봇이 외부 길드에 추가/제거될 때 DiscordGuildLink 상태를 동기화한다.
-    this.client.on("guildCreate", this.handleGuildCreate.bind(this));
-    this.client.on("guildDelete", this.handleGuildDelete.bind(this));
+    this.client.on(
+      "guildCreate",
+      this.safeListener("guildCreate", (guild: { id: string; name: string }) =>
+        this.handleGuildCreate(guild),
+      ),
+    );
+    this.client.on(
+      "guildDelete",
+      this.safeListener("guildDelete", (guild: { id: string }) =>
+        this.handleGuildDelete(guild),
+      ),
+    );
 
     // ─── 음성채널 입/퇴장 감지 ───
     // 유저가 음성채널에 입장하거나 퇴장할 때마다 해당 채널이
     // Nexus 방의 Lobby 채널인지 DB에서 조회하고, 맞으면 내부 이벤트 발행
-    this.client.on("voiceStateUpdate", this.handleVoiceStateUpdate.bind(this));
+    this.client.on(
+      "voiceStateUpdate",
+      this.safeListener(
+        "voiceStateUpdate",
+        (oldState: VoiceState, newState: VoiceState) =>
+          this.handleVoiceStateUpdate(oldState, newState),
+      ),
+    );
+  }
+
+  /**
+   * 리스너 껍질 — 안에서 난 예외를 기록하고 삼킨다.
+   * 봇 이벤트 하나의 실패가 API 프로세스를 내리지 않게 하는 마지막 방어선이다.
+   */
+  private safeListener<Args extends unknown[]>(
+    eventName: string,
+    handler: (...args: Args) => unknown,
+  ): (...args: Args) => Promise<void> {
+    return async (...args: Args) => {
+      try {
+        await handler(...args);
+      } catch (error) {
+        console.error(`[DiscordBot] ${eventName} 처리 실패:`, error);
+      }
+    };
   }
 
   private async handleGuildMemberAdd(member: GuildMember) {
@@ -1112,7 +1165,48 @@ export class DiscordBotService implements OnModuleInit, OnModuleDestroy {
     console.log("[DiscordBot] Global commands registered");
   }
 
+  /**
+   * 인터랙션 진입점. 실제 분기는 dispatchInteraction 이 하고, 여기서는 그 안에서
+   * 난 예외를 한 곳에서 받아 사용자에게 실패를 알린다.
+   *
+   * 예전에는 모달·버튼 처리에 try/catch 가 없었고, 명령어의 catch 는 이미 응답한
+   * 인터랙션에 reply 를 다시 불러 그 자체가 예외를 던졌다(deferReply 뒤 실패하면
+   * InteractionAlreadyReplied). 어느 쪽이든 프로세스 종료로 이어졌다.
+   */
   private async handleInteraction(interaction: Interaction) {
+    try {
+      await this.dispatchInteraction(interaction);
+    } catch (error) {
+      console.error("[DiscordBot] 인터랙션 처리 실패:", error);
+      await this.replyInteractionFailure(interaction);
+    }
+  }
+
+  /**
+   * 실패 안내. 이미 응답(또는 defer)했으면 followUp, 아니면 reply 로 보낸다.
+   * 안내 전송 자체가 실패해도(토큰 만료·메시지 삭제 등) 다시 던지지 않는다.
+   */
+  private async replyInteractionFailure(interaction: Interaction) {
+    if (!interaction.isRepliable()) return;
+    const payload = {
+      content: "❌ 처리 중 오류가 발생했습니다. 잠시 뒤 다시 시도해 주세요.",
+      ephemeral: true,
+    };
+    try {
+      if (interaction.deferred || interaction.replied) {
+        await interaction.followUp(payload);
+      } else {
+        await interaction.reply(payload);
+      }
+    } catch (replyError) {
+      console.warn(
+        "[DiscordBot] 실패 안내를 보내지 못했다:",
+        replyError instanceof Error ? replyError.message : replyError,
+      );
+    }
+  }
+
+  private async dispatchInteraction(interaction: Interaction) {
     // 서버 설정 카드·멤버 알림 버튼 — 버튼·선택 목록·모달 모두 guild-setup.ts 가 맡는다
     if (
       (interaction.isButton() ||
@@ -1246,10 +1340,8 @@ export class DiscordBotService implements OnModuleInit, OnModuleDestroy {
         }
       } catch (error) {
         console.error(`Error handling command ${subcommand}:`, error);
-        await interaction.reply({
-          content: "❌ 명령어 처리 중 오류가 발생했습니다.",
-          ephemeral: true,
-        });
+        // 이미 deferReply 한 명령이면 reply 가 예외를 던진다 — 상태를 보고 보낸다
+        await this.replyInteractionFailure(interaction);
       }
     }
   }
