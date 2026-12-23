@@ -239,6 +239,29 @@ export class SnakeDraftGateway
       }
     }
 
+    // 권한 확인을 부수 효과(픽 타이머 취소·처리 중 표시)보다 먼저 한다.
+    // 예전에는 타이머를 끈 뒤에 차례 팀장인지 확인했고, 아니면 타이머를 되살리지 않고
+    // 돌아갔다. 아무 회원이 남의 방에 make-pick 을 반복해 보내면 자동 픽이 계속 죽어
+    // 드래프트가 멈췄다(2026-12 전수 점검 M-R1).
+    const turnTeamId = this.snakeDraftService.getCurrentPickingTeam(
+      data.roomId,
+    );
+    if (!turnTeamId) {
+      return { error: "드래프트 상태를 찾을 수 없습니다." };
+    }
+    let isTurnCaptain = false;
+    try {
+      isTurnCaptain = await this.snakeDraftService.isTeamCaptain(
+        turnTeamId,
+        client.userId,
+      );
+    } catch {
+      return { error: "픽 권한을 확인하지 못했습니다. 다시 시도해주세요." };
+    }
+    if (!isTurnCaptain) {
+      return { error: "현재 당신의 픽 차례가 아닙니다." };
+    }
+
     // Race condition guard: reject if auto-pick or another manual pick is in progress
     if (
       this.autoPickingRooms.has(data.roomId) ||
@@ -257,24 +280,15 @@ export class SnakeDraftGateway
     this._cancelPickTimer(data.roomId);
 
     try {
-      // 현재 턴 팀을 서버 상태에서 조회하여, 요청 유저가 해당 팀 캡틴인지
-      // 게이트웨이 레이어에서 선제 검증 (서비스 레이어에서도 재검증함)
+      // 위 권한 확인(비동기)을 기다리는 사이 자동 픽이 나가 차례가 넘어갔을 수 있다.
+      // 지금 차례 팀을 다시 읽는다. 차례가 바뀌어 더는 이 사람의 차례가 아니면 서비스의
+      // makePick 이 거절하고, 아래 catch 가 타이머를 되살린다.
+      // 여기서는 `return` 하지 않고 던진다 — 타이머를 이미 껐으므로 catch 를 거쳐야 한다.
       const pickingTeamId = this.snakeDraftService.getCurrentPickingTeam(
         data.roomId,
       );
-
       if (!pickingTeamId) {
-        this.manualPickingRooms.delete(data.roomId);
-        return { error: "드래프트 상태를 찾을 수 없습니다." };
-      }
-
-      const isCurrentCaptain = await this.snakeDraftService.isTeamCaptain(
-        pickingTeamId,
-        client.userId,
-      );
-      if (!isCurrentCaptain) {
-        this.manualPickingRooms.delete(data.roomId);
-        return { error: "현재 당신의 픽 차례가 아닙니다." };
+        throw new Error("드래프트 상태를 찾을 수 없습니다.");
       }
 
       const state = await this.snakeDraftService.makePick(
@@ -344,8 +358,10 @@ export class SnakeDraftGateway
 
       return { success: true, state: clientState };
     } catch (error: any) {
-      // 픽 실패 시 취소했던 타이머를 복구 (autoPick이 계속 동작하도록)
-      if (savedTimerEnd && savedTimerEnd > Date.now()) {
+      // 픽 실패 시 취소했던 타이머를 복구 (autoPick이 계속 동작하도록).
+      // 마감이 이미 지났어도 건다 — 지연 0 으로 걸려 곧바로 자동 픽이 나간다. 예전에는
+      // 마감이 지난 뒤 실패하면 타이머가 영영 없어져 누가 다시 들어올 때까지 멈췄다.
+      if (savedTimerEnd && this.snakeDraftService.getDraftState(data.roomId)) {
         this._schedulePickTimer(data.roomId, savedTimerEnd);
       }
       return { error: error.message };
