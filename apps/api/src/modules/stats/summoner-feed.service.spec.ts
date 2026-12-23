@@ -309,6 +309,80 @@ describe("SummonerFeedService", () => {
     expect(prisma.knownPuuid.updateMany).not.toHaveBeenCalled();
   });
 
+  // 2026-12 전수 점검 M-S3: 판 받기에는 예산이 있었지만 목록 호출에는 없었다
+  describe("경기 목록 호출 예산", () => {
+    /** 서로 다른 소환사 — 저장된 판이 있어 모두 "아는 소환사"로 통과한다 */
+    const other = (i: number) =>
+      `${PUUID.slice(0, -3)}${String(i).padStart(3, "0")}`;
+
+    /** 돌고 있는 동기화가 모두 끝날 때까지 기다린다(settle 과 달리 새 조회를 일으키지 않는다) */
+    const idle = async () => {
+      for (let i = 0; i < 200; i++) {
+        if ((service as any).activeSyncs === 0) return;
+        await new Promise((r) => setTimeout(r, 2));
+      }
+      throw new Error("동기화가 끝나지 않았다");
+    };
+
+    it("소환사를 바꿔 가며 불러도 2분에 15번까지만 Riot 에 목록을 묻는다", async () => {
+      for (let i = 0; i < 25; i++) {
+        await service.getFeed(other(i), {});
+        await idle();
+      }
+
+      expect(riot.getMatchIdsByPuuid).toHaveBeenCalledTimes(15);
+    });
+
+    it("예산이 없어도 저장된 판은 그대로 준다", async () => {
+      for (let i = 0; i < 15; i++) {
+        await service.getFeed(other(i), {});
+        await idle();
+      }
+
+      const feed = await service.getFeed(other(99), {});
+
+      expect(feed.matches).toHaveLength(3);
+      expect(feed.sync.active).toBe(false);
+      expect(feed.sync.failed).toBe(false);
+    });
+
+    it("2분이 지나면 다시 묻는다", async () => {
+      const now = jest.spyOn(Date, "now");
+      now.mockReturnValue(1_800_000_000_000);
+      for (let i = 0; i < 15; i++) {
+        await service.getFeed(other(i), {});
+        await idle();
+      }
+      await service.getFeed(other(50), {});
+      await idle();
+      expect(riot.getMatchIdsByPuuid).toHaveBeenCalledTimes(15);
+
+      now.mockReturnValue(1_800_000_000_000 + 2 * 60 * 1000 + 1);
+      await service.getFeed(other(50), {});
+      await idle();
+
+      expect(riot.getMatchIdsByPuuid).toHaveBeenCalledTimes(16);
+      now.mockRestore();
+    });
+
+    it("큐 두 개짜리 묶음은 예산을 두 번 쓰고, 모자라면 시작하지 않는다", async () => {
+      for (let i = 0; i < 14; i++) {
+        await service.getFeed(other(i), {});
+        await idle();
+      }
+
+      // 남은 예산 1 — 일반(400·430)은 두 번 물어야 해서 시작하지 못한다
+      await service.getFeed(other(60), { queueIds: [400, 430] });
+      await idle();
+      expect(riot.getMatchIdsByPuuid).toHaveBeenCalledTimes(14);
+
+      // 한 번짜리는 남은 예산으로 돈다
+      await service.getFeed(other(61), { queueIds: [420] });
+      await idle();
+      expect(riot.getMatchIdsByPuuid).toHaveBeenCalledTimes(15);
+    });
+  });
+
   it("주소의 개수만 키워도 한 번에 20판씩만 더 깊이 받는다", async () => {
     await service.getFeed(PUUID, { count: 100 });
     await settle(service);

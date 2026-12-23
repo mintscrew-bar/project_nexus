@@ -24,6 +24,12 @@ import { SummonerFeedService } from "./summoner-feed.service";
 
 /** 전적 피드가 받는 큐 번호 — 솔로·자유·일반·드래프트·칼바람·사용자 설정 */
 const FEED_QUEUE_IDS = new Set([420, 440, 400, 430, 450, 3130]);
+/** 화면이 보내는 큐 묶음인가 — 큐 하나, 또는 일반(400)+드래프트(430) */
+const isFeedQueueCombo = (queueIds: number[]): boolean => {
+  const unique = [...new Set(queueIds)].sort((a, b) => a - b);
+  if (unique.length === 1) return true;
+  return unique.length === 2 && unique[0] === 400 && unique[1] === 430;
+};
 /** Riot PUUID — 78자 안팎의 URL-safe base64 */
 const PUUID_PATTERN = /^[A-Za-z0-9_-]{40,100}$/;
 
@@ -220,6 +226,12 @@ export class StatsController {
     // 모르는 큐 번호는 받지 않는다 — 번호만 바꿔 가며 동기화를 새로 일으키지 못하게
     if (queueIds?.some((id) => !FEED_QUEUE_IDS.has(id))) {
       throw new BadRequestException("지원하지 않는 큐입니다.");
+    }
+    // 큐 묶음마다 동기화가 따로 돈다. 아는 번호끼리 아무렇게나 묶으면 소환사 한 명에
+    // 수십 가지 묶음이 생겨 그만큼 Riot 목록 호출을 일으킬 수 있었다(2026-12 전수 점검
+    // M-S3). 화면이 쓰는 묶음 — 큐 하나, 또는 일반(400)+드래프트(430) — 만 받는다.
+    if (queueIds && !isFeedQueueCombo(queueIds)) {
+      throw new BadRequestException("지원하지 않는 큐 조합입니다.");
     }
     return this.summonerFeed.getFeed(puuid, {
       queueIds,

@@ -34,6 +34,15 @@ const MAX_FETCH_PER_SYNC = 30;
  */
 const FEED_FETCH_BUDGET = 50;
 const FEED_FETCH_WINDOW_MS = 2 * 60 * 1000;
+/**
+ * 전적 동기화 전체가 2분 동안 Riot 에 물을 수 있는 경기 목록 횟수.
+ *
+ * 판 받기에는 위 예산이 있었지만 목록 호출에는 없었다. "아는 소환사"는 판을 받을 때마다
+ * 그 판의 참가자만큼 늘어나므로, 소환사를 바꿔 가며 부르면 동시 실행 수(4개)만 지키면서
+ * 목록 호출을 끝없이 일으켜 전경 몫을 다 쓸 수 있었다(2026-12 전수 점검 M-S3).
+ * 판 예산과 더해도 전경 몫(70건/2분)을 넘지 않게 둔다. 화면 하나를 처음 열 때 3~4번 쓴다.
+ */
+const FEED_LIST_BUDGET = 15;
 /** 소환사 조회(RiotService)가 남기는 표시 — 우리가 조회해 준 PUUID 만 동기화한다 */
 export const SEEN_PUUID_KEY = (puuid: string) => `riot:puuid-seen:${puuid}`;
 /** 가볍게 만든 경기를 메모리에 들고 있는 수(한 판 약 15KB) */
@@ -106,6 +115,8 @@ export class SummonerFeedService {
   private readonly knownPuuids = new Set<string>();
   /** 최근 2분 동안 전적 동기화가 Riot 에서 판을 받은 시각들 */
   private fetchedAt: number[] = [];
+  /** 최근 2분 동안 전적 동기화가 Riot 에 경기 목록을 물은 시각들 */
+  private listedAt: number[] = [];
   /** 받은 판이 정규화 테이블에 들어갔는지 확인하는 간격(ms) — 테스트에서 줄인다 */
   private ingestPollMs = 150;
 
@@ -324,6 +335,9 @@ export class SummonerFeedService {
       sinceAttempt >= (troubled ? RETRY_AFTER_FAIL_MS : SYNC_FRESH_MS) ||
       deeper;
     if (!due || this.activeSyncs >= MAX_ACTIVE_SYNCS) return state;
+    // 목록은 큐마다 한 번 묻는다(큐를 안 골랐으면 한 번). 예산이 모자라면 시작하지 않는다 —
+    // 시도한 것으로 적지 않으므로 다음 요청에서 예산이 돌아와 있으면 그때 시작한다.
+    if (!this.takeListBudget(Math.max(1, queueIds.length))) return state;
 
     state.active = true;
     state.pending = 0;
@@ -432,6 +446,17 @@ export class SummonerFeedService {
       if (this.knownPuuids.size > STATE_MAX * 4) this.knownPuuids.clear();
     }
     return known;
+  }
+
+  /** 전적 동기화 몫에서 경기 목록을 calls 번 물을 예산을 집는다. 모자라면 하나도 집지 않는다 */
+  private takeListBudget(calls: number): boolean {
+    const now = Date.now();
+    this.listedAt = this.listedAt.filter(
+      (at) => now - at < FEED_FETCH_WINDOW_MS,
+    );
+    if (this.listedAt.length + calls > FEED_LIST_BUDGET) return false;
+    for (let i = 0; i < calls; i++) this.listedAt.push(now);
+    return true;
   }
 
   /** 전적 동기화 몫에서 판 하나를 받을 예산을 집는다 */
