@@ -775,6 +775,15 @@ export class RoomGateway
     @MessageBody(wsPayload({ roomId: f.id() })) data: { roomId: string },
   ) {
     let coreStartSucceeded = false;
+    // 이 호출이 시작 락을 잡았는지. 못 잡고 돌아가는 호출(로그인 없음·점검 중·
+    // 이미 처리 중)이 finally 에서 남의 락을 풀면 안 된다 — 풀리면 방장이 버튼을
+    // 두 번 눌렀을 때 두 번째 요청이 첫 번째의 락을 풀어 버린다.
+    let lockHeld = false;
+    // 이 호출이 방을 WAITING → DRAFT 로 넘겼는지(roomService.startGame 성공).
+    // 실패 시 되돌리기는 "이 호출이 넘긴 방"에만 한다. 그렇지 않으면 방장이 아닌
+    // 사람이나 이미 진행 중인 방에 온 요청의 거절이, 진행 중인 내전을 대기실로
+    // 되돌리고 팀·드래프트·경매 상태를 지운다(2026-12 전수 점검 H3).
+    let claimedByThisCall = false;
     try {
       if (!client.userId) {
         return { error: "로그인이 필요합니다. 다시 로그인해주세요." };
@@ -790,12 +799,15 @@ export class RoomGateway
         return { error: "이미 시작 처리 중입니다. 잠시만 기다려주세요." };
       }
       this.startingRooms.add(data.roomId);
+      lockHeld = true;
 
-      // 서비스 레이어의 호스트/레디/최소인원 검증을 반드시 거치도록 통합
+      // 서비스 레이어의 호스트/레디/최소인원 검증을 반드시 거치도록 통합.
+      // 통과하면 이 안에서 방 상태가 WAITING → DRAFT 로 원자적으로 넘어간다.
       const startResult = await this.roomService.startGame(
         client.userId,
         data.roomId,
       );
+      claimedByThisCall = true;
 
       // Get room to check teamMode (latest)
       const room = await this.roomService.getRoomById(data.roomId);
@@ -927,28 +939,30 @@ export class RoomGateway
       // Best-effort rollback: if auction/draft start failed mid-way,
       // the room status may have been changed to DRAFT already.
       // Roll it back to WAITING so the host can retry.
-      try {
-        const currentRoom = await this.roomService.getRoomById(data.roomId);
-        if (
-          !coreStartSucceeded &&
-          currentRoom &&
-          currentRoom.status !== RoomStatus.WAITING
-        ) {
-          await this.roomService.rollbackToWaiting(data.roomId);
-          console.warn(
-            `[Room] Rolled back room ${data.roomId} to WAITING after startGame failure: ${error.message}`,
+      //
+      // 되돌리기와 상태 정리는 이 호출이 방을 DRAFT 로 넘긴 경우에만 한다.
+      // startGame 이 거절한 요청(방장 아님·이미 시작됨·조건 미충족)은 방을
+      // 건드린 적이 없으므로 되돌릴 것도 지울 것도 없다.
+      if (claimedByThisCall && !coreStartSucceeded) {
+        try {
+          const currentRoom = await this.roomService.getRoomById(data.roomId);
+          if (currentRoom && currentRoom.status !== RoomStatus.WAITING) {
+            await this.roomService.rollbackToWaiting(data.roomId);
+            console.warn(
+              `[Room] Rolled back room ${data.roomId} to WAITING after startGame failure: ${error.message}`,
+            );
+          }
+        } catch (rollbackError: any) {
+          console.error(
+            `[Room] Rollback to WAITING failed for room ${data.roomId}:`,
+            rollbackError?.message ?? rollbackError,
           );
         }
-      } catch (rollbackError: any) {
-        console.error(
-          `[Room] Rollback to WAITING failed for room ${data.roomId}:`,
-          rollbackError?.message ?? rollbackError,
-        );
-      }
 
-      // 시작 실패 시 in-memory draft/auction state 정리
-      this.snakeDraftService.clearDraftState(data.roomId);
-      this.auctionService.clearAuctionState(data.roomId);
+        // 시작 실패 시 in-memory draft/auction state 정리
+        this.snakeDraftService.clearDraftState(data.roomId);
+        this.auctionService.clearAuctionState(data.roomId);
+      }
 
       const errorResponse =
         typeof error?.getResponse === "function" ? error.getResponse() : null;
@@ -993,7 +1007,8 @@ export class RoomGateway
         ...(startBlocked ?? {}),
       };
     } finally {
-      this.startingRooms.delete(data.roomId);
+      // 락은 잡은 호출만 푼다
+      if (lockHeld) this.startingRooms.delete(data.roomId);
     }
   }
 
