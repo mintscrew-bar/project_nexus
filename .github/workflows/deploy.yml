@@ -20,27 +20,75 @@ jobs:
       ${{ github.event.workflow_run.conclusion == 'success'
       && github.event.workflow_run.event == 'push'
       && github.event.workflow_run.head_repository.full_name == github.repository }}
+    # 라벨 없이 `self-hosted` 로만 고르므로, 등록이 남은 다른 러너가 켜지면 그쪽이 이 잡을
+    # 집을 수 있다. 아래 "운영 러너 확인" 단계가 nexus-f1 이 아니면 바로 멈춘다.
+    # GitHub 에서 러너에 `nexus-f1` 라벨을 붙인 뒤에는 `[self-hosted, nexus-f1]` 로 좁힌다
+    # (라벨이 없는 상태에서 먼저 바꾸면 잡이 러너를 못 찾아 배포가 멈춘다).
     runs-on: self-hosted
     # 이미지 pull 이 대부분을 차지한다. GHCR 이 느린 날엔 api+web 를 받는 데만 15분이 걸렸다(2026-10-23,
     # 그때 제한이 15분이라 롤아웃 전에 취소됐다). pull 단계에 따로 25분 제한을 두고 전체는 40분으로 잡는다.
     timeout-minutes: 40
     env:
       NEXUS_ENV_FILE: /home/haru/projects/nexus/.env.production
+      # 운영 클론 — compose 의 기준 폴더이자 cron·systemd 가 스크립트를 읽는 곳
+      OPS_CLONE: /home/haru/projects/nexus
+      # 이 잡이 돌아도 되는 러너 이름
+      DEPLOY_RUNNER: nexus-f1
       IMAGE_TAG: ${{ github.event.workflow_run.head_sha }}
       # 디스크 사용률이 이 값을 넘으면 배포 중단. 90% 면 약 5~10GB 여유 남는 시점.
       DISK_USAGE_LIMIT: 90
 
     steps:
+      # 다른 호스트의 러너가 이 잡을 집었으면 아무것도 하기 전에 멈춘다. 맨 아래 정리 단계는
+      # `always()` 라서 앞 단계가 실패해도 도는데, 이 단계가 통과했을 때만 돌게 묶어 두었다
+      # (엉뚱한 호스트의 이미지·컨테이너를 지우지 않게).
+      - name: 운영 러너 확인
+        id: runner
+        run: |
+          if [ "$RUNNER_NAME" != "$DEPLOY_RUNNER" ]; then
+            echo "::error::이 잡은 $DEPLOY_RUNNER 러너에서만 돈다 (지금: $RUNNER_NAME)"
+            exit 1
+          fi
+          echo "러너: $RUNNER_NAME"
+
       - name: 코드 체크아웃
         uses: actions/checkout@v6
         with:
           ref: ${{ github.event.workflow_run.head_sha }}
 
-      - name: Sync WSL recovery configuration
+      # 운영 클론을 배포하는 커밋에 맞춘다(git 은 건드리지 않고 파일만 놓는다).
+      #
+      # - compose·nginx 설정: 아래 롤아웃이 이 사본을 기준으로 돈다. 예전에는 러너 작업
+      #   폴더(_work)의 파일을 nginx 에 마운트해서, 러너를 다시 깔거나 _work 를 비운 뒤
+      #   nginx 가 재시작하면 Docker 가 그 자리에 빈 폴더를 만들어 nginx 가 뜨지 못했다.
+      # - scripts/ops: cron 이 실행하는 것은 이 클론의 스크립트다. 배포가 맞춰 주지 않아
+      #   스키마는 올라가는데 백업 스크립트는 낡은 채로 돌았다.
+      # - systemd·oom-alert: 설치는 sudo 가 필요해 사람이 하지만 원본은 최신으로 둔다.
+      #
+      # `install` 은 파일을 새로 만들어 바꿔 놓는다(덮어쓰지 않는다). 그 순간 돌고 있는
+      # 스크립트는 읽던 옛 파일을 끝까지 읽는다.
+      # crontab 줄 자체가 바뀐 경우에는 F1 에서 `scripts/ops/install-cron.sh` 를 한 번 돌린다.
+      - name: 운영 클론 동기화
         run: |
-          install -d /home/haru/projects/nexus/nginx
-          install -m 0644 docker-compose.prod.yml /home/haru/projects/nexus/docker-compose.prod.yml
-          install -m 0644 nginx/nginx.conf /home/haru/projects/nexus/nginx/nginx.conf
+          set -euo pipefail
+          install -d "$OPS_CLONE/nginx" "$OPS_CLONE/scripts/ops" "$OPS_CLONE/systemd"
+          install -m 0644 docker-compose.prod.yml "$OPS_CLONE/docker-compose.prod.yml"
+          install -m 0644 nginx/nginx.conf "$OPS_CLONE/nginx/nginx.conf"
+
+          # 실행 비트는 저장소에 적힌 그대로 옮긴다
+          sync_file() {
+            install -m "$(stat -c '%a' "$1")" "$1" "$2"
+          }
+          for file in scripts/ops/*; do
+            [ -f "$file" ] && sync_file "$file" "$OPS_CLONE/scripts/ops/$(basename "$file")"
+          done
+          for file in scripts/oom-alert.sh scripts/install-nexus-systemd.sh; do
+            sync_file "$file" "$OPS_CLONE/$file"
+          done
+          for file in systemd/*; do
+            [ -f "$file" ] && sync_file "$file" "$OPS_CLONE/systemd/$(basename "$file")"
+          done
+          echo "운영 클론 동기화 완료: $(ls "$OPS_CLONE/scripts/ops" | wc -l)개 ops 파일"
 
       # 배포 전 디스크 게이트 — 디스크 풀로 CD 자체가 죽는 사고 방지.
       # 한도 초과 시 배포를 abort 하고, 정리 명령을 에러 메시지에 노출.
@@ -212,13 +260,15 @@ jobs:
       - name: 최신 이미지 pull
         timeout-minutes: 25
         run: |
-          docker compose -f docker-compose.prod.yml --env-file /home/haru/projects/nexus/.env.production pull api web nginx cloudflared
+          docker compose --project-directory "$OPS_CLONE" -f "$OPS_CLONE/docker-compose.prod.yml" --env-file "$NEXUS_ENV_FILE" pull api web nginx cloudflared
 
       - name: 단계별 롤아웃
         id: rollout
         run: |
           set -euo pipefail
-          COMPOSE="docker compose -f docker-compose.prod.yml --env-file /home/haru/projects/nexus/.env.production"
+          # 운영 클론을 기준 폴더로 쓴다 — nginx 설정 마운트의 원본이 운영 클론이 되고,
+          # 사람이 운영 클론에서 치는 compose 명령·systemd 복구와 같은 설정으로 본다.
+          COMPOSE="docker compose --project-directory $OPS_CLONE -f $OPS_CLONE/docker-compose.prod.yml --env-file $NEXUS_ENV_FILE"
 
           wait_for_health() {
             local container="$1"
@@ -271,21 +321,29 @@ jobs:
           $COMPOSE up -d --no-deps web
           wait_for_health nexus-web 180
 
-          # actions/checkout은 파일을 새 inode로 교체할 수 있다. 이 경우 기존 bind mount는
-          # 이전 inode를 계속 가리키므로, 설정 해시가 다를 때만 nginx를 강제 재생성한다.
-          CHECKOUT_NGINX_HASH=$(sha256sum nginx/nginx.conf | awk '{print $1}')
+          # 동기화 단계는 설정 파일을 새 파일(새 inode)로 바꿔 놓는다. 기존 bind mount 는
+          # 이전 inode 를 계속 가리키므로, 설정 해시가 다를 때만 nginx 를 강제 재생성한다.
+          CHECKOUT_NGINX_HASH=$(sha256sum "$OPS_CLONE/nginx/nginx.conf" | awk '{print $1}')
           RUNNING_NGINX_HASH=""
+          NGINX_ID_BEFORE=""
           if docker container inspect nexus-nginx > /dev/null 2>&1; then
-            RUNNING_NGINX_HASH=$($COMPOSE exec -T nginx sha256sum /etc/nginx/nginx.conf | awk '{print $1}')
+            NGINX_ID_BEFORE=$(docker container inspect -f '{{.Id}}' nexus-nginx)
+            # 죽어 있거나 설정을 못 읽는 컨테이너면 빈 값 → 아래에서 재생성한다
+            RUNNING_NGINX_HASH=$($COMPOSE exec -T nginx sha256sum /etc/nginx/nginx.conf | awk '{print $1}' || true)
           fi
 
-          NGINX_RECREATED=0
           if [ "$CHECKOUT_NGINX_HASH" != "$RUNNING_NGINX_HASH" ]; then
             echo "nginx.conf 변경 감지 — nginx 컨테이너 재생성"
             $COMPOSE up -d --no-deps --force-recreate nginx
-            NGINX_RECREATED=1
           else
             $COMPOSE up -d --no-deps nginx
+          fi
+
+          # 강제로 재생성하지 않았어도 compose 가 스스로 재생성하는 경우가 있다(nginx 이미지가
+          # 새로 받아졌을 때, 마운트 원본 경로가 바뀌었을 때). 컨테이너 ID 로 판단한다.
+          NGINX_RECREATED=0
+          if [ "$(docker container inspect -f '{{.Id}}' nexus-nginx)" != "$NGINX_ID_BEFORE" ]; then
+            NGINX_RECREATED=1
           fi
 
           wait_for_health nexus-nginx 60
@@ -304,7 +362,7 @@ jobs:
 
           wait_for_http http://127.0.0.1:4000/api/health 60
 
-          APP_URL=$(grep -m1 '^APP_URL=' /home/haru/projects/nexus/.env.production | cut -d= -f2-)
+          APP_URL=$(grep -m1 '^APP_URL=' "$NEXUS_ENV_FILE" | cut -d= -f2-)
           if [ -z "$APP_URL" ]; then
             echo "::error::APP_URL is missing from .env.production"
             exit 1
@@ -345,7 +403,7 @@ jobs:
       # - builder prune: BuildKit 빌드 캐시. 운영 서버에선 빌드 안 하지만 잔재/오염 방지 안전망.
       # - container prune: 종료된 컨테이너 흔적.
       - name: 미사용 리소스 정리
-        if: always()
+        if: always() && steps.runner.outcome == 'success'
         run: |
           echo "=== 정리 전 ==="
           docker system df
