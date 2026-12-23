@@ -35,7 +35,11 @@ export class DiscordStrategy extends PassportStrategy(Strategy, "discord") {
       const result = await this.authService.validateOAuthUser({
         provider: "discord",
         providerId: profile.id,
-        email: profile.email,
+        // 디스코드에서 인증을 마친 이메일만 쓴다. 디스코드는 인증하지 않은 주소도
+        // `verified: false` 와 함께 그대로 내려주는데, 이 값으로 기존 계정을 찾아
+        // 연결하면 남의 주소를 적어 넣기만 한 사람이 그 계정에 로그인된다.
+        // 인증 안 된 주소는 저장도 하지 않는다 — 계정은 providerId 로 찾는다.
+        email: profile.verified === true ? profile.email : undefined,
         // global_name(표시 이름)이 있으면 우선 사용, 없으면 username 사용
         username:
           (profile as any).global_name ||
