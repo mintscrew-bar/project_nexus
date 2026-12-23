@@ -6,11 +6,46 @@ import {
 } from "@nestjs/common";
 import { StreamerPlatform } from "@nexus/database";
 import { randomBytes } from "crypto";
-import { PrismaService } from "../prisma/prisma.service";
+import {
+  PrismaService,
+  type NexusTransactionClient,
+} from "../prisma/prisma.service";
 import { LiveProviderRegistry } from "./providers/live-provider.registry";
 
 /** 인증 코드 유효 시간(분) */
 const CODE_TTL_MINUTES = 30;
+
+/** Prisma 유니크 제약 위반(P2002)인가 */
+export function isUniqueViolation(error: unknown): boolean {
+  return (error as { code?: string } | null)?.code === "P2002";
+}
+
+/**
+ * 이 채널 ID 를 쥐고 있는 "다른 계정의 미인증" 프로필에서 채널 ID 를 비운다.
+ *
+ * 소유를 확인받은 쪽(코드 대조·OAuth)이 확정 직전에 부른다. 미인증 신청은 아무 권리가
+ * 없다 — 남의 채널 주소로 코드만 발급받아 둔 계정이 진짜 스트리머의 인증을 막으면 안 된다.
+ */
+export async function releaseUnverifiedChannelClaims(
+  tx: Pick<NexusTransactionClient, "streamerProfile">,
+  platform: StreamerPlatform,
+  channelId: string,
+  ownerUserId: string,
+): Promise<void> {
+  await tx.streamerProfile.updateMany({
+    where: {
+      platform,
+      channelId,
+      verifiedAt: null,
+      NOT: { userId: ownerUserId },
+    },
+    data: {
+      channelId: null,
+      verificationCode: null,
+      verificationExpiresAt: null,
+    },
+  });
+}
 
 /**
  * 채널 소유권 검증.
@@ -74,14 +109,34 @@ export class StreamerVerificationService {
     const code = `NEXUS-${randomBytes(4).toString("hex").toUpperCase()}`;
     const expiresAt = new Date(Date.now() + CODE_TTL_MINUTES * 60 * 1000);
 
-    await this.prisma.streamerProfile.update({
-      where: { id: profile.id },
-      data: {
-        channelId,
-        verificationCode: code,
-        verificationExpiresAt: expiresAt,
-      },
+    // 코드 발급은 "이 채널을 인증하겠다"는 신청일 뿐 소유 확인이 아니다. 그런데
+    // channelId 는 (platform, channelId) 유니크라, 예전처럼 여기서 무조건 적으면
+    // 아무나 남의 채널 주소로 코드를 발급받아 그 채널 ID 를 선점할 수 있었다 — 진짜
+    // 스트리머는 유니크 충돌로 코드조차 못 받았다(2026-12 전수 점검 M-B3).
+    // 그래서 비어 있을 때만 적는다. 다른 미인증 계정이 쥐고 있으면 내 쪽은 비워 두고,
+    // 인증에 성공한 쪽이 confirm 에서 가져간다.
+    const heldByOther = await this.prisma.streamerProfile.findFirst({
+      where: { platform, channelId, NOT: { userId } },
+      select: { id: true },
     });
+
+    try {
+      await this.prisma.streamerProfile.update({
+        where: { id: profile.id },
+        data: {
+          ...(heldByOther ? {} : { channelId }),
+          verificationCode: code,
+          verificationExpiresAt: expiresAt,
+        },
+      });
+    } catch (error) {
+      // 위 조회와 이 쓰기 사이에 다른 계정이 같은 채널을 적었다 — 채널 ID 없이 코드만 둔다
+      if (!isUniqueViolation(error)) throw error;
+      await this.prisma.streamerProfile.update({
+        where: { id: profile.id },
+        data: { verificationCode: code, verificationExpiresAt: expiresAt },
+      });
+    }
 
     return {
       code,
@@ -103,7 +158,7 @@ export class StreamerVerificationService {
     if (!profile) {
       throw new NotFoundException("먼저 방송 채널을 등록해주세요.");
     }
-    if (!profile.verificationCode || !profile.channelId) {
+    if (!profile.verificationCode) {
       throw new BadRequestException("인증 코드를 먼저 발급받아주세요.");
     }
     if (
@@ -122,7 +177,17 @@ export class StreamerVerificationService {
       );
     }
 
-    const identity = await provider.fetchIdentity(profile.channelId);
+    // 발급 때 다른 미인증 계정이 이 채널 ID 를 쥐고 있었으면 내 행에는 비어 있다.
+    // 등록한 채널 주소에서 다시 읽는다 — 확인 대상은 언제나 "내가 등록한 주소의 채널"이다.
+    const channelId =
+      profile.channelId ?? provider.parseChannelId(profile.channelUrl);
+    if (!channelId) {
+      throw new BadRequestException(
+        "채널 주소 형식을 확인해주세요. 채널 홈 주소를 그대로 넣어야 합니다.",
+      );
+    }
+
+    const identity = await provider.fetchIdentity(channelId);
     if (!identity) {
       throw new BadRequestException(
         "채널 정보를 불러오지 못했습니다. 잠시 후 다시 시도해주세요.",
@@ -144,17 +209,42 @@ export class StreamerVerificationService {
       );
     }
 
-    const verified = await this.prisma.streamerProfile.update({
-      where: { id: profile.id },
-      data: {
-        verifiedAt: new Date(),
-        verificationCode: null,
-        verificationExpiresAt: null,
-        channelName: identity.channelName ?? profile.channelName,
-        channelImageUrl: identity.channelImageUrl,
-        followerCount: identity.followerCount,
-      },
-    });
+    // 채널 소개글에 코드를 넣을 수 있는 사람만 여기까지 온다 = 소유 확인 끝.
+    // 이 채널 ID 를 쥔 다른 미인증 계정이 있으면 비우고 내 것으로 확정한다.
+    let verified;
+    try {
+      verified = await this.prisma.$transaction(async (tx) => {
+        const taken = await tx.streamerProfile.findFirst({
+          where: {
+            platform,
+            channelId,
+            verifiedAt: { not: null },
+            NOT: { userId },
+          },
+          select: { id: true },
+        });
+        if (taken) {
+          throw new BadRequestException("이미 다른 계정이 인증한 채널입니다.");
+        }
+        await releaseUnverifiedChannelClaims(tx, platform, channelId, userId);
+        return tx.streamerProfile.update({
+          where: { id: profile.id },
+          data: {
+            channelId,
+            verifiedAt: new Date(),
+            verificationCode: null,
+            verificationExpiresAt: null,
+            channelName: identity.channelName ?? profile.channelName,
+            channelImageUrl: identity.channelImageUrl,
+            followerCount: identity.followerCount,
+          },
+        });
+      });
+    } catch (error) {
+      // 같은 채널을 두 계정이 동시에 확정하려 한 경우
+      if (!isUniqueViolation(error)) throw error;
+      throw new BadRequestException("이미 다른 계정이 인증한 채널입니다.");
+    }
 
     this.logger.log(`채널 인증 완료: ${userId} · ${platform}`);
 

@@ -22,6 +22,8 @@ describe("ChzzkOAuthService", () => {
     streamerProfile: {
       findFirst: jest.fn(),
       upsert: jest.fn(),
+      // 확정 직전에 다른 미인증 계정의 채널 ID 를 비운다 (M-B3)
+      updateMany: jest.fn(),
     },
   };
   const redis = {
@@ -69,6 +71,20 @@ describe("ChzzkOAuthService", () => {
     await service.completeAuthorization("code", "state", "state");
 
     expect(redis.getdel).toHaveBeenCalledWith("streamer:chzzk-oauth:state");
+    // OAuth 로 소유가 확인된 채널을 쥔 다른 미인증 신청은 비운다
+    expect(prisma.streamerProfile.updateMany).toHaveBeenCalledWith({
+      where: {
+        platform: "CHZZK",
+        channelId: "channel-1",
+        verifiedAt: null,
+        NOT: { userId: "user-1" },
+      },
+      data: {
+        channelId: null,
+        verificationCode: null,
+        verificationExpiresAt: null,
+      },
+    });
     expect(mockedAxios.get).toHaveBeenCalledWith(
       "https://openapi.chzzk.naver.com/open/v1/users/me",
       expect.objectContaining({

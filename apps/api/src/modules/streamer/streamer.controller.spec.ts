@@ -23,7 +23,17 @@ describe("StreamerController", () => {
   });
 
   it("reads the user id from the JWT subject", () => {
-    for (const method of ["issueCode", "confirm", "startChzzkOAuth"]) {
+    // 팔로우·목록·페이지도 포함한다 — 예전에 JWT 에 없는 `id` 를 읽어 늘 undefined 였다
+    // (2026-12 전수 점검 M-B4)
+    for (const method of [
+      "issueCode",
+      "confirm",
+      "startChzzkOAuth",
+      "follow",
+      "unfollow",
+      "list",
+      "page",
+    ]) {
       const metadata = Reflect.getMetadata(
         ROUTE_ARGS_METADATA,
         StreamerController,
@@ -32,6 +42,9 @@ describe("StreamerController", () => {
 
       expect(Object.values(metadata).some(({ data }) => data === "sub")).toBe(
         true,
+      );
+      expect(Object.values(metadata).some(({ data }) => data === "id")).toBe(
+        false,
       );
     }
   });

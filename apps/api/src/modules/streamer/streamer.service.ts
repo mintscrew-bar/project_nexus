@@ -3,6 +3,7 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  UnauthorizedException,
 } from "@nestjs/common";
 import { GameTitle, Prisma, StreamerPlatform } from "@nexus/database";
 import { PrismaService } from "../prisma/prisma.service";
@@ -551,6 +552,7 @@ export class StreamerService {
   // ── 팔로우 ────────────────────────────────────────────────────────────
 
   async follow(followerId: string, streamerId: string): Promise<void> {
+    if (!followerId) throw new UnauthorizedException();
     if (followerId === streamerId) {
       throw new BadRequestException("본인을 팔로우할 수 없습니다.");
     }
@@ -571,6 +573,10 @@ export class StreamerService {
   }
 
   async unfollow(followerId: string, streamerId: string): Promise<void> {
+    // followerId 가 비면 Prisma 는 그 조건을 "없는 것"으로 보고 이 스트리머의 팔로워를
+    // 전부 지운다. 컨트롤러가 JWT 에 없는 키(`id`)를 읽어 늘 undefined 를 넘기던 때가
+    // 있었다(2026-12 전수 점검 M-B4) — 값이 없으면 아무것도 지우지 않는다.
+    if (!followerId) throw new UnauthorizedException();
     await this.prisma.streamerFollow.deleteMany({
       where: { followerId, streamerId },
     });

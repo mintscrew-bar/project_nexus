@@ -12,6 +12,7 @@ import { randomBytes, timingSafeEqual } from "crypto";
 import type { CookieOptions } from "express";
 import { PrismaService } from "../prisma/prisma.service";
 import { RedisService } from "../redis/redis.service";
+import { releaseUnverifiedChannelClaims } from "./streamer-verification.service";
 
 const CHZZK_AUTH_URL = "https://chzzk.naver.com/account-interlock";
 const CHZZK_API_URL = "https://openapi.chzzk.naver.com";
@@ -172,6 +173,15 @@ export class ChzzkOAuthService {
       if (taken) {
         throw new BadRequestException("이미 다른 계정이 인증한 채널입니다.");
       }
+
+      // OAuth 로 소유가 확인됐다. 이 채널 ID 를 쥔 다른 미인증 계정이 있으면 비운다 —
+      // 안 그러면 유니크 충돌로 진짜 스트리머의 인증이 막힌다(2026-12 전수 점검 M-B3).
+      await releaseUnverifiedChannelClaims(
+        this.prisma,
+        StreamerPlatform.CHZZK,
+        channel.channelId,
+        userId,
+      );
 
       const profile = await this.prisma.streamerProfile.upsert({
         where: {
