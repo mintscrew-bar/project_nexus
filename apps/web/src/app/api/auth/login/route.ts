@@ -1,16 +1,19 @@
-import { NextRequest, NextResponse } from 'next/server';
-import { REFRESH_SESSION_MAX_AGE_SECONDS } from '@nexus/types';
+import { NextRequest, NextResponse } from "next/server";
+import { clientIpHeaders } from "@/lib/forward-client-ip";
+import { REFRESH_SESSION_MAX_AGE_SECONDS } from "@nexus/types";
 
-const API_URL = process.env.API_URL || 'http://localhost:4000';
+const API_URL = process.env.API_URL || "http://localhost:4000";
 
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
 
     const backendResponse = await fetch(`${API_URL}/api/auth/login`, {
-      method: 'POST',
+      method: "POST",
       headers: {
-        'Content-Type': 'application/json',
+        // 원래 클라이언트 IP 를 API 에 알린다 (lib/forward-client-ip 참고)
+        ...clientIpHeaders(request),
+        "Content-Type": "application/json",
       },
       body: JSON.stringify(body),
     });
@@ -22,7 +25,7 @@ export async function POST(request: NextRequest) {
     }
 
     // Get the encrypted refresh cookie value from the backend's Set-Cookie header
-    const setCookieHeader = backendResponse.headers.get('set-cookie');
+    const setCookieHeader = backendResponse.headers.get("set-cookie");
     let refreshCookieValue: string | null = null;
 
     if (setCookieHeader) {
@@ -36,21 +39,21 @@ export async function POST(request: NextRequest) {
 
     // Set the encrypted refresh cookie on the frontend domain
     if (refreshCookieValue) {
-      response.cookies.set('refresh_token', refreshCookieValue, {
+      response.cookies.set("refresh_token", refreshCookieValue, {
         httpOnly: true,
-        secure: process.env.NODE_ENV === 'production',
-        sameSite: 'lax',
+        secure: process.env.NODE_ENV === "production",
+        sameSite: "lax",
         maxAge: REFRESH_SESSION_MAX_AGE_SECONDS,
-        path: '/api/auth',
+        path: "/api/auth",
       });
     }
 
     return response;
   } catch (error) {
-    console.error('Login error:', error);
+    console.error("Login error:", error);
     return NextResponse.json(
-      { message: 'Internal server error' },
-      { status: 500 }
+      { message: "Internal server error" },
+      { status: 500 },
     );
   }
 }

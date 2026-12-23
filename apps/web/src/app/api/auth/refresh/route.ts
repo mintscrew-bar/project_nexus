@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { clientIpHeaders } from "@/lib/forward-client-ip";
 import { REFRESH_SESSION_MAX_AGE_SECONDS } from "@nexus/types";
 
 const API_URL = process.env.API_URL || "http://localhost:4000";
@@ -15,6 +16,8 @@ export async function POST(request: NextRequest) {
     const backendResponse = await fetch(`${API_URL}/api/auth/refresh`, {
       method: "POST",
       headers: {
+        // 원래 클라이언트 IP 를 API 에 알린다 (lib/forward-client-ip 참고)
+        ...clientIpHeaders(request),
         "Content-Type": "application/json",
         Cookie: `refresh_token=${refreshCookieValue}`,
       },
