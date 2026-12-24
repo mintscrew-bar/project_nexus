@@ -58,6 +58,21 @@ jobs:
         with:
           ref: ${{ github.event.workflow_run.head_sha }}
 
+      # 배포는 CI 가 끝난 순서대로 돈다. 뒤 커밋의 CI 가 먼저 끝나면 앞 커밋이 나중에 덮어써
+      # 운영이 한 단계 옛 버전에 머문다(둘 다 초록색이라 알림도 없다 — 전수 점검 O-M6).
+      # 이미 더 새 커밋이 배포돼 있으면 아래 단계를 전부 건너뛴다(잡은 성공으로 끝난다).
+      # 직전에 배포된 SHA(prev_tag)도 여기서 읽어 둔다 — 조금 뒤 .env.production 을 새로
+      # 쓰면 사라지고, 롤아웃이 실패했을 때 되돌릴 버전이 이것이다.
+      # `concurrency` 를 쓰지 않는 이유는 scripts/deploy/deploy-order.sh 머리말 참고.
+      - name: 배포 순서 확인
+        id: order
+        run: |
+          bash scripts/deploy/deploy-order.sh "$IMAGE_TAG" "$NEXUS_ENV_FILE" >> "$GITHUB_OUTPUT"
+          grep -E '^(prev_tag|proceed)=' "$GITHUB_OUTPUT" | tail -2
+          if grep -q '^proceed=false' "$GITHUB_OUTPUT"; then
+            echo "::notice::이미 더 새 커밋이 배포돼 있어 ${IMAGE_TAG:0:7} 배포를 건너뜁니다"
+          fi
+
       # 운영 클론을 배포하는 커밋에 맞춘다(git 은 건드리지 않고 파일만 놓는다).
       #
       # - compose·nginx 설정: 아래 롤아웃이 이 사본을 기준으로 돈다. 예전에는 러너 작업
@@ -71,6 +86,7 @@ jobs:
       # 스크립트는 읽던 옛 파일을 끝까지 읽는다.
       # crontab 줄 자체가 바뀐 경우에는 F1 에서 `scripts/ops/install-cron.sh` 를 한 번 돌린다.
       - name: 운영 클론 동기화
+        if: steps.order.outputs.proceed == 'true'
         run: |
           set -euo pipefail
           install -d "$OPS_CLONE/nginx" "$OPS_CLONE/scripts/ops" "$OPS_CLONE/systemd"
@@ -95,6 +111,7 @@ jobs:
       # 배포 전 디스크 게이트 — 디스크 풀로 CD 자체가 죽는 사고 방지.
       # 한도 초과 시 배포를 abort 하고, 정리 명령을 에러 메시지에 노출.
       - name: 디스크 여유 체크 (배포 전 게이트)
+        if: steps.order.outputs.proceed == 'true'
         run: |
           USAGE=$(df --output=pcent / | tail -1 | tr -dc '0-9')
           echo "현재 / 사용률: ${USAGE}% (한도: ${DISK_USAGE_LIMIT}%)"
@@ -107,6 +124,7 @@ jobs:
 
       # GitHub Secrets → .env.production 자동 생성. 서버 이전 시 파일 복사 불필요.
       - name: .env.production 생성
+        if: steps.order.outputs.proceed == 'true'
         run: |
           umask 077
           cat > /home/haru/projects/nexus/.env.production << 'EOF'
@@ -183,6 +201,7 @@ jobs:
       # 서버를 새로 깔아도 러너만 다시 등록해 CD 를 한 번 돌리면 웹훅·R2 오프사이트 백업 설정이 돌아온다.
       # 롤아웃보다 앞에 둔다 — 롤아웃이 실패해도 백업 설정은 먼저 깔려 있어야 R2 에서 복원할 수 있다.
       - name: nexus-ops.env 생성
+        if: steps.order.outputs.proceed == 'true'
         env:
           OPS_WEBHOOK: ${{ secrets.NEXUS_OPS_WEBHOOK }}
           R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
@@ -253,17 +272,20 @@ jobs:
 
       # GHCR private 패키지 pull 권한. public 으로 바꾸면 이 단계는 생략 가능.
       - name: GHCR 로그인
+        if: steps.order.outputs.proceed == 'true'
         run: |
           echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u ${{ github.actor }} --password-stdin
 
       # 운영 서버에서는 더 이상 빌드하지 않음 — compose 전체 서비스를 pull 해 sidecar drift 방지.
       # 롤아웃 전에 이미지를 다 받아 둔다. 여기서 실패하면 운영 컨테이너는 손대지 않은 상태다.
       - name: 최신 이미지 pull
+        if: steps.order.outputs.proceed == 'true'
         timeout-minutes: 25
         run: |
           docker compose --project-directory "$OPS_CLONE" -f "$OPS_CLONE/docker-compose.prod.yml" --env-file "$NEXUS_ENV_FILE" pull api web nginx cloudflared
 
       - name: 단계별 롤아웃
+        if: steps.order.outputs.proceed == 'true'
         id: rollout
         run: |
           set -euo pipefail
@@ -370,6 +392,40 @@ jobs:
           fi
           wait_for_http "${APP_URL%/}/api/health" 120
 
+      # 롤아웃에 들어가기 전에(디스크 게이트·이미지 pull 등) 멈췄으면 운영 컨테이너는 직전
+      # 버전 그대로다. 그런데 .env.production 의 IMAGE_TAG 는 이미 새 SHA 라, 그대로 두면
+      # 재부팅 복구가 받지도 못한 이미지를 띄우려 하고 위 순서 확인도 틀린 값을 본다.
+      # 기록만 직전 SHA 로 되돌린다(컨테이너는 건드리지 않는다).
+      - name: 배포 기록 되돌리기 (롤아웃 전에 멈춤)
+        if: >-
+          ${{ (failure() || cancelled())
+          && steps.order.outputs.proceed == 'true'
+          && !contains(fromJSON('["success","failure","cancelled"]'), steps.rollout.outcome)
+          && steps.order.outputs.prev_tag != '' }}
+        env:
+          PREV_TAG: ${{ steps.order.outputs.prev_tag }}
+        run: |
+          bash scripts/deploy/rollback.sh "$PREV_TAG" "$NEXUS_ENV_FILE" "$OPS_CLONE" tag-only
+
+      # 롤아웃이 도중에 실패하거나 취소되면 api·web 을 직전에 배포된 이미지로 되돌린다.
+      # 예전에는 자동 되돌리기가 없어 실패한 버전이 그대로 남았다(전수 점검 O-M5).
+      # DB 마이그레이션과 nginx·compose 설정은 되돌리지 않는다 — scripts/deploy/rollback.sh 참고.
+      # 직전 기록이 없거나(첫 배포) 같은 커밋의 재실행이면 되돌릴 것이 없어 건너뛴다.
+      - name: 직전 버전으로 되돌리기
+        id: rollback
+        if: >-
+          ${{ (failure() || cancelled())
+          && contains(fromJSON('["failure","cancelled"]'), steps.rollout.outcome)
+          && steps.order.outputs.prev_tag != ''
+          && steps.order.outputs.prev_tag != github.event.workflow_run.head_sha }}
+        timeout-minutes: 10
+        env:
+          PREV_TAG: ${{ steps.order.outputs.prev_tag }}
+        run: |
+          bash scripts/deploy/rollback.sh "$PREV_TAG" "$NEXUS_ENV_FILE" "$OPS_CLONE"
+          curl -fsS http://127.0.0.1:4000/api/health > /dev/null
+          echo "되돌린 버전의 API 가 응답한다"
+
       # 배포 실패를 사용자 502 신고보다 먼저 알기 위한 알림.
       # 웹훅 시크릿이 없으면 조용히 건너뛴다 — 알림 설정 누락이 배포를 깨면 안 된다.
       # 시간 초과로 job 이 취소된 경우도 알린다 — failure() 만 보면 cancelled 는 조용히 지나간다
@@ -381,6 +437,8 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           # 롤아웃 단계에 들어가기 전에 멈췄으면 운영 컨테이너는 이전 버전 그대로다
           ROLLOUT_OUTCOME: ${{ steps.rollout.outcome }}
+          ROLLBACK_OUTCOME: ${{ steps.rollback.outcome }}
+          PREV_TAG: ${{ steps.order.outputs.prev_tag }}
           JOB_STATUS: ${{ job.status }}
         run: |
           if [ -z "$WEBHOOK" ]; then
@@ -389,28 +447,41 @@ jobs:
           fi
           if [ "$ROLLOUT_OUTCOME" = "skipped" ] || [ -z "$ROLLOUT_OUTCOME" ]; then
             IMPACT="롤아웃 전에 멈춰서 운영은 이전 버전 그대로입니다. 이번 커밋은 배포되지 않았습니다."
+          elif [ "$ROLLBACK_OUTCOME" = "success" ]; then
+            IMPACT="롤아웃 도중 실패해 직전 버전(${PREV_TAG:0:7})으로 되돌렸습니다. 사이트는 직전 버전으로 돌고 있습니다. DB 마이그레이션이 있었다면 그것은 되돌려지지 않았습니다."
+          elif [ "$ROLLBACK_OUTCOME" = "failure" ] || [ "$ROLLBACK_OUTCOME" = "cancelled" ]; then
+            IMPACT="롤아웃 도중 실패했고 직전 버전(${PREV_TAG:0:7})으로 되돌리기도 실패했습니다 — 사이트가 내려갔을 수 있습니다."
           else
-            IMPACT="롤아웃 도중 실패 — 사이트가 내려갔을 수 있습니다."
+            IMPACT="롤아웃 도중 실패 — 사이트가 내려갔을 수 있습니다(되돌릴 직전 버전 기록이 없습니다)."
           fi
           [ "$JOB_STATUS" = "cancelled" ] && TITLE="NEXUS 배포 취소(시간 초과 등)" || TITLE="NEXUS 배포 실패"
-          # sha·URL·고정 문구만 넣으므로 JSON 이스케이프가 필요한 문자는 들어오지 않는다.
+          # sha·URL·고정 문구만 넣으므로 JSON 이스케이프가 필요한 문자는 들어오지 않는다
+          # (PREV_TAG 는 deploy-order.sh 가 16진수 40자만 통과시킨다).
           printf '{"content":"🚨 **%s** — %s\\n커밋: `%s`\\n로그: %s"}' \
             "$TITLE" "$IMPACT" "${IMAGE_TAG:0:7}" "$RUN_URL" \
             | curl -fsS -X POST -H "Content-Type: application/json" -d @- "$WEBHOOK" \
             || echo "알림 전송 실패(비치명)"
 
-      # 강화된 정리. 배포 성공/실패와 무관하게 항상 실행.
-      # - image -a: 컨테이너가 안 쓰는 모든 image (옛 SHA 포함). 실행 중 컨테이너 image 는 자동 보호.
+      # 정리. 러너 확인이 통과했으면 배포 성공/실패와 무관하게 돈다.
+      # - 성공: 컨테이너가 안 쓰는 이미지를 전부 지운다(옛 SHA 포함. 실행 중인 것은 자동 보호).
+      # - 실패·취소: 이미지와 컨테이너를 지우지 않는다. 예전에는 실패해도 `image prune -a` 가
+      #   돌아 되돌릴 직전 정상 이미지를 지웠다(전수 점검 O-M5). 죽은 새 컨테이너도 원인을
+      #   볼 수 있게 남긴다. 다음에 성공한 배포가 한꺼번에 치운다.
       # - builder prune: BuildKit 빌드 캐시. 운영 서버에선 빌드 안 하지만 잔재/오염 방지 안전망.
-      # - container prune: 종료된 컨테이너 흔적.
       - name: 미사용 리소스 정리
         if: always() && steps.runner.outcome == 'success'
+        env:
+          JOB_STATUS: ${{ job.status }}
         run: |
           echo "=== 정리 전 ==="
           docker system df
-          docker image prune -a -f
+          if [ "$JOB_STATUS" = "success" ]; then
+            docker image prune -a -f
+            docker container prune -f
+          else
+            echo "배포가 성공하지 않았다($JOB_STATUS) — 되돌리기·원인 확인에 필요한 이미지와 컨테이너는 남긴다"
+          fi
           docker builder prune -a -f || true
-          docker container prune -f
           echo "=== 정리 후 ==="
           docker system df
           df -h /
