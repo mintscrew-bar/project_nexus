@@ -105,8 +105,8 @@ if [[ $exit_code -eq 137 ]]; then
                1) 불필요한 dev 프로세스를 정리한다 (전체 대신 --filter 로 한 앱만)
                2) 그래도 모자라면 상한을 올린다:
                     NEXUS_DEV_MEM_MAX=8G pnpm dev
-               3) 상한을 올릴 여유가 없으면 .wslconfig의 memory를 키운다
-                  (docs/setup/OPERATIONS_RECOVERY.md 참고)
+               3) 상한을 올릴 여유가 없으면 기기 메모리를 늘린다(WSL 이면 .wslconfig 의 memory)
+                  (docs/setup/OPERATIONS_RECOVERY.md "개발 PC 의 개발 서버 상한" 참고)
 OOM_MSG
 fi
 

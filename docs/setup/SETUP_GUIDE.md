@@ -4,8 +4,8 @@
 
 | 도구                    | 버전                           |
 | ----------------------- | ------------------------------ |
-| Node.js                 | 20 이상                        |
-| pnpm                    | 8 이상 (`npm install -g pnpm`) |
+| Node.js                 | 24 이상                        |
+| pnpm                    | 10 (`corepack enable` 권장)    |
 | Docker & Docker Compose | PostgreSQL + Redis 실행용      |
 
 ### 필요한 외부 계정
@@ -175,15 +175,15 @@ pnpm --filter @nexus/web build
 project_nexus/
 ├─ apps/
 │   ├─ api/         NestJS 백엔드 (:4000, prefix /api)
-│   └─ web/         Next.js 14 프론트엔드 (:3000)
+│   └─ web/         Next.js 16 프론트엔드 (:3000)
 ├─ packages/
 │   ├─ database/    @nexus/database — Prisma 스키마 + 클라이언트
 │   └─ types/       @nexus/types — 공유 TypeScript 타입
 ├─ docs/            문서
 ├─ nginx/           nginx.conf
-├─ scripts/         서버 셋업 스크립트
+├─ scripts/         개발 서버·운영(ops)·배포(deploy) 스크립트
 ├─ .env             환경변수 (git 미추적)
-├─ docker-compose.dev.yml   개발용 (PostgreSQL + Redis)
+├─ docker-compose.dev.yml   개발용 (postgres·redis·api·web — 보통 postgres redis 만 띄운다)
 ├─ docker-compose.yml       소스에서 빌드해 한 대에서 띄워 보는 구성 (운영 아님)
 └─ docker-compose.prod.yml  운영 (GHCR 이미지 + nginx + cloudflared)
 ```

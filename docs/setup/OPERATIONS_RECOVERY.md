@@ -1,276 +1,193 @@
-# Operations Recovery
+# 운영 호스트 구조와 복구
 
-This host uses two recovery layers:
+운영 서버가 어떻게 구성돼 있고, 죽었을 때 무엇이 되살리는지를 설명한다.
+사고 중에 칠 명령은 [RECOVERY_PLAYBOOK.md](./RECOVERY_PLAYBOOK.md)에 있다.
 
-1. Windows keeps the WSL distro alive.
-2. WSL systemd restores the Nexus deployment.
+2026-12-18 에 운영을 회사 PC(Windows + WSL)에서 집의 미니PC 로 옮겼다. 이 문서는 지금 구성(F1) 기준이고,
+옛 구성에서 배운 것은 맨 아래 [부록](#부록-옛-회사-pcwsl에서-배운-것)에 남겼다.
 
-## Windows Layer
+## 운영 호스트
 
-Windows is responsible only for starting and keeping `Ubuntu-24.04` alive.
+| 항목        | 값                                                                                                             |
+| ----------- | -------------------------------------------------------------------------------------------------------------- |
+| 기기        | FIREBAT F1 미니PC — 라이젠 7 H 255, 메모리 24GB, NVMe 512GB **한 개**                                          |
+| OS          | Ubuntu Server (GUI 없음), 사용자 `haru`                                                                        |
+| 호스트 이름 | `nexus-f1` (Tailscale 이름도 같다)                                                                             |
+| 운영 클론   | `/home/haru/projects/nexus` — compose 의 기준 폴더, cron 이 스크립트를 읽는 곳                                 |
+| 환경 파일   | `/home/haru/projects/nexus/.env.production`, `~/.config/nexus-ops.env` — 둘 다 배포가 GitHub Secrets 로 만든다 |
+| 배포 러너   | GitHub Actions 셀프호스티드 러너, 이름·라벨 모두 `nexus-f1`, `~/actions-runner`                                |
+| 외부 연결   | Cloudflare Tunnel(`cloudflared` 컨테이너). 공유기 포트포워딩 없음                                              |
+| 원격 접속   | Tailscale SSH 만. 주소는 공개 저장소에 적지 않는다                                                             |
 
-- Watchdog script: `C:\Users\mango\AppData\Roaming\CodexWslKeepAlive\wsl-watchdog.ps1`
-- User login autorun: `HKCU\Software\Microsoft\Windows\CurrentVersion\Run\CodexWslWatchdog`
-- Archived startup shortcut: `C:\Users\mango\AppData\Roaming\CodexWslKeepAlive\archive\keep-wsl-ubuntu-24.04.vbs.disabled-20260806`
-- WSL keepalive process: `/home/haru/.local/bin/codex-wsl-keepalive`
-- Watchdog log: `C:\Users\mango\AppData\Roaming\CodexWslKeepAlive\wsl-watchdog.log`
-- Planned-restart script: `C:\Users\mango\AppData\Roaming\CodexWslKeepAlive\wsl-restart.ps1`
-  (source of truth: `scripts/ops/wsl-restart.ps1`; the Windows copy is what runs,
-  because the repo lives inside the VM this script shuts down)
-- Restart log: `C:\Users\mango\AppData\Roaming\CodexWslKeepAlive\wsl-restart.log`
-- Legacy Task Scheduler wrapper: `C:\scripts\start-nexus.ps1`
-- Legacy wrapper backup: `C:\scripts\start-nexus.legacy-20260730.ps1`
+없는 것: 두 번째 디스크, UPS, 원격 전원 제어. 디스크가 죽거나 정전이 길어지면 사람이 가야 한다.
 
-**The watchdog is not self-starting after a crash.** On 2026-09-21 it was found
-dead — the `HKCU\...\Run` entry was present but no `wsl-watchdog.ps1` process was
-running and its log stopped at 2026-09-17. Nothing else restarts WSL, so a bare
-`wsl --shutdown` would have left the site on Cloudflare 1033 until a human
-noticed. Check it before any planned restart:
+### F1 은 운영 전용이다
 
-```powershell
-Get-CimInstance Win32_Process -Filter "Name = 'powershell.exe'" |
-  Where-Object { $_.CommandLine -like '*wsl-watchdog.ps1*' }
-```
+개발은 다른 PC 에서 한다(운영자 결정 2026-12-24). F1 에서는 아래를 하지 않는다.
 
-Use `wsl-restart.ps1` for planned restarts rather than `wsl --shutdown` directly.
-It shuts down, starts back up, waits for the containers, verifies the public URL,
-restarts the watchdog, and reopens the Claude Code session with `/rc` so remote
-control returns:
+- `pnpm dev`, `pnpm db:push`, `pnpm install` — 저장소는 compose 파일과 스크립트를 두는 곳일 뿐이다
+- `docker build`, `docker compose ... up --build` — 이미지는 CI 가 만들고 GHCR 에서 받는다
+- `docker-compose.dev.yml` — 프로젝트 이름은 `nexus-dev` 로 갈라 놓았지만 메모리를 운영과 나눠 쓴다
+- `docker compose down` — 컨테이너를 지워 재부팅 자동 복구를 무력화한다. 서비스 하나만 다시 올린다
+- 서비스 이름 없는 `docker compose up -d` — `cloudflared` 와 `uptime-kuma` 까지 건드린다
 
-It must be launched through Task Scheduler, not `Start-Process`. Verified
-2026-09-21: a child launched by interop from inside WSL survives its parent but
-never executes its body, so the restart silently never happens. Task Scheduler
-runs under its own service and is unaffected by the VM going away.
+## 복구 계층
 
-```powershell
-$s = Join-Path $env:APPDATA 'CodexWslKeepAlive\wsl-restart.ps1'
-schtasks /Create /TN NexusWslPlannedRestart /F /SC ONCE /ST 23:59 /IT `
-  /TR "powershell.exe -NoProfile -ExecutionPolicy Bypass -File \"$s\" -ResumeSession <id>"
-schtasks /Run /TN NexusWslPlannedRestart
-```
+한 겹이다.
 
-`/IT` is required so the script can open the Claude resume window. The task
-deletes itself when it finishes.
+1. `docker.service` 가 부팅 때 뜬다(`systemctl is-enabled docker` → `enabled`).
+2. 모든 서비스가 `restart: unless-stopped` 라 Docker 가 기존 컨테이너를 그대로 다시 올린다.
 
-The watchdog runs a 60 second heartbeat. It logs only startup, recovery, errors,
-and the 12 hour full status check so the log stays readable. If WSL returns an
-HCS timeout or fails to start, it backs off for 5 minutes before retrying.
-
-Older Task Scheduler entries:
-
-- `NexusAutoStart`: disabled. Its target script is a compatibility wrapper if
-  it is ever re-enabled; it no longer runs `docker compose up` directly.
-- `WSL Keep Alive`: disabled. Its old `wsl.exe sleep infinity` action is
-  replaced by the current watchdog.
-- `WSL Compact`: keep enabled. It handles the monthly VHDX compact maintenance.
-
-## WSL Layer
-
-WSL owns the actual application recovery.
-
-- Service: `/etc/systemd/system/nexus.service`
-- Source unit: `/home/haru/projects/nexus/systemd/nexus.service`
-- Compose file: `/home/haru/projects/nexus/docker-compose.prod.yml`
-- Env file: `/home/haru/projects/nexus/.env.production`
-
-On WSL boot, `nexus.service` runs:
+확인:
 
 ```bash
-docker compose -f docker-compose.prod.yml --env-file .env.production up -d --no-build
+systemctl is-enabled docker
+docker ps -a --format 'table {{.Names}}\t{{.Status}}'
 ```
 
-The compose services use `restart: unless-stopped`, so Docker can restart the
-existing containers without deleting them.
+`unless-stopped` 는 **사람이 `stop` 한 컨테이너는 부팅 뒤에도 올리지 않는다.** 작업하느라 멈춘 것은 잊지 말고 `start` 한다.
 
-## Manual Checks
+### `nexus.service`·`nexus.timer` 는 F1 에 설치하지 않았다
 
-```powershell
-wsl -l -v
-Get-Content "$env:APPDATA\CodexWslKeepAlive\wsl-watchdog.log" -Tail 40
-```
+옛 구성에서는 부팅 20초 뒤 `docker compose up -d --no-build` 를 한 번 더 돌리는 systemd 유닛을 썼다.
+F1 에서는 Docker 재시작 정책만으로 올라오고, 유닛을 그대로 설치하면 부팅 때 nginx 가 재생성되면서
+`TimeoutStartSec=60` 안에 api·web 이 준비되지 않아 끊길 수 있다(2026-12 전수 점검 O-M3).
+유닛 파일(`systemd/`)은 저장소에 남아 있지만 `scripts/install-nexus-systemd.sh` 를 돌리지 않는다 —
+이 스크립트는 타이머까지 함께 켠다.
+
+### 재부팅 뒤 손으로 확인할 것
+
+- **디스코드 봇.** 정전 뒤에는 F1 이 공유기·모뎀보다 먼저 올라온다. 봇 로그인이 그때 한 번 실패하면
+  다시 시도하지 않는다(O-M4, 미수정). 사이트와 헬스체크는 정상이라 조용히 지나간다.
+  `docker logs nexus-api 2>&1 | grep -i "discord bot"` 에 `initialization failed` 가 있으면
+  `docker restart nexus-api` 한다.
+- **터널.** `docker logs --tail 20 nexus-cloudflared` 에 `Registered tunnel connection` 4줄.
+
+## 계획된 재부팅
+
+커널 업데이트 등으로 재부팅할 때:
 
 ```bash
-systemctl status nexus.service --no-pager -l
-docker ps
-ps -eo pid,ppid,comm,args | grep -E '[c]odex-wsl-keepalive|[s]leep 86400'
+docker ps --format 'table {{.Names}}\t{{.Status}}'   # 전부 Up 인지 먼저 본다
+sudo reboot
 ```
 
-## Important Notes
+1~2분 뒤 다시 접속해 위 "복구 계층"의 확인 명령과 공개 주소(`curl -fsS https://<도메인>/api/health`)를 본다.
+진행 중인 내전이 있으면 끝난 뒤에 한다 — 경매·드래프트 상태는 재시작 뒤 복구되지만 수십 초 끊긴다.
 
-- Do not use `docker compose down` for routine recovery. It deletes containers
-  and can interfere with Docker restart behavior.
-- The stale `C:/scripts/start-nexus.ps1` script was archived because it targeted
-  the old `Ubuntu` distro name and duplicated what `nexus.service` already does.
-- If recovery must happen before Windows login, replace the user-level autorun
-  with an elevated Task Scheduler task or Windows service.
+## 손으로 한 호스트 설정
 
-## Resource Guardrails
+배포가 만들어 주지 않는 것들이다. 서버를 다시 깔면 빠진다.
+새 서버에 올리는 순서는 런북의 [새 서버에 올리기](./RECOVERY_PLAYBOOK.md#2-2-새-서버에-올리기)에 있다.
 
-The production compose file sets memory, swap, CPU, and PID limits on every
-service. This prevents one container from exhausting WSL memory and forcing the
-host into disk-backed swap thrashing.
+| 설정                        | 어떻게                                                                                                   | 왜                                                                                          |
+| --------------------------- | -------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| BIOS 전원 복구              | BIOS 의 "AC 전원 복구 시 켜짐"(Restore on AC Power Loss → Power On)                                      | 정전이 끝나면 사람 없이 켜져야 한다                                                         |
+| 시간대                      | `sudo timedatectl set-timezone Asia/Seoul`                                                               | cron 시각(백업 03:30, 정리 04:00)과 백업 파일 이름의 날짜                                   |
+| Tailscale                   | 설치 뒤 관리 콘솔에서 이 기기의 **키 만료 끔**(Disable key expiry)                                       | 켜 두면 몇 달 뒤 원격 접속이 조용히 끊긴다                                                  |
+| Docker                      | Docker 공식 저장소의 `docker-ce`. `haru` 를 `docker` 그룹에                                              | Docker Desktop·snap 판이 아니다                                                             |
+| 러너                        | `~/actions-runner` 에서 등록 → `sudo ./svc.sh install haru && sudo ./svc.sh start`. 라벨 `nexus-f1` 추가 | 서비스로 깔아야 재부팅 뒤에도 돈다. 라벨이 없으면 배포가 "Waiting for a runner" 에서 멈춘다 |
+| rclone                      | 공식 배포판. `rclone version` 으로 확인                                                                  | R2 오프사이트 백업. 배포판 꾸러미가 낡으면 업로드가 실패한다                                |
+| cron                        | `scripts/ops/install-cron.sh` (확인은 `--show`)                                                          | 백업·정리·디스크 경고·DNS 경고. crontab 줄이 바뀐 배포 뒤에도 한 번 돌린다                  |
+| GHCR 로그인(손으로 받을 때) | `docker login ghcr.io` — `read:packages` 권한의 개인 토큰                                                | 배포는 매번 자체 토큰으로 로그인한다. 손으로 `pull` 할 때만 필요                            |
+| Uptime Kuma                 | [MONITORING.md](./MONITORING.md) 의 모니터 6개와 디스코드 알림                                           | 볼륨에만 들어 있어 새 서버에는 없다                                                         |
 
-Current intent:
+## 자원 가드레일
 
-- `nexus-web`: 2 GB RAM, no extra container swap, 2 CPUs, 256 PIDs
-- `nexus-api`: 1.5 GB RAM, no extra container swap, 2 CPUs, 256 PIDs
-- `nexus-postgres`: 1 GB RAM, no extra container swap, 1.5 CPUs, 256 PIDs
-- smaller sidecars use 128-512 MB limits
+운영 compose 는 서비스마다 메모리·스왑·CPU·PID 상한을 둔다. 컨테이너 하나가 호스트 메모리를 다 먹지 못하게 한다.
 
-Healthchecks for `web` and `api` use `wget`, not `node -e`. Do not change them
-back to Node-based checks. During the 2026-08-06 incident, WSL hit OOM while
-`nexus-web` had multiple `MainThread` processes and Docker healthchecks were
-timing out. Spawning extra Node processes for healthchecks made that failure
-mode worse.
+- `nexus-web`: 2GB, 컨테이너 스왑 없음, CPU 2, PID 256
+- `nexus-api`: 1.5GB, 컨테이너 스왑 없음, CPU 2, PID 256
+- `nexus-postgres`: 1GB, 컨테이너 스왑 없음, CPU 1.5, PID 256
+- 나머지 사이드카: 128~512MB
 
-### Builds are not covered by these limits
+상한의 합은 약 5.7GB, 평소 실사용은 700MB 안팎이다. 24GB 호스트에서는 여유가 크다 —
+그래서 F1 의 메모리 사고는 운영 컨테이너가 아니라 **컨테이너 밖에서 돌린 것**(빌드, 개발 서버)에서 온다.
+위 "운영 전용" 규칙이 그 때문이다.
 
-`mem_limit` / `memswap_limit` apply to **running containers only**. They do not
-constrain the `docker build` step. The web build runs with
-`NODE_OPTIONS=--max-old-space-size=3072` (3 GB heap), which is uncapped on this
-host and can re-trigger the same WSL OOM if it runs while all services are up.
+`web`·`api` 의 헬스체크는 `node -e` 가 아니라 `wget` 이다. 되돌리지 않는다 — 메모리가 모자랄 때
+헬스체크마다 Node 프로세스를 띄우면 상황이 더 나빠진다(2026-08-06 사고).
 
-Therefore, on this host:
+### 빌드는 이 상한 밖이다
 
-- Never run `docker compose ... up --build` or `docker build` here.
-- `nexus.service` already uses `up -d --no-build` and only starts local images.
-- Image pull/build is CI/CD's job (GHCR). Recovery and manual redeploys pull the
-  tagged image, they do not build it:
-  `IMAGE_TAG=<sha> docker compose -f docker-compose.prod.yml up -d --no-build`
+`mem_limit` 은 **실행 중인 컨테이너**에만 걸린다. `docker build` 에는 걸리지 않고, 웹 빌드는 힙 3GB 로 돈다.
 
-The `build:` sections in `docker-compose.prod.yml` are kept only as a local dev
-fallback and carry a warning comment. Do not use them on the production host.
+- 운영 호스트에서 `--build`·`docker build` 를 쓰지 않는다.
+- 손으로 다시 올릴 때도 받은 이미지만 쓴다:
+  `IMAGE_TAG=<sha> docker compose -f docker-compose.prod.yml --env-file .env.production up -d --no-build --no-deps api web`
+- `docker-compose.prod.yml` 의 `build:` 는 개발 PC 용 예비 경로다. 경고 주석이 달려 있다.
 
-#### Root-owned build artifacts
+### OOM 알림은 F1 에 아직 설치하지 않았다
 
-A container build that bind-mounts the repo writes as `root`, and the resulting
-directories stay root-owned after the build. On 2026-08-06 this was found on
-`.turbo/`, created 2026-04-02. Turbo could not write its cache, so every build
-since then silently failed with `WARNING IO error: Permission denied (os error
-13)` and reported `Cached: 0`. Fixing the ownership took a full build from 49s
-to 358ms (`FULL TURBO`).
+`nexus-oom-alert.service` 는 `docker events --filter event=oom` 을 지켜보다 컨테이너가 OOM 으로 죽으면
+디스코드 OPERATION 채널로 알린다. 상한을 넘은 컨테이너는 죽고 `unless-stopped` 가 다시 올리므로,
+이 감시가 없으면 재시작이 반복돼도 아무도 모른다.
 
-The warning is non-fatal and easy to miss — builds still succeed, just never
-cached. If builds feel slow, check ownership before anything else:
+`install-nexus-systemd.sh` 는 위의 타이머까지 켜므로 쓰지 않고, 이 유닛만 설치한다:
 
 ```bash
-find . -maxdepth 2 \( -name .turbo -o -name .next -o -name dist -o -name node_modules \) ! -user "$USER"
-sudo chown -R "$USER:$USER" <path>
+cd /home/haru/projects/nexus
+sudo install -m 0644 systemd/nexus-oom-alert.service /etc/systemd/system/nexus-oom-alert.service
+sudo systemctl daemon-reload
+sudo systemctl enable --now nexus-oom-alert.service
+scripts/oom-alert.sh --test        # 디스코드에 시험 알림이 오는지
 ```
 
-### Local dev is not covered by these limits either
+- 감시 스크립트: `scripts/oom-alert.sh` (배포가 운영 클론에 최신으로 맞춘다)
+- 봇 토큰과 OPERATION 채널 ID 를 `.env.production` 에서 읽는다
+- 이 감시는 `docker events` 만 본다. 호스트 전체가 굳는 경우(아래 부록의 VM 정지 같은)는 잡지 못한다 —
+  그때는 F1 밖에서 도는 `외부 감시` 워크플로가 알린다([MONITORING.md](./MONITORING.md))
 
-Same gap as builds, different trigger. `pnpm dev` runs on the host, outside every
-container limit. The WSL VM froze twice this way:
+## 개발 PC 의 개발 서버 상한
 
-| When             | Signature                                                                      |
-| ---------------- | ------------------------------------------------------------------------------ |
-| 2026-09-16 19:10 | `Free swap = 0kB`, order:7 allocation failure, VM rebooted 19:13               |
-| 2026-09-20 17:15 | identical signature, VM rebooted 17:18, site served Cloudflare 1033 for ~5 min |
+운영과 무관하지만 같은 사고에서 나온 규칙이라 여기 둔다. **F1 이 아니라 개발 PC 이야기다.**
 
-Note what did **not** happen: `syslog` has zero `oom-kill` events on both dates.
-The Linux OOM killer never ran. Nothing got killed, so everything died together —
-the kernel could not satisfy an order:7 allocation for a vmbus ring buffer and the
-VM stopped responding. `nexus-oom-alert.service` only watches `docker events`, so
-it is blind to this class of failure.
+`pnpm dev` 는 컨테이너 밖, 곧 모든 상한 밖에서 돈다. `next dev` 하나가 30분 안에 2GB 에 이른다.
+옛 회사 PC 에서는 운영과 개발이 한 VM 을 같이 써서 이것이 두 번 사이트를 내렸다(부록).
+운영을 F1 로 옮긴 지금도 개발 PC 를 지키려고 규칙을 유지한다.
 
-Production containers were not the cause. Their `mem_limit` total is 5.7 GB and
-real usage sits around 700 MB. The 11.3 GB of anonymous memory was almost entirely
-host-side dev processes; a single `next dev` reaches ~2 GB within half an hour.
-
-The guardrail has two parts.
-
-**One dev server, one port.** `scripts/dev-server.sh` runs the dev server as a
-transient systemd user service (`nexus-dev.service`) on a single fixed port,
-**3010**. One unit means systemd structurally prevents a second instance; one port
-means there is never an "I thought I stopped it" process left behind. That is not
-hypothetical — PID 193735 sat on 3010 uncapped for hours before this was written.
+**개발 서버 하나, 포트 하나.** `scripts/dev-server.sh` 가 개발 서버를 systemd 사용자 서비스
+(`nexus-dev.service`)로, 고정 포트 **3010** 에 띄운다. 유닛이 하나라 두 번째 인스턴스가 구조적으로 막히고,
+포트가 하나라 "껐다고 생각한" 프로세스가 남지 않는다.
 
 ```bash
-pnpm dev          # start (no-op if already running)
-pnpm dev:status   # on/off, PID, memory vs cap, who holds the port
-pnpm dev:stop     # stop  (--force also clears a stray holder of the port)
+pnpm dev          # 켜기 (이미 켜져 있으면 아무 일도 안 한다)
+pnpm dev:status   # 켜짐/꺼짐, PID, 메모리와 상한, 포트를 누가 쥐고 있는지
+pnpm dev:stop     # 끄기 (--force 는 포트를 쥔 다른 프로세스도 정리)
 pnpm dev:logs     # journalctl --user -u nexus-dev
 ```
 
-Do not add a second port. If 3010 must change, edit `DEV_PORT` in
-`scripts/dev-server.sh` — one line, still one port. `start` rejects arguments so a
-port cannot be slipped in at the call site.
+포트를 늘리지 않는다. 바꿔야 하면 `scripts/dev-server.sh` 의 `DEV_PORT` 한 줄을 고친다.
 
-**The cap itself.** Both the service above and `scripts/dev-capped.sh` (a generic
-wrapper for ad-hoc commands) apply the same limits, computed in one shared place,
-`scripts/dev-mem-limits.sh`, so the two cannot drift apart.
+**상한.** 위 서비스와 `scripts/dev-capped.sh`(일회성 명령용 래퍼)가 같은 값을 쓴다.
+계산은 `scripts/dev-mem-limits.sh` 한 곳에 있다.
 
-- The cap is derived from `MemTotal` minus 7 GB (container limits plus
-  kernel/docker overhead), clamped to 2-12 GB. Raising `memory` in `.wslconfig`
-  raises the cap automatically — there is no second number to keep in sync.
-- Swap is pinned to 0. Swapping is what turns a memory problem into a frozen VM,
-  so failing fast is the point.
-- Override with `NEXUS_DEV_MEM_MAX=8G pnpm dev`. `dev-capped.sh` also honours
-  `NEXUS_DEV_NO_CAP=1` as an escape hatch.
-- Everything runs under `user@1000.service/app.slice`. Docker containers run under
-  `system.slice`, so production is never inside this cap.
-- `loginctl enable-linger haru` is set, so the user manager (and therefore the dev
-  service) survives without an open login session.
+- 상한 = 전체 메모리 − 7GB, 2~12GB 사이로 자른다
+- 스왑은 0 — 스왑이 메모리 문제를 "굳은 기기"로 바꾼다. 빨리 실패하는 편이 낫다
+- `NEXUS_DEV_MEM_MAX=8G pnpm dev` 로 덮어쓴다. `dev-capped.sh` 는 `NEXUS_DEV_NO_CAP=1` 도 받는다
+- `cd apps/web && pnpm dev` 처럼 직접 친 명령은 **상한이 걸리지 않는다.** `scripts/dev-capped.sh <명령>` 으로 감싼다
 
-Slice-level capping is not an option here. WSL starts shells from `/init.scope`
-without a systemd login session, so `user-1000.slice` stays empty and capping it
-would catch nothing; `user.slice` itself needs root, which this host does not have
-passwordless. The guardrail therefore has to be entered explicitly, which is why
-the `dev*` package scripts are the only blessed path. A dev command typed directly
-(for example `cd apps/web && pnpm dev`) is **not** capped — wrap it:
+## 부록: 옛 회사 PC(WSL)에서 배운 것
+
+2026-12-18 까지 운영은 회사 PC(라이젠 7 5700X3D, 32GB, Windows + WSL2 Ubuntu-24.04)에서 돌았다.
+복구가 두 겹(Windows 가 WSL 을 살려 두고, WSL 의 systemd 가 컨테이너를 올림)이었고 개발도 같은 VM 에서 했다.
+Windows 워치독·`.wslconfig`·작업 스케줄러에 관한 절차는 F1 에 해당하지 않아 지웠다
+(필요하면 이 파일의 git 이력에 있다). 지금도 유효한 교훈만 남긴다.
+
+| 언제       | 무슨 일                                                                | 남은 규칙                                   |
+| ---------- | ---------------------------------------------------------------------- | ------------------------------------------- |
+| 2026-08-06 | WSL OOM. 헬스체크가 Node 프로세스를 계속 띄워 악화                     | 컨테이너별 상한, 헬스체크는 `wget`          |
+| 2026-08-06 | 컨테이너 빌드가 `.turbo/` 를 root 소유로 남겨 넉 달간 캐시가 안 먹었다 | 빌드가 느리면 소유자부터 본다(아래)         |
+| 2026-09-16 | 개발 서버가 메모리를 다 써 VM 이 굳음 → 재부팅                         | 개발 서버 상한, 포트 하나                   |
+| 2026-09-20 | 같은 증상. 사이트가 약 5분간 Cloudflare 1033                           | 〃                                          |
+| 2026-09-21 | Windows 워치독이 죽어 있었다 — 자동 실행 항목은 있는데 프로세스가 없음 | "있다고 적힌 감시"는 실제로 도는지 확인한다 |
+
+09-16·09-20 에는 OOM killer 가 **돌지 않았다.** `oom-kill` 기록이 0건이고, 아무것도 죽지 않아 커널이
+큰 연속 메모리를 내주지 못한 채 VM 전체가 멈췄다. 컨테이너 OOM 만 보는 감시로는 이런 정지를 알 수 없다.
+
+개발 PC 에서 빌드가 느릴 때:
 
 ```bash
-scripts/dev-capped.sh <command>
+find . -maxdepth 2 \( -name .turbo -o -name .next -o -name dist -o -name node_modules \) ! -user "$USER"
+sudo chown -R "$USER:$USER" <경로>
 ```
-
-### OOM alerting
-
-`nexus-oom-alert.service` streams `docker events --filter event=oom` and posts to
-the Discord OPERATION channel whenever a container is OOM-killed. The mem limits
-above only cap the blast radius; a container that exceeds its limit is OOM-killed
-and restarted by `restart: unless-stopped`. This watcher makes that visible so a
-silent restart loop does not go unnoticed.
-
-- Watcher script: `/home/haru/projects/nexus/scripts/oom-alert.sh`
-- Source unit: `/home/haru/projects/nexus/systemd/nexus-oom-alert.service`
-- Installed by `scripts/install-nexus-systemd.sh`
-- Manual test: `scripts/oom-alert.sh --test`
-
-Windows WSL limits are set in `C:\Users\mango\.wslconfig`:
-
-```ini
-[wsl2]
-memory=24GB
-processors=12
-swap=4GB
-vmIdleTimeout=-1
-
-[general]
-instanceIdleTimeout=-1
-
-[experimental]
-autoMemoryReclaim=gradual
-```
-
-Raised from 12GB/8cpu/2GB on 2026-09-21 after the second freeze. Host is a Ryzen 7
-5700X3D (8C/16T) with 32 GB, so both RAM and half the logical CPUs were sitting
-unused while the VM starved.
-
-`memory` is a **ceiling, not a reservation**. With `autoMemoryReclaim=gradual` the
-VM hands unused pages back to Windows — measured at a 12 GB ceiling, `vmmemWSL`
-was holding only 1.6 GB. Raising the ceiling therefore does not starve Windows.
-
-Swap stays at 4 GB because the swap vhdx lives on `C:`, which has only ~37 GB free.
-
-**The GPU cannot absorb any of this load.** A GTX 1080 is present and CUDA 12.8
-works through `/dev/dxg`, but V8 heaps, Postgres buffers and the bundler are all
-CPU/RAM-only — there is no GPU backend to switch on, and VRAM is not a substitute
-for system RAM. The real levers are the two numbers above plus Turbopack (see
-`scripts/dev-server.sh`), which is Rust and multi-threaded and so actually spreads
-work across the cores this file hands out.
-
-These WSL settings apply after `wsl --shutdown`. **That shuts production down** —
-`wsl --shutdown` kills the VM, and recovery takes about 90 seconds (Docker restart
-policy brings containers back, then `nexus.timer` fires `nexus.service` 20 s after
-boot). Do it during a quiet window, not mid-day.

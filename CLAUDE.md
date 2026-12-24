@@ -38,12 +38,14 @@ docker compose -f docker-compose.dev.yml up -d postgres redis   # Start PostgreS
 
 `pnpm dev`는 `scripts/dev-server.sh`를 통해 **3010 한 포트**로만 뜬다. 포트를 추가하지 않는다.
 
-- 이 호스트는 운영 상주 서버다. dev 인스턴스가 늘어난 만큼 메모리를 먹고,
-  그게 2026-09-16·09-20 두 번 WSL VM을 얼려 사이트를 Cloudflare 1033으로 내렸다.
+- dev 인스턴스가 늘어난 만큼 메모리를 먹는다. 운영과 개발이 한 PC 를 쓰던 때
+  그게 2026-09-16·09-20 두 번 VM 을 얼려 사이트를 Cloudflare 1033으로 내렸다.
+- **운영 서버(F1)는 운영 전용이다(운영자 결정 2026-12-24).** F1 에서는 `pnpm dev`·`pnpm db:push`·
+  `docker build`·dev compose 를 돌리지 않는다. 개발은 다른 PC 에서 한다.
 - 유닛도 포트도 하나라 중복 기동이 구조적으로 막힌다. 띄우기 전 `pnpm dev:status`로 확인한다.
 - `cd apps/web && pnpm dev` 같은 직접 실행은 **메모리 상한을 우회한다.** 쓰지 마라.
   일회성으로 다른 명령을 돌려야 하면 `scripts/dev-capped.sh <명령>`으로 감싼다.
-- 상세: `docs/setup/OPERATIONS_RECOVERY.md`의 "Local dev is not covered" 항목
+- 상세: `docs/setup/OPERATIONS_RECOVERY.md`의 "개발 PC 의 개발 서버 상한" 항목
 
 ## Project Architecture
 

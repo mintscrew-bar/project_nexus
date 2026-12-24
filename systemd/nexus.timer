@@ -1,5 +1,5 @@
 [Unit]
-Description=Restore Nexus containers after WSL startup
+Description=Restore Nexus containers after boot (not installed on F1 - see docs/setup/OPERATIONS_RECOVERY.md)
 
 [Timer]
 OnStartupSec=20s

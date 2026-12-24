@@ -5,7 +5,7 @@ LoL 내전 토너먼트 플랫폼 — 경매 드래프트부터 대진 운영, O
 ## Tech Stack
 
 - **Monorepo**: Turborepo + pnpm workspaces
-- **Frontend**: Next.js 14 (App Router), React 18, TailwindCSS, Zustand, TanStack Query
+- **Frontend**: Next.js 16 (App Router), React 19, TailwindCSS, Zustand, TanStack Query
 - **Backend**: NestJS, Socket.IO, Prisma
 - **Database**: PostgreSQL, Redis
 - **Infrastructure**: Docker, Cloudflare Tunnel
@@ -54,7 +54,7 @@ nexus/
 ├── packages/
 │   ├── database/     # Prisma 스키마 & 클라이언트
 │   └── types/        # 공유 TypeScript 타입
-├── scripts/          # 배포 스크립트
+├── scripts/          # 개발 서버·운영(ops)·배포(deploy) 스크립트
 └── docker-compose.yml
 ```
 
@@ -67,9 +67,12 @@ nexus/
 
 ### Production Deployment
 
-운영 배포는 `docker-compose.prod.yml`을 사용합니다. API 컨테이너는 시작 전에
-`prisma migrate deploy`만 실행하며(운영 DB에 `prisma db push` 미사용), 자세한 절차는
-**[docs/setup/DEPLOYMENT.md](./docs/setup/DEPLOYMENT.md)** 를 참고하세요.
+`main` 에 푸시하면 GitHub Actions 가 배포합니다: CI 가 이미지를 만들어 GHCR 에 올리고,
+운영 서버(FIREBAT F1)의 셀프호스티드 러너가 받아서 `docker-compose.prod.yml` 로 교체합니다.
+API 컨테이너는 시작 전에 `prisma migrate deploy`만 실행하며(운영 DB에 `prisma db push` 미사용),
+롤아웃이 실패하면 직전 이미지로 되돌립니다. 자세한 절차는
+**[docs/setup/DEPLOYMENT.md](./docs/setup/DEPLOYMENT.md)**, 사고 대응은
+**[docs/setup/RECOVERY_PLAYBOOK.md](./docs/setup/RECOVERY_PLAYBOOK.md)** 를 참고하세요.
 
 ## Environment Variables
 

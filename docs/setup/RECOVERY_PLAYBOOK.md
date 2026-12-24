@@ -3,9 +3,11 @@
 사고 중에 읽는 문서다. 위에서부터 순서대로 따라간다.
 구조 설명은 [OPERATIONS_RECOVERY.md](./OPERATIONS_RECOVERY.md)에 있고, 여기에는 명령만 둔다.
 
-- 운영 호스트: WSL(Ubuntu-24.04), 프로젝트 경로 `/home/haru/projects/nexus`
-- **이 호스트에서 절대 빌드하지 않는다.** `--build` / `docker build` 금지 — WSL OOM을 재유발한다.
+- 운영 호스트: FIREBAT F1 미니PC(Ubuntu Server, 호스트 이름 `nexus-f1`), 프로젝트 경로 `/home/haru/projects/nexus`
+- 접속: Tailscale 로 `ssh haru@nexus-f1`
+- **이 호스트에서 절대 빌드하지 않는다.** `--build` / `docker build` 금지 — 컨테이너 메모리 상한 밖에서 돈다.
 - **`docker compose down` 금지.** 컨테이너를 지워 재부팅 자동 복구를 무력화한다.
+- **서비스 이름 없는 `up -d` 금지.** `cloudflared`·`uptime-kuma` 까지 건드린다.
 
 ```bash
 cd /home/haru/projects/nexus
@@ -64,19 +66,29 @@ uptime -s                                                      # 방금 재부�
 
 | 로그                            | 뜻                              | 대응                                              |
 | ------------------------------- | ------------------------------- | ------------------------------------------------- |
-| 아무것도 없음 / 컨테이너 없음   | 호스트가 죽었다 재부팅 중       | 90초 기다린다. `nexus.timer`가 올린다             |
+| 아무것도 없음 / 컨테이너 없음   | 호스트가 죽었다 재부팅 중       | 90초 기다린다. Docker 재시작 정책이 올린다        |
 | `lookup nginx ... no such host` | 터널은 떴는데 nginx가 아직 없다 | 30초 내 자동 해소. 안 되면 `$COMPOSE up -d nginx` |
 | `connection refused`            | nginx는 떴는데 아직 listen 전   | 위와 동일                                         |
 | `Serve tunnel error` 반복       | Cloudflare 쪽 연결 문제         | `$COMPOSE restart cloudflared`                    |
 
-**재부팅이 원인이면 메모리부터 의심한다** — 3번 항목으로.
-2026-09-16·09-20 두 번 다 이 경로였다(메모리 고갈 → VM 정지 → 재부팅 → 1033 약 5분).
+**F1 이 재부팅됐다면 정전·회선이 1순위다.** 집에는 UPS 가 없다.
 
 ```bash
-# 어제/오늘 VM이 굳었던 흔적이 있는지
-grep -c "page allocation failure" /var/log/syslog
-grep -a "Free swap" /var/log/syslog | tail -3
+uptime -s                                   # 언제 다시 켜졌나
+last -x reboot shutdown | head -5           # 정상 종료였나(shutdown 기록이 없으면 전원이 끊긴 것)
+journalctl -b -1 -n 30 --no-pager           # 직전 부팅의 마지막 로그
 ```
+
+정전 뒤에는 F1 이 공유기·모뎀보다 먼저 올라온다. 사이트가 돌아와도 **디스코드 봇이 죽어 있을 수 있다** —
+부팅 때 로그인이 한 번 실패하면 다시 시도하지 않는다:
+
+```bash
+docker logs nexus-api 2>&1 | grep -i "discord bot" | tail -3
+# "initialization failed" 가 마지막이면
+docker restart nexus-api
+```
+
+전원 문제가 아닌데 재부팅됐다면 메모리를 본다 — 3번 항목으로.
 
 ---
 
@@ -148,19 +160,17 @@ docker exec nexus-postgres psql -U nexus -d postgres -c "DROP DATABASE restore_c
 
 ```bash
 scripts/ops/verify-backup-restore.sh             # 로컬 최신 core 덤프
-scripts/ops/verify-backup-restore.sh --from-r2   # R2 최신 core 덤프를 내려받아 검증
+scripts/ops/verify-backup-restore.sh --from-r2   # R2 최신 essential 덤프를 내려받아 검증
 ```
 
 gzip 무결성 → 복원 → 테이블별 행 수를 운영과 대조해 합격/불합격을 낸다.
 
-### 호스트가 통째로 죽었을 때 — R2 에서 받기
+### R2 에서 백업 받기
 
 `nexus-backup.sh` 는 `NEXUS_BACKUP_R2_REMOTE` 가 설정돼 있으면 매일 R2 백업 전용 버킷에도 올린다
 (`copy --immutable` — 로컬이 비어도 R2 사본은 안 지워진다. 만료는 백업 스크립트가 R2 파일 날짜로 정한다 — essential 30일·weekly 28일, 최신 7개·4개는 날짜와 상관없이 남긴다).
 자격증명은 GitHub Secret(`NEXUS_OPS_WEBHOOK`, `NEXUS_BACKUP_R2_ACCESS_KEY_ID`, `NEXUS_BACKUP_R2_SECRET_ACCESS_KEY`,
 엔드포인트는 기존 `R2_ENDPOINT`/`R2_ACCOUNT_ID`)에 있고, CD 가 배포마다 `~/.config/nexus-ops.env` 를 새로 쓴다.
-새 호스트에서는 셀프호스티드 러너를 등록하고 최근 CD 실행을 `gh run rerun` 하면 파일이 생긴다
-(롤아웃이 실패해도 이 파일은 그 전 단계에서 써진다). 그다음:
 
 ```bash
 set -a; . ~/.config/nexus-ops.env; set +a
@@ -177,41 +187,103 @@ rclone --config /dev/null copyto nexusr2:nexus-db-backups/weekly/db-full-<STAMP>
 
 ---
 
+## 2-2. 새 서버에 올리기
+
+F1 이 통째로 죽었거나(디스크 고장 등) 다른 기기로 옮길 때다. 2026-12-18 이전에서 실제로 필요했던 것을 순서대로 적었다.
+설정 하나하나의 이유는 [OPERATIONS_RECOVERY.md](./OPERATIONS_RECOVERY.md)의 "손으로 한 호스트 설정"에 있다.
+
+**순서가 중요하다.** 배포를 먼저 돌리면 `cloudflared` 까지 올라가 **빈 DB 인 사이트가 공개된다.**
+그 사이에 누가 가입하면 복원할 때 덮어써진다. 아래 4)에서 배포가 끝나자마자 터널을 내린다.
+
+```bash
+# 1) 기본 — Ubuntu Server 설치 때 사용자 이름은 haru (경로가 /home/haru 로 박혀 있다)
+#    BIOS: AC 전원 복구 시 켜짐
+sudo timedatectl set-timezone Asia/Seoul
+
+# 2) 원격 접속 — Tailscale 설치·로그인 뒤 관리 콘솔에서 이 기기의 "키 만료 끔"
+curl -fsSL https://tailscale.com/install.sh | sh
+sudo tailscale up
+
+# 3) Docker(공식 저장소의 docker-ce)와 저장소
+#    https://docs.docker.com/engine/install/ubuntu/ 의 apt 저장소 방식으로 설치한 뒤
+sudo usermod -aG docker haru          # 다시 로그인해야 적용된다
+mkdir -p ~/projects && git clone https://github.com/mintscrew-bar/project_nexus.git ~/projects/nexus
+#    rclone 도 여기서 설치한다(공식 배포판). `rclone version` 으로 확인
+```
+
+```bash
+# 4) 러너 등록 → 배포 한 번
+#    GitHub → Settings → Actions → Runners → New self-hosted runner 의 안내대로 ~/actions-runner 에 받고
+#    ./config.sh 로 등록한다. 러너 이름 nexus-f1, 라벨에 nexus-f1 추가(없으면 배포가 러너를 못 찾는다).
+cd ~/actions-runner && sudo ./svc.sh install haru && sudo ./svc.sh start
+#    그다음 GitHub Actions 에서 가장 최근 CD 실행을 "Re-run all jobs".
+#    배포가 .env.production·nexus-ops.env 를 만들고 컨테이너를 올린다.
+
+# 5) 배포가 끝나자마자 — 공개를 막고 쓰기를 멈춘다
+cd ~/projects/nexus
+COMPOSE="docker compose -f docker-compose.prod.yml --env-file .env.production"
+$COMPOSE stop cloudflared api web
+```
+
+```bash
+# 6) 복원 — 위 "R2 에서 백업 받기"로 파일을 받아 2-1 의 2)(DB)를 한다.
+#    최신 weekly(full)를 먼저 복원하고, 그 뒤 며칠치 내전은 essential 에서 옮기는 것이 기본이다.
+#    업로드 파일은 R2 공개 버킷에 원본이 있어 따로 복원하지 않는다(UPLOAD_DRIVER=r2 일 때).
+
+# 7) 확인하고 연다
+$COMPOSE start api
+docker exec nexus-postgres psql -U nexus -d nexus -c "SELECT count(*) FROM users;"
+curl -fsS http://127.0.0.1:4000/api/health
+$COMPOSE start web cloudflared
+docker logs --tail 20 nexus-cloudflared | grep -c "Registered tunnel connection"   # 4
+```
+
+```bash
+# 8) 나머지
+scripts/ops/install-cron.sh           # 백업·정리·디스크·DNS cron
+scripts/ops/install-cron.sh --show
+#    Uptime Kuma 모니터와 알림 다시 등록(MONITORING.md), OOM 알림 유닛 설치(OPERATIONS_RECOVERY.md)
+#    옛 기기가 살아 있으면 그쪽 러너 등록을 GitHub 에서 지우고 cloudflared 를 내린다 —
+#    같은 터널 토큰으로 두 곳이 붙으면 요청이 나뉘어 간다.
+```
+
+옛 호스트가 살아 있는 **이전**이라면 5)~7) 대신 옛 쪽에서 `api`·`web` 을 내리고 덤프를 떠 옮긴 뒤
+행 수를 대조한다(2026-12-18 에는 주간 full 을 복원하고 행 수가 일치하는 것을 확인했다).
+
+---
+
 ## 3. 메모리가 부족할 때
 
-이 호스트에서 메모리 사고는 **두 가지 얼굴**로 온다. 둘을 구분해야 한다.
+F1 은 24GB 이고 운영 컨테이너의 상한 합이 약 5.7GB(평소 700MB)라, 메모리가 모자라면
+**컨테이너 밖에서 뭔가 돌고 있는 것**이다 — 누가 빌드나 개발 서버를 돌렸는지부터 본다.
 
 ```bash
 free -h
-grep -c "oom-kill" /var/log/syslog                  # (A) 프로세스가 죽었나
-grep -c "page allocation failure" /var/log/syslog   # (B) VM 이 굳었나
-dmesg -T | grep -i 'killed process' | tail -20
-systemctl status nexus-oom-alert.service            # OOM 감시 동작 여부
-```
-
-**(A) OOM-killer 발동** — `oom-kill` 이 잡힌다. sshd·tailscaled가 죽으면 원격 복구
-경로 자체가 끊긴다. `nexus-oom-alert.service`가 Discord로 알려준다.
-
-**(B) VM 정지** — `oom-kill` 은 **0건**인데 `page allocation failure` 와
-`Free swap = 0kB` 가 찍힌다. 아무도 안 죽어서 커널이 고차수 할당조차 못 하는 상태다.
-VM 전체가 굳었다 재부팅되고, 그동안 사이트는 1033을 띄운다.
-**`nexus-oom-alert`는 `docker events`만 보므로 이 경우를 감지하지 못한다.**
-2026-09-16·09-20 두 번 다 (B)였고, 범인은 운영 컨테이너가 아니라 로컬 `pnpm dev`였다.
-
-지금 누가 먹고 있는지:
-
-```bash
-docker stats --no-stream --format 'table {{.Name}}\t{{.MemUsage}}'   # 컨테이너 (보통 700MB)
+docker stats --no-stream --format 'table {{.Name}}\t{{.MemUsage}}'   # 컨테이너
 ps -eo pid,rss,etime,args --sort=-rss | head -10                     # 컨테이너 밖 (여기가 범인)
 ```
 
-재발 방지책은 `scripts/dev-capped.sh`(dev 메모리 캡)와 `.wslconfig` memory=20GB다.
-상세는 [OPERATIONS_RECOVERY.md](OPERATIONS_RECOVERY.md)의 "Local dev is not covered"
-항목. **래퍼를 안 거친 dev 명령은 캡이 안 걸린다** — `pnpm dev` 대신 직접 친
-`next dev`가 있으면 그것부터 죽인다.
+`next dev`·`node`·`docker build` 가 보이면 그것을 끝낸다. F1 은 운영 전용이다
+([OPERATIONS_RECOVERY.md](OPERATIONS_RECOVERY.md)의 "F1 은 운영 전용이다").
 
-swap이 없으면 [scripts/ops/setup-swap.sh](../../scripts/ops/setup-swap.sh)로 만든다
-(`swapon --show`가 비어 있으면 없는 것).
+사고가 이미 지나갔다면 흔적을 본다. 얼굴이 두 가지다.
+
+```bash
+journalctl -k --since "-2 days" | grep -ci "out of memory"            # (A) 프로세스가 죽었나
+journalctl -k --since "-2 days" | grep -ci "page allocation failure"  # (B) 호스트가 굳었나
+journalctl -k --since "-2 days" | grep -i "killed process" | tail -20
+systemctl status nexus-oom-alert.service --no-pager                   # OOM 감시(설치했다면)
+```
+
+**(A) OOM killer 발동** — 무언가 죽었다. sshd·tailscaled 가 죽으면 원격 복구 경로가 끊긴다.
+컨테이너가 상한을 넘어 죽은 것이면 `unless-stopped` 가 다시 올린다. `nexus-oom-alert.service` 를
+설치해 두었으면 디스코드로 온다(F1 에는 아직 설치하지 않았다 — 설치 방법은 OPERATIONS_RECOVERY.md).
+
+**(B) 호스트 정지** — 죽은 프로세스는 없는데 `page allocation failure` 가 찍히고 호스트 전체가 굳었다가
+재부팅된다. 옛 회사 PC 에서 2026-09-16·09-20 두 번 이랬고 범인은 개발 서버였다.
+컨테이너 OOM 만 보는 감시로는 알 수 없다 — F1 밖에서 도는 `외부 감시` 워크플로가 알린다.
+
+스왑은 `swapon --show` 로 확인한다. 비어 있으면 [scripts/ops/setup-swap.sh](../../scripts/ops/setup-swap.sh)로 만든다.
 
 ---
 
@@ -225,21 +297,38 @@ grep '^IMAGE_TAG=' .env.production
 
 - CI(이미지 빌드)가 실패하면 CD 자체가 돌지 않는다. GitHub Actions에서 **CI** 워크플로우를 먼저 본다.
 - `DEPLOY_ALERT_DISCORD_WEBHOOK` 시크릿을 넣어두면 두 실패 모두 Discord로 온다.
+- CD 가 **`Waiting for a runner`** 에서 멈춰 있으면 F1 의 러너가 꺼졌거나 러너에 `nexus-f1` 라벨이 없는 것이다.
+  GitHub → Settings → Actions → Runners 에서 상태(Idle)와 Labels 를 본다. F1 에서는
+  `cd ~/actions-runner && sudo ./svc.sh status`. (2026-12-24 에 라벨이 빠져 배포가 1시간 대기했다.)
+- CD 가 초록색인데 반영이 안 됐으면 `배포 순서 확인` 단계의 로그를 본다. 이미 더 새 커밋이 배포돼 있으면
+  그 실행은 아무것도 하지 않고 성공으로 끝난다.
 
 ---
 
 ## 5. 직전 배포로 롤백
 
+**배포 도중 실패한 경우는 자동이다.** 롤아웃이 실패·취소되면 CD 가 `api`·`web` 을 직전에 배포된
+이미지로 되돌리고 `IMAGE_TAG` 도 맞춘다(`scripts/deploy/rollback.sh`). 디스코드 실패 알림에
+되돌리기 결과가 함께 온다. 실패한 배포는 이미지를 지우지 않으므로 되돌릴 이미지는 로컬에 있다.
+
+배포는 성공했는데 버그가 있어 되돌릴 때는 손으로 한다:
+
 ```bash
-# 되돌릴 커밋 SHA를 GitHub Actions 실행 목록에서 고른다
+# 되돌릴 커밋 SHA(40자)를 GitHub Actions 실행 목록에서 고른다.
+# 성공한 배포는 옛 이미지를 지우므로 GHCR 에서 다시 받는다(docker login ghcr.io 필요).
 IMAGE_TAG=<sha> $COMPOSE pull api web
 IMAGE_TAG=<sha> $COMPOSE up -d --no-build --no-deps api web
 
-# 재부팅 후에도 그 버전으로 뜨게 고정
+# 재부팅·다음 배포의 순서 확인이 이 값을 본다 — 반드시 맞춘다
 sed -i "s/^IMAGE_TAG=.*/IMAGE_TAG=<sha>/" .env.production
 ```
 
-마지막 줄을 빠뜨리면 재부팅 때 `nexus.service`가 깨진 버전으로 되돌린다.
+- 마지막 줄을 빠뜨려도 지금 떠 있는 컨테이너는 그대로지만, 손으로 `up` 을 다시 치면 깨진 버전이 올라온다.
+- **DB 마이그레이션은 되돌려지지 않는다**(자동·수동 모두). 칼럼 추가는 옛 코드와 함께 돌지만,
+  칼럼 삭제·이름 변경이 들어간 배포를 되돌렸다면 옛 코드가 깨질 수 있다. 그때는 되돌리지 말고 고쳐서 다시 배포한다.
+- 되돌린 뒤 같은 버그가 든 커밋을 다시 배포하지 않게, main 에서 그 커밋을 되돌리는(revert) 커밋을 올린다.
+  CD 는 "이미 더 새 커밋이 배포돼 있으면 건너뛴다"(`scripts/deploy/deploy-order.sh`)이므로
+  옛 커밋의 CD 를 다시 돌려서는 되돌릴 수 없다.
 
 ---
 
@@ -249,21 +338,20 @@ sed -i "s/^IMAGE_TAG=.*/IMAGE_TAG=<sha>/" .env.production
 빌드 병렬화 전에는 14분이었다. 한쪽 앱만 고쳤으면 9~10분, 문서만이면 6분대.
 급할수록 "빨리 빌드"가 아니라 "빌드를 안 하는 방법"을 먼저 찾는다.
 
-| 상황                         | 방법                            | 걸리는 시간 |
-| ---------------------------- | ------------------------------- | ----------- |
-| 방금 배포가 깨졌다           | **5번 롤백** — 이미지 재사용    | 30초~1분    |
-| nginx 설정만 문제            | `nginx -t && nginx -s reload`   | 10초        |
-| 환경변수/플래그로 끌 수 있다 | `.env.production` + `up -d api` | 1분 이내    |
-| 진짜 새 코드가 필요하다      | 평소대로 푸시                   | 약 8분      |
+| 상황                         | 방법                              | 걸리는 시간 |
+| ---------------------------- | --------------------------------- | ----------- |
+| 방금 배포가 깨졌다           | **5번 롤백** — 이미지를 받아 교체 | 1~3분       |
+| nginx 설정만 문제            | `nginx -t && nginx -s reload`     | 10초        |
+| 환경변수/플래그로 끌 수 있다 | `.env.production` + `up -d api`   | 1분 이내    |
+| 진짜 새 코드가 필요하다      | 평소대로 푸시                     | 약 8분      |
 
 핫픽스라 부르는 상황의 대부분은 첫 줄이다. 새 코드를 만들기 전에 되돌릴 수 있는지 먼저 본다.
 
 **하지 말 것:**
 
-- `docker cp`·`exec`로 컨테이너 직접 패치 — 다음 배포와 재부팅 복구(`nexus.service`가
-  `IMAGE_TAG` 이미지로 올림) 때 조용히 사라진다. 고친 줄 알고 넘어갔다가 되돌아온다.
-- 운영 호스트에서 빌드 — 빨라 보이지만 `mem_limit` 밖에서 3GB 힙을 써서
-  3번 항목의 VM 정지를 재현한다.
+- `docker cp`·`exec`로 컨테이너 직접 패치 — 다음 배포에서 컨테이너가 새로 만들어지며 조용히 사라진다.
+  고친 줄 알고 넘어갔다가 되돌아온다.
+- 운영 호스트에서 빌드 — 빨라 보이지만 `mem_limit` 밖에서 3GB 힙을 쓴다(3번 항목).
 
 ---
 
@@ -271,33 +359,39 @@ sed -i "s/^IMAGE_TAG=.*/IMAGE_TAG=<sha>/" .env.production
 
 순서대로 시도한다.
 
-1. **Tailscale**: 다른 기기에서 `tailscale status`로 호스트가 보이는지 확인
-2. **Cloudflare Tunnel**: `cloudflared`만 살아 있으면 사이트는 502라도 응답한다 —
-   터널 SSH 라우트는 아직 미설정(TODO Task 9)
-3. **Windows 쪽**: WSL 워치독 로그
-   `Get-Content "$env:APPDATA\CodexWslKeepAlive\wsl-watchdog.log" -Tail 40`
-4. **물리 접근**: 위가 전부 안 되면 직접 재부팅. WSL 부팅 20초 뒤
-   `nexus.timer` → `nexus.service`가 컨테이너를 복구한다.
+1. **Tailscale**: 다른 기기에서 `tailscale status` 로 `nexus-f1` 이 보이는지, `tailscale ping nexus-f1` 이 되는지.
+   `offline` 이면 F1 이 꺼졌거나 집 회선이 끊긴 것이다. 관리 콘솔에서 키가 만료됐는지도 본다.
+2. **사이트는 살아 있나**: 공개 주소가 응답하면 F1 과 회선은 정상이고 `tailscaled` 나 `sshd` 만 문제다.
+   둘 다 죽었으면 정전·회선이다.
+3. **집 LAN**: 집에 있는 다른 기기에서 F1 의 사설 주소로 `ssh haru@<사설 주소>`(공유기 관리 화면의 기기 목록에서 확인).
+4. **모니터·키보드**: 위가 전부 안 되면 직접 연결해 본다. 굳어 있으면 전원 버튼을 길게 눌러 껐다 켠다.
+   부팅되면 Docker 재시작 정책이 컨테이너를 올린다.
+
+Cloudflare Tunnel 을 통한 SSH 는 아직 설정하지 않았다(아래 "남아 있는 구멍").
 
 ---
 
 ## 7. 재부팅 후 컨테이너가 안 뜰 때
 
 ```bash
-systemctl status nexus.service nexus.timer --no-pager -l
-sudo systemctl start nexus.service
-journalctl -u nexus.service -n 50 --no-pager
+systemctl status docker --no-pager -l                     # Docker 자체가 떴나
+systemctl is-enabled docker                               # enabled 여야 한다
+docker ps -a --format 'table {{.Names}}\t{{.Status}}'     # Exited 인 것을 찾는다
 ```
 
-`nexus.service`는 `--no-build`로 `.env.production`의 `IMAGE_TAG` 로컬 이미지만 쓴다.
-이미지가 없으면 뜨지 않으므로 `$COMPOSE pull` 후 다시 시작한다.
+- `Exited` 인 컨테이너는 `$COMPOSE up -d --no-build --no-deps <service>` 로 올리고 `docker logs --tail 100 nexus-<service>` 를 본다.
+- 재부팅 전에 사람이 `stop` 한 컨테이너는 `unless-stopped` 라 저절로 올라오지 않는다. `$COMPOSE start <service>`.
+- 이미지가 없다고 나오면(`.env.production` 의 `IMAGE_TAG` 이미지가 로컬에 없음) `docker login ghcr.io` 뒤
+  `$COMPOSE pull api web` 하고 다시 올린다.
+- `nexus.service`·`nexus.timer` 는 F1 에 설치하지 않았다. `systemctl status nexus.service` 가 "not found" 인 것이 정상이다.
 
 ---
 
 ## 8. DB 스키마가 안 맞을 때
 
-이 호스트에서 `pnpm db:push`나 dev compose를 **실행하지 않는다** — dev/prod가
-프로젝트·네트워크·서비스명을 공유해 운영이 내려간다.
+이 호스트에서 `pnpm db:push`나 dev compose를 **실행하지 않는다.** F1 은 운영 전용이고,
+`db push` 는 마이그레이션 기록 없이 운영 스키마를 바꾼다. (예전에는 dev/prod 가 프로젝트 이름까지 같아
+dev compose 를 치면 운영 컨테이너가 갈아 끼워졌다. 지금은 `nexus-dev`·`nexus` 로 갈라 놓았다.)
 
 ```bash
 # entrypoint 의 migrate 명령을 그대로 쓴다 (Prisma 7: /app/prisma.config.ts 에서 스키마·DATABASE_URL 을 읽는다)
@@ -308,14 +402,18 @@ docker exec -i nexus-api ./docker-entrypoint.sh migrate
 
 ## 남아 있는 구멍
 
-[TODO_server_reliability.md](../features/TODO_server_reliability.md) 기준:
+2026-12 전수 점검 기준이다. 자세한 배경은 [TODO_server_reliability.md](../features/TODO_server_reliability.md).
 
-- Task 6 tailscaled 행(hang) 대응 — systemd 는 `Restart=on-failure` 라 프로세스가 죽으면 살아나지만,
-  응답 없이 매달린 경우는 감지하지 못한다
-- Task 7 컨테이너 자가 복구 — healthcheck 는 5개 서비스에 있는데 unhealthy 를 보고 재시작해 줄 주체가 없다
-- Task 9 Cloudflare Tunnel SSH 라우트 — Tailscale이 끊기면 아직 원격 복구 수단이 없다.
-  cloudflared 가 `TUNNEL_TOKEN` 원격 관리형이라 이 저장소가 아니라 Cloudflare 대시보드에서 설정해야 한다
-- Task 10 Wake-on-LAN — 호스트가 완전히 행 걸리면 물리 접근 외 방법이 없다
-- Task 11 Discord ops 명령 — 봇만 살아 있을 때 컨테이너를 재시작할 수단
+- **단일 디스크** — 운영 DB 와 로컬 백업(`~/nexus-backups`)이 같은 NVMe 에 있다. 디스크가 죽으면
+  R2 의 essential(매일)과 최대 6일 전 full 만 남는다. 평소 복원에 쓰는 core 는 로컬에만 있다
+- **UPS 없음** — 정전이면 꺼진다. BIOS 설정으로 다시 켜지지만 디스코드 봇은 손으로 확인해야 한다(1-1)
+- **호스트 수준 감시 없음** — 컨테이너 OOM 알림(미설치), unhealthy·재시작 반복 감지, NVMe SMART, 온도.
+  healthcheck 는 5개 서비스에 있는데 unhealthy 를 보고 재시작해 줄 주체가 없다
+- **복구 리허설이 수동** — `verify-backup-restore.sh --from-r2` 를 정기적으로 돌린 기록이 없다
+- **옛 회사 PC 정리** — postgres·redis 가 아직 돌고 `.env.production`(터널 토큰 포함)과 DB 볼륨이 남아 있다
+- **Tailscale 이 끊기면 원격 수단이 없다** — Cloudflare Tunnel SSH 라우트 미설정. cloudflared 가
+  `TUNNEL_TOKEN` 원격 관리형이라 이 저장소가 아니라 Cloudflare 대시보드에서 설정해야 한다
+- **원격 전원 제어 없음** — 호스트가 완전히 굳으면 사람이 가야 한다(Wake-on-LAN·스마트 플러그 없음)
+- **tailscaled 가 매달리는 경우** — systemd 는 프로세스가 죽으면 살리지만 응답 없이 매달린 것은 모른다
 - **R2 업로드 버킷 보호** — DB 백업은 R2 백업 버킷으로 나가지만(2-1 참고), 사용자 업로드 원본이 있는
   공개 버킷 자체는 아직 버저닝·사본이 없다

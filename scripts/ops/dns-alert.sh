@@ -118,12 +118,12 @@ if [ $((now - last)) -lt "$COOLDOWN_SECONDS" ]; then
   exit 0
 fi
 
-# 호스트에서도 안 되면 인터넷·윈도우 DNS 쪽 문제, 호스트는 되면 컨테이너 DNS 설정 문제다.
+# 호스트에서도 안 되면 인터넷·공유기 DNS 쪽 문제, 호스트는 되면 컨테이너 DNS 설정 문제다.
 # shellcheck disable=SC2086
 if getent hosts $NAMES >/dev/null 2>&1; then
   cause="호스트는 정상 — 컨테이너 DNS 설정 문제입니다.\\n조치: \`docker restart ${failed}\` 후 \`journalctl -u docker | grep resolver\` 로 상위 DNS 확인"
 else
-  cause="호스트에서도 조회 실패 — 서버 인터넷 또는 윈도우 DNS 문제입니다."
+  cause="호스트에서도 조회 실패 — 서버 인터넷 회선 또는 공유기 DNS 문제입니다."
 fi
 
 if send "🚨 **NEXUS 컨테이너 DNS 실패** — 외부 이름 조회 불가\\n대상: \`${failed}\`\\n영향: 디스코드 로그인·봇, 라이엇·치지직·숲 조회, cloudflared 재연결\\n${cause}"; then

@@ -4,8 +4,8 @@
 #
 # 왜 필요한가: Postgres 데이터와 사용자 업로드가 각각 도커 네임드 볼륨
 # (nexus_postgres_data / nexus_uploads_data) 한 벌로만 존재한다. 볼륨이 깨지면 전손이다.
-# 배포 직전 덤프를 뜨던 scripts/deploy.sh 는 배포가 GitHub Actions 로 넘어가면서
-# 더 이상 실행되지 않는다.
+# 예전에는 배포 스크립트(scripts/deploy.sh, 삭제됨)가 배포 직전에 덤프를 떴는데,
+# 배포가 GitHub Actions 로 넘어가면서 그 덤프가 없어졌다.
 #
 # 왜 2단계로 나누는가 (2026-09-03 실측):
 #   DB 6.7GB 중 riot_match_cache 가 4.8GB 다. 폐기된 Lab 인제스트가 남긴 외부 매치

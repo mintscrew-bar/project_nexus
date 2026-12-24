@@ -1,7 +1,8 @@
 # Cloudflare Tunnel 운영 가이드
 
-> 현재 운영 기준: WSL2 + Docker 위에서 `docker-compose.prod.yml`을 실행하고,
+> 현재 운영 기준: FIREBAT F1(Ubuntu Server + docker-ce)에서 `docker-compose.prod.yml`을 실행하고,
 > `cloudflared`가 `nginx:80`을 원점(origin)으로 바라보며 `labs-nexus.com`을 외부에 노출한다.
+> 터널이 밖으로 나가는 연결만 쓰므로 공유기 포트포워딩은 없다.
 
 ## 사전 조건
 
@@ -25,8 +26,10 @@
 
 Discord Developer Portal → 본인 앱 → OAuth2 → Redirects에 다음 두 URL 추가:
 
-- `https://labs-nexus.com/api/auth/discord/callback`
-- `https://labs-nexus.com/api/auth/discord/link/callback`
+- `https://labs-nexus.com/api/auth/discord/callback` — 로그인
+- `https://labs-nexus.com/api/discord/guild-link/callback` — 디스코드 서버 연동
+
+(계정 추가 연동용 `/api/auth/discord/link/callback` 은 2026-12 에 없앴다. 등록돼 있으면 지워도 된다.)
 
 (dev URL `http://localhost:3000/...`은 그대로 두고 추가만)
 
@@ -56,9 +59,11 @@ CD 워크플로는 배포 시 `.env.production`을 매번 다시 생성한다. �
 수동 확인 명령:
 
 ```bash
-docker compose -f docker-compose.prod.yml --env-file .env.production up -d
 docker compose -f docker-compose.prod.yml --env-file .env.production ps
 ```
+
+손으로 올릴 때는 **서비스 이름을 붙인다**(`up -d --no-deps nginx` 처럼). 이름 없는 `up -d` 는
+`cloudflared`·`uptime-kuma` 까지 건드린다.
 
 헬스 확인:
 
@@ -71,32 +76,31 @@ curl -f https://labs-nexus.com/api/health
 
 ---
 
-## 5. 첫 배포 시 Prisma 마이그레이션
+## 5. Prisma 마이그레이션
 
-API 컨테이너에 들어가 마이그레이션 실행 (이미 도커 빌드 시 자동 실행되도록 되어 있으면 스킵 가능, 아니면 수동):
+API 컨테이너가 뜰 때마다 `prisma migrate deploy` 를 먼저 돌린다(entrypoint). 평소에는 손댈 것이 없다.
+
+손으로 다시 돌려야 할 때:
 
 ```bash
-docker exec -it nexus-api sh -c "cd packages/database && npx prisma migrate deploy"
+docker exec -i nexus-api ./docker-entrypoint.sh migrate
 ```
 
-확인:
-```bash
-docker exec -it nexus-api sh -c "cd packages/database && npx prisma migrate status"
-```
+(이미지 안에는 `packages/database` 경로가 없다. 예전 문서의 `cd packages/database && npx prisma ...` 는 동작하지 않는다.)
 
-`Database schema is up to date!` 가 보이면 완료.
+`No pending migrations to apply.` 가 보이면 최신이다.
 
 ---
 
 ## 6. Cloudflare Tunnel 설정
 
-### 7-1. Tunnel 생성 (대시보드 방식 권장)
+### 6-1. Tunnel 생성 (대시보드 방식 권장)
 
 1. Cloudflare 대시보드 → **Zero Trust** → **Networks** → **Tunnels** → **Create a tunnel**
 2. 이름: `nexus-home` (자유)
 3. 다음 화면에서 **Docker** 탭 선택 → 토큰 복사
 
-### 7-2. cloudflared 컨테이너 띄우기
+### 6-2. cloudflared 컨테이너 띄우기
 
 복사한 토큰을 GitHub Secrets의 `CLOUDFLARE_TUNNEL_TOKEN`과 운영 서버의 `.env.production`에 반영한 뒤 compose로 띄운다:
 
@@ -112,7 +116,7 @@ docker logs -f nexus-cloudflared
 
 > 현재 compose에서는 `cloudflared`가 항상 포함되며, origin은 `web:3000`이 아니라 `nginx:80`이다.
 
-### 7-3. Public Hostname 등록
+### 6-3. Public Hostname 등록
 
 Cloudflare 대시보드 → 만든 Tunnel → **Public Hostnames** → **Add a public hostname**
 
@@ -143,11 +147,14 @@ Cloudflare 대시보드 → 만든 Tunnel → **Public Hostnames** → **Add a p
 
 ## 8. 운영 시 주의
 
-- **Windows 절전 끄기**: 제어판 → 전원 옵션 → 고성능 + 절전 모드 안 함
-- **WSL 자동 종료 방지**: `.wslconfig`에 `vmIdleTimeout=-1` 추가 권장
-- **재부팅 시 자동 시작**: Docker Desktop의 "Start Docker Desktop when you sign in to your computer" 체크
+- **절전 없음**: Ubuntu Server 는 기본으로 절전하지 않는다. 바꾸지 않는다.
+- **재부팅 시 자동 시작**: `docker.service` 가 켜지고(`systemctl is-enabled docker`), 컨테이너는
+  `restart: unless-stopped` 로 다시 올라온다. 정전 대비로 BIOS 의 "AC 전원 복구 시 켜짐"을 켜 둔다.
+- **같은 토큰으로 두 곳에서 붙지 않는다**: 옛 서버의 `cloudflared` 가 살아 있으면 요청이 두 곳으로 나뉜다.
+  서버를 옮기면 옛 쪽 컨테이너를 내린다.
 - **Redis 메모리 설정**: 호스트에 `vm.overcommit_memory=1` 적용 권장
-- **백업**: `docker exec nexus-postgres pg_dump -U nexus nexus | gzip > backup-$(date +%F).sql.gz` 매일 cron
+- **백업**: `scripts/ops/nexus-backup.sh` 가 매일 03:30 cron 으로 돈다(설치는 `scripts/ops/install-cron.sh`).
+  복원은 [RECOVERY_PLAYBOOK.md](./RECOVERY_PLAYBOOK.md) 2-1.
 
 ---
 
@@ -155,8 +162,10 @@ Cloudflare 대시보드 → 만든 Tunnel → **Public Hostnames** → **Add a p
 
 | 증상 | 원인 | 조치 |
 |---|---|---|
-| `web` 컨테이너에서 `NEXT_PUBLIC_API_URL`이 빈 값 | 빌드 시 ARG 미지정 | 환경변수 확인 후 web 이미지 재빌드 |
-| Discord 로그인 시 redirect_uri 오류 | Developer Portal에 운영 콜백 URL 미등록 | 4단계 다시 확인 |
+| `web` 컨테이너에서 `NEXT_PUBLIC_API_URL`이 빈 값 | 이미지 빌드 때 값이 안 들어갔다 | GitHub Secrets 를 확인하고 CI 를 다시 돌린다(서버에서 빌드하지 않는다) |
+| Discord 로그인 시 redirect_uri 오류 | Developer Portal에 운영 콜백 URL 미등록 | 2단계 다시 확인 |
 | 502 Bad Gateway | `nginx` upstream(`api` 또는 `web`)이 아직 준비되지 않음 | `docker compose ps`, `docker logs nexus-api`, `docker logs nexus-web` 확인 |
 | Tunnel 연결 끊김 | `cloudflared` 재기동 또는 이미지 변경 | `docker logs nexus-cloudflared` 와 Public Hostname origin(`nginx:80`) 확인 |
 | WebSocket 끊김 | Cloudflare WebSocket 비활성 | Network → WebSockets ON 확인 |
+| 터널 530 + `cloudflared` 로그에 이름 조회 실패(`lookup ... i/o timeout`) | 컨테이너 DNS 가 막혔다 | compose 의 `x-dns`(1.1.1.1·8.8.8.8)가 서비스에 걸려 있는지 확인. `scripts/ops/dns-alert.sh` 가 5분마다 본다 |
+| Cloudflare 1033 | 터널 커넥션이 0개 — `cloudflared` 가 안 떠 있다 | [RECOVERY_PLAYBOOK.md](./RECOVERY_PLAYBOOK.md) 1-1 |

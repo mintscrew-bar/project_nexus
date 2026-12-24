@@ -6,7 +6,7 @@
 # 계산을 여기 한 곳에 모아 둔다.
 #
 # 배경은 docs/setup/OPERATIONS_RECOVERY.md 의
-# "Local dev is not covered by these limits either" 항목 참고.
+# "개발 PC 의 개발 서버 상한" 항목 참고.
 # =============================================================================
 
 # 운영 컨테이너 mem_limit 합계가 약 5.7GiB, 커널·도커·셸 오버헤드를 1.3GiB로 잡아
