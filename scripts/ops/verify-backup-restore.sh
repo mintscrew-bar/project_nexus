@@ -11,8 +11,8 @@
 #   5) 임시 컨테이너·볼륨·내려받은 파일을 모두 지운다
 #
 # 운영과 섞이지 않게 하는 장치:
-#   - docker compose 를 쓰지 않는다. dev/prod compose 가 프로젝트·네트워크·서비스명을
-#     공유해서 compose 로 띄우면 운영 컨테이너를 건드릴 수 있다(2026-09 사고).
+#   - docker compose 를 쓰지 않는다. compose 로 띄우면 프로젝트 이름에 따라 운영 컨테이너를
+#     건드릴 수 있다(2026-09 에는 dev/prod 가 이름을 같이 써서 실제로 그랬다).
 #   - 컨테이너 이름에 PID 를 붙이고 --network none 으로 띄운다. 운영 네트워크에 붙지 않는다.
 #   - 메모리·CPU 상한을 건다. 이 호스트는 운영 상주 서버다.
 #   - 운영 DB 에는 SELECT count(*) 만 보낸다.
@@ -28,6 +28,9 @@
 #   scripts/ops/verify-backup-restore.sh                 # 로컬 최신 core 덤프
 #   scripts/ops/verify-backup-restore.sh --from-r2       # R2 최신 essential 덤프 (nexus-ops.env 필요)
 #   scripts/ops/verify-backup-restore.sh <파일.sql.gz>   # 지정한 덤프
+#
+# 정기 실행: scripts/ops/restore-drill.sh 가 매월 1일 이 스크립트를 두 번(R2·로컬) 돌리고
+# 결과를 디스코드로 알린다.
 set -uo pipefail
 
 # shellcheck source=/dev/null

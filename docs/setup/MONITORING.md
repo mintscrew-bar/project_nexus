@@ -1,6 +1,11 @@
 # Monitoring Setup
 
-NEXUS는 우선 Uptime Kuma를 기본 모니터링 도구로 사용한다. 서버 생존 여부, API 응답, DB/Redis TCP 연결을 확인하고 Discord로 장애 알림을 보낼 수 있다.
+NEXUS는 Uptime Kuma를 기본 모니터링 도구로 쓴다. 사이트·API 응답과 DB/Redis TCP 연결을 확인하고 Discord로 장애 알림을 보낸다.
+다만 Kuma 는 운영과 **같은 호스트(F1)** 에서 돌아서, F1 이 통째로 죽으면 Kuma 도 같이 죽는다 —
+그 경우는 아래 표의 바깥 두 겹이 맡는다.
+
+F1 안에서 무언가 망가지고 있는지(디스크, 컨테이너 unhealthy·재시작, OOM, SMART, 월간 복구 리허설)는
+[OPERATIONS_RECOVERY.md](./OPERATIONS_RECOVERY.md)의 "호스트 감시"에 있다.
 
 ## 감시는 세 겹이다
 

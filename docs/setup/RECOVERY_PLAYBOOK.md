@@ -161,6 +161,7 @@ docker exec nexus-postgres psql -U nexus -d postgres -c "DROP DATABASE restore_c
 ```bash
 scripts/ops/verify-backup-restore.sh             # 로컬 최신 core 덤프
 scripts/ops/verify-backup-restore.sh --from-r2   # R2 최신 essential 덤프를 내려받아 검증
+scripts/ops/restore-drill.sh                     # 위 둘을 차례로 돌리고 결과를 디스코드로 (cron: 매월 1일 05:00)
 ```
 
 gzip 무결성 → 복원 → 테이블별 행 수를 운영과 대조해 합격/불합격을 낸다.
@@ -242,7 +243,8 @@ docker logs --tail 20 nexus-cloudflared | grep -c "Registered tunnel connection"
 # 8) 나머지
 scripts/ops/install-cron.sh           # 백업·정리·디스크·DNS cron
 scripts/ops/install-cron.sh --show
-#    Uptime Kuma 모니터와 알림 다시 등록(MONITORING.md), OOM 알림 유닛 설치(OPERATIONS_RECOVERY.md)
+#    Uptime Kuma 모니터와 알림 다시 등록(MONITORING.md),
+#    OOM 알림 유닛·디스크 감시(smartd) 설치(OPERATIONS_RECOVERY.md 의 "호스트 감시")
 #    옛 기기가 살아 있으면 그쪽 러너 등록을 GitHub 에서 지우고 cloudflared 를 내린다 —
 #    같은 터널 토큰으로 두 곳이 붙으면 요청이 나뉘어 간다.
 ```
@@ -407,9 +409,11 @@ docker exec -i nexus-api ./docker-entrypoint.sh migrate
 - **단일 디스크** — 운영 DB 와 로컬 백업(`~/nexus-backups`)이 같은 NVMe 에 있다. 디스크가 죽으면
   R2 의 essential(매일)과 최대 6일 전 full 만 남는다. 평소 복원에 쓰는 core 는 로컬에만 있다
 - **UPS 없음** — 정전이면 꺼진다. BIOS 설정으로 다시 켜지지만 디스코드 봇은 손으로 확인해야 한다(1-1)
-- **호스트 수준 감시 없음** — 컨테이너 OOM 알림(미설치), unhealthy·재시작 반복 감지, NVMe SMART, 온도.
-  healthcheck 는 5개 서비스에 있는데 unhealthy 를 보고 재시작해 줄 주체가 없다
-- **복구 리허설이 수동** — `verify-backup-restore.sh --from-r2` 를 정기적으로 돌린 기록이 없다
+- **호스트 감시가 절반만 설치돼 있다** — 컨테이너 꺼짐·unhealthy·재시작은 `container-health-alert.sh`(cron)가
+  알린다. 컨테이너 OOM 알림과 NVMe SMART 는 스크립트만 있고 F1 에 설치하지 않았다
+  ([OPERATIONS_RECOVERY.md](OPERATIONS_RECOVERY.md)의 "호스트 감시"). unhealthy 는 알리기만 하고 재시작하지 않는다
+- **복구 리허설은 월 1회 자동** — `restore-drill.sh` 가 매월 1일 R2 essential 과 로컬 core 를 임시 DB 에
+  복원하고 결과를 알린다. 주간 full 은 크기 때문에 리허설에 넣지 않았다(2026-12-18 이전 때 실제로 복원해 본 것이 마지막)
 - **옛 회사 PC 정리** — postgres·redis 가 아직 돌고 `.env.production`(터널 토큰 포함)과 DB 볼륨이 남아 있다
 - **Tailscale 이 끊기면 원격 수단이 없다** — Cloudflare Tunnel SSH 라우트 미설정. cloudflared 가
   `TUNNEL_TOKEN` 원격 관리형이라 이 저장소가 아니라 Cloudflare 대시보드에서 설정해야 한다

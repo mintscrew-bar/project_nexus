@@ -91,6 +91,7 @@ sudo reboot
 | cron                        | `scripts/ops/install-cron.sh` (확인은 `--show`)                                                          | 백업·정리·디스크 경고·DNS 경고. crontab 줄이 바뀐 배포 뒤에도 한 번 돌린다                  |
 | GHCR 로그인(손으로 받을 때) | `docker login ghcr.io` — `read:packages` 권한의 개인 토큰                                                | 배포는 매번 자체 토큰으로 로그인한다. 손으로 `pull` 할 때만 필요                            |
 | Uptime Kuma                 | [MONITORING.md](./MONITORING.md) 의 모니터 6개와 디스코드 알림                                           | 볼륨에만 들어 있어 새 서버에는 없다                                                         |
+| 디스크 감시(SMART)          | `smartmontools` 설치 뒤 `/etc/smartd.conf` 를 고친다 — 아래 "호스트 감시"                                | NVMe 값은 root 만 읽는다. 유저 cron 으로는 못 본다                                          |
 
 ## 자원 가드레일
 
@@ -117,11 +118,38 @@ sudo reboot
   `IMAGE_TAG=<sha> docker compose -f docker-compose.prod.yml --env-file .env.production up -d --no-build --no-deps api web`
 - `docker-compose.prod.yml` 의 `build:` 는 개발 PC 용 예비 경로다. 경고 주석이 달려 있다.
 
-### OOM 알림은 F1 에 아직 설치하지 않았다
+## 호스트 감시
+
+사이트가 응답하는지는 [MONITORING.md](./MONITORING.md)의 세 겹(Uptime Kuma, 외부 감시 워크플로, 백업 신선도)이 본다.
+여기는 **F1 안에서 무언가 망가지고 있는지**를 보는 것들이다.
+
+| 무엇을                         | 어떻게                                            | 설치                                |
+| ------------------------------ | ------------------------------------------------- | ----------------------------------- |
+| 디스크 사용률                  | `disk-alert.sh` — 30분마다, 80% 넘으면 하루 한 번 | `install-cron.sh`                   |
+| 컨테이너 DNS                   | `dns-alert.sh` — 5분마다                          | `install-cron.sh`                   |
+| 컨테이너 꺼짐·unhealthy·재시작 | `container-health-alert.sh` — 5분마다             | `install-cron.sh`                   |
+| 백업으로 실제 복원되는가       | `restore-drill.sh` — 매월 1일 05:00               | `install-cron.sh`                   |
+| 컨테이너 OOM                   | `nexus-oom-alert.service` — `docker events` 구독  | 손으로(아래). **F1 에 아직 미설치** |
+| 디스크 수명·오류·온도(SMART)   | `smartd` → `smartd-notify.sh`                     | 손으로(아래). **F1 에 아직 미설치** |
+
+cron 으로 도는 것은 전부 `~/.config/nexus-ops.env` 의 `NEXUS_OPS_WEBHOOK` 으로 알린다.
+crontab 줄이 늘었으므로 이 변경이 배포된 뒤 F1 에서 `scripts/ops/install-cron.sh` 를 한 번 돌려야 새 두 줄이 등록된다.
+
+### 컨테이너 상태 경고는 알리기만 한다
+
+healthcheck 는 5개 서비스에 걸려 있지만 Docker 는 unhealthy 컨테이너를 재시작하지도, 알리지도 않는다.
+`container-health-alert.sh` 가 그 빈자리를 메운다 — 컨테이너가 없거나, `running` 이 아니거나, unhealthy 이거나,
+지난 확인 뒤 재시작 횟수가 늘었으면 디스코드로 온다. 같은 문제는 6시간에 한 번, 풀리면 복구 소식.
+
+**자동으로 재시작하지 않는다.** 원인이 DB 나 디스크일 때 api 를 계속 재시작하면 로그만 밀려난다.
+작업하느라 `stop` 해 둔 컨테이너도 알림이 온다 — 잊지 말라는 뜻이다. 오래 내려 둘 것이면
+`HEALTH_ALERT_CONTAINERS` 를 `nexus-ops.env` 에서 잠깐 줄인다.
+
+### OOM 알림 설치
 
 `nexus-oom-alert.service` 는 `docker events --filter event=oom` 을 지켜보다 컨테이너가 OOM 으로 죽으면
-디스코드 OPERATION 채널로 알린다. 상한을 넘은 컨테이너는 죽고 `unless-stopped` 가 다시 올리므로,
-이 감시가 없으면 재시작이 반복돼도 아무도 모른다.
+디스코드 OPERATION 채널로 알린다. 위의 상태 경고도 재시작 횟수로 뒤늦게 알아채지만(최대 5분),
+이쪽은 **왜 죽었는지**(메모리)를 바로 알려 준다.
 
 `install-nexus-systemd.sh` 는 위의 타이머까지 켜므로 쓰지 않고, 이 유닛만 설치한다:
 
@@ -133,10 +161,34 @@ sudo systemctl enable --now nexus-oom-alert.service
 scripts/oom-alert.sh --test        # 디스코드에 시험 알림이 오는지
 ```
 
-- 감시 스크립트: `scripts/oom-alert.sh` (배포가 운영 클론에 최신으로 맞춘다)
-- 봇 토큰과 OPERATION 채널 ID 를 `.env.production` 에서 읽는다
-- 이 감시는 `docker events` 만 본다. 호스트 전체가 굳는 경우(아래 부록의 VM 정지 같은)는 잡지 못한다 —
-  그때는 F1 밖에서 도는 `외부 감시` 워크플로가 알린다([MONITORING.md](./MONITORING.md))
+- 감시 스크립트: `scripts/oom-alert.sh` — 봇 토큰과 OPERATION 채널 ID 를 `.env.production` 에서 읽는다
+- 이 감시는 `docker events` 만 본다. 호스트 전체가 굳는 경우(부록의 VM 정지 같은)는 잡지 못한다 —
+  그때는 F1 밖에서 도는 `외부 감시` 워크플로가 알린다
+
+### 디스크 감시(SMART) 설치
+
+F1 은 NVMe 한 개에 운영 DB 와 로컬 백업이 같이 있다. 죽기 전에 나오는 신호(수명 소진, 미디어 오류,
+예비 블록 부족, 과열)를 `smartd` 가 30분마다 보고, 문제가 생기면 `scripts/ops/smartd-notify.sh` 로 디스코드에 알린다.
+
+```bash
+sudo apt-get install -y smartmontools
+sudo smartctl -a /dev/nvme0 | head -40      # 지금 상태를 한 번 본다 (Critical Warning, Percentage Used)
+sudoedit /etc/smartd.conf                    # DEVICESCAN 으로 시작하는 줄을 아래 한 줄로 바꾼다
+```
+
+```
+DEVICESCAN -a -W 0,70,80 -m root -M exec /home/haru/projects/nexus/scripts/ops/smartd-notify.sh
+```
+
+```bash
+sudo systemctl restart smartmontools
+systemctl status smartmontools --no-pager | head -12   # "Monitoring 1 ATA/SATA, 0 SCSI/SAS and 1 NVMe devices" 류
+```
+
+- `-W 0,70,80`: 70℃ 에서 기록, 80℃ 에서 알림.
+- 시험: 위 줄 끝에 ` -M test` 를 잠깐 붙이고 재시작하면 시험 알림이 한 번 온다. 확인 뒤 지우고 다시 재시작한다.
+- 이 설정 줄의 문법은 smartd 7.4 에서 확인했지만, **F1 의 실제 디스크로는 아직 돌려 보지 않았다.**
+  시험 알림이 오지 않으면 `journalctl -u smartmontools -n 30` 을 본다.
 
 ## 개발 PC 의 개발 서버 상한
 
@@ -191,3 +243,26 @@ Windows 워치독·`.wslconfig`·작업 스케줄러에 관한 절차는 F1 에 
 find . -maxdepth 2 \( -name .turbo -o -name .next -o -name dist -o -name node_modules \) ! -user "$USER"
 sudo chown -R "$USER:$USER" <경로>
 ```
+
+### 옛 회사 PC 에 남은 것 치우기
+
+이전 때 `nexus.timer`·러너 서비스·cron 은 껐고 api·web·nginx·cloudflared·kuma 는 멈췄다.
+아직 남은 것은 실행 중인 postgres·redis, 비밀값 파일, DB 볼륨, Windows 워치독이다(전수 점검 O-M2).
+이 PC 를 개발용으로 계속 쓴다면 저장소와 WSL 은 그대로 두고 **운영 흔적만** 지운다.
+
+**먼저 어느 기기인지 확인한다.** 아래 명령을 F1 에서 치면 운영 DB 가 지워진다.
+
+```bash
+hostname            # nexus-f1 이 나오면 여기서 멈춘다
+```
+
+- [ ] Task 1: 운영 컨테이너와 볼륨 지우기 — `docker compose -p nexus -f docker-compose.prod.yml --env-file .env.production down -v` (옛 PC 에서만. 데이터는 2026-12-18 에 F1 로 옮기고 행 수를 맞춰 봤다). Uptime Kuma 의 옛 설정 볼륨도 같이 지워지므로 F1 의 Kuma 설정을 마친 뒤에 한다
+- [ ] Task 2: 남은 것 확인 — `docker ps -a`, `docker volume ls | grep nexus` 에 `nexus_` 로 시작하는 것이 없어야 한다(`nexus-dev_` 는 개발용이라 둔다)
+- [ ] Task 3: 비밀값 파일 지우기 — `shred -u .env.production ~/.config/nexus-ops.env` (터널 토큰·DB 비밀번호·R2 키·웹훅이 들어 있다)
+- [ ] Task 4: 로컬 백업 지우기 — `rm -rf ~/nexus-backups` (회원 정보가 든 DB 덤프다)
+- [ ] Task 5: 받아 둔 운영 이미지와 GHCR 로그인 지우기 — `docker image prune -a`, `docker logout ghcr.io`
+- [ ] Task 6: systemd 유닛 지우기 — `sudo systemctl disable --now nexus.timer nexus.service nexus-oom-alert.service` 뒤 `/etc/systemd/system/nexus*` 삭제, `sudo systemctl daemon-reload`
+- [ ] Task 7: cron 확인 — `scripts/ops/install-cron.sh --show` 가 비어 있어야 한다(남아 있으면 `--remove`)
+- [ ] Task 8: 러너 폴더 지우기 — `cd ~/actions-runner && sudo ./svc.sh uninstall`, 그 뒤 폴더 삭제. GitHub 의 Runners 목록에는 `nexus-f1` 하나만 있어야 한다
+- [ ] Task 9: Windows 워치독 지우기 — 레지스트리 `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` 의 `CodexWslWatchdog` 값, `%APPDATA%\CodexWslKeepAlive` 폴더, 작업 스케줄러의 `NexusAutoStart`·`WSL Keep Alive`·`NexusWslPlannedRestart`, `C:\scripts\start-nexus*.ps1`. WSL 쪽 `~/.local/bin/codex-wsl-keepalive` 도 지운다
+- [ ] Task 10: Cloudflare Zero Trust → Tunnels 에서 커넥터가 F1 하나뿐인지 확인. 터널 토큰이 옛 PC 에 평문으로 남아 있었으므로, 마음에 걸리면 토큰을 새로 발급해 GitHub Secret `CLOUDFLARE_TUNNEL_TOKEN` 을 바꾸고 배포를 한 번 돌린다

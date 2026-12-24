@@ -84,6 +84,10 @@ BLOCK="$MARK_BEGIN
 */30 * * * * $OPS/disk-alert.sh >> $LOG_DIR/disk-alert.log 2>&1
 # 5분마다 — 컨테이너 DNS(외부 이름 조회) 경고 (실패 시 6시간에 1회 + 복구 알림)
 */5 * * * * $OPS/dns-alert.sh >> $LOG_DIR/dns-alert.log 2>&1
+# 5분마다 — 컨테이너 상태 경고: 꺼짐·unhealthy·재시작 반복 (알리기만 한다)
+*/5 * * * * $OPS/container-health-alert.sh >> $LOG_DIR/health-alert.log 2>&1
+# 매월 1일 05:00 — 복구 리허설: R2 essential 과 로컬 core 를 임시 DB 에 복원해 본다
+0 5 1 * * $OPS/restore-drill.sh >> $LOG_DIR/restore-drill.log 2>&1
 $MARK_END"
 
 # 기존 블록 제거 후 재삽입 = 멱등. 흡수된 구버전 disk-cleanup.sh 라인도 같이 걷어낸다.
