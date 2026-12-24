@@ -157,7 +157,7 @@ export function AuditLogsTab({ addToast }: { addToast: AddToast }) {
                       {ACTION_LABEL[log.action] ?? log.action}
                     </Badge>
                     <span className="text-sm text-text-primary">
-                      {log.admin.username}
+                      {log.admin?.username ?? log.adminName ?? "탈퇴한 관리자"}
                     </span>
                     {log.targetType && (
                       <span className="text-xs text-text-tertiary">

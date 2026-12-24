@@ -2988,13 +2988,15 @@ export interface AdminUserActivity {
 
 export interface AdminAuditLogItem {
   id: string;
-  adminId: string;
+  /** 조치한 관리자가 탈퇴하면 비고 adminName 만 남는다 */
+  adminId: string | null;
+  adminName?: string | null;
   action: string;
   targetType: string | null;
   targetId: string | null;
   details: Record<string, unknown> | null;
   createdAt: string;
-  admin: { id: string; username: string };
+  admin: { id: string; username: string } | null;
 }
 
 /** 일별 운영 지표 한 줄. null 은 "그날은 기록이 없었다" 이지 0 이 아니다 */

@@ -7,6 +7,7 @@ import { Switch } from "@/components/ui/Switch";
 import { useRouter } from "next/navigation";
 import { useAuthStore } from "@/stores/auth-store";
 import { userApi, statsApi, appealApi, discordApi } from "@/lib/api-client";
+import { getApiErrorMessage } from "@/lib/utils";
 import { useDdragonStore } from "@/stores/ddragon-store";
 import { ChampionImage } from "@/components/ChampionImage";
 import {
@@ -429,8 +430,12 @@ export default function SettingsPage() {
       await deleteAccount();
     } catch (error) {
       console.error("회원 탈퇴 오류:", error);
+      // 방장·팀장·클랜장이면 서버가 무엇을 먼저 해야 하는지 알려 준다(409) — 그 문구를 그대로 보여 준다
       addToast(
-        "회원 탈퇴 중 오류가 발생했습니다. 잠시 후 다시 시도해주세요.",
+        getApiErrorMessage(
+          error,
+          "회원 탈퇴 중 오류가 발생했습니다. 잠시 후 다시 시도해주세요.",
+        ),
         "error",
       );
     } finally {

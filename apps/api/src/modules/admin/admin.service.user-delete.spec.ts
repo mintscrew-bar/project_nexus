@@ -8,7 +8,15 @@ function makeService(target: any) {
       findUnique: jest.fn().mockResolvedValue(target),
       delete: jest.fn().mockResolvedValue({}),
     },
-    adminAuditLog: { create: jest.fn().mockResolvedValue({}) },
+    adminAuditLog: {
+      create: jest.fn().mockResolvedValue({}),
+      updateMany: jest.fn().mockResolvedValue({ count: 0 }),
+    },
+    // 삭제 전 확인(account-deletion.ts) — 방장·팀장·클랜장이 아닌 계정
+    clan: { findMany: jest.fn().mockResolvedValue([]) },
+    room: { findMany: jest.fn().mockResolvedValue([]) },
+    team: { findMany: jest.fn().mockResolvedValue([]) },
+    $transaction: jest.fn(async (ops: unknown[]) => Promise.all(ops)),
   };
   const service = makeAdminService({ prisma });
   return { service, prisma };

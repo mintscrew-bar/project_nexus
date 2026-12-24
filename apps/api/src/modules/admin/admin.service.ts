@@ -45,6 +45,10 @@ import {
   restoreUserAccess,
   revokeUserAccess,
 } from "../../common/security/access-revocation";
+import {
+  assertAccountDeletable,
+  deleteAccountKeepingRecords,
+} from "../../common/security/account-deletion";
 
 const MAX_LIMIT = 100;
 const TEST_BOT_ROLES = [
@@ -602,6 +606,10 @@ export class AdminService {
         "확인 닉네임이 계정 닉네임과 다릅니다. 그대로 입력해 주세요.",
       );
 
+    // 방장·진행 중인 내전의 팀장·클랜장이면 지울 수 없다. 기록을 남기기 전에 확인한다 —
+    // 안 그러면 "삭제함" 기록만 남고 삭제는 실패한다.
+    await assertAccountDeletable(this.prisma, user.id);
+
     await this.logAction(
       requesterId,
       AdminAction.USER_DELETE,
@@ -612,7 +620,7 @@ export class AdminService {
         reason,
       },
     );
-    await this.prisma.user.delete({ where: { id: user.id } });
+    await deleteAccountKeepingRecords(this.prisma, user.id);
     return { ok: true as const, username: user.username };
   }
 
@@ -1655,6 +1663,8 @@ export class AdminService {
                 action: true,
                 createdAt: true,
                 admin: { select: { id: true, username: true } },
+                // 조치한 관리자가 탈퇴했으면 admin 이 비고 이름만 남는다
+                adminName: true,
               },
             })
           : Promise.resolve(null),

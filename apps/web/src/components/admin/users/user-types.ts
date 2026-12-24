@@ -179,6 +179,8 @@ export interface AdminUserDetail {
           action: string;
           createdAt: string;
           admin: { id: string; username: string } | null;
+          /** 조치한 관리자가 탈퇴했을 때 남는 이름 */
+          adminName?: string | null;
         }[]
       | null;
   };

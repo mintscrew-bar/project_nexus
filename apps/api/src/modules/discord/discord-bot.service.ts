@@ -2134,7 +2134,7 @@ export class DiscordBotService implements OnModuleInit, OnModuleDestroy {
       .setDescription(`**방:** ${team.room.name}`)
       .addFields({
         name: "👑 팀장",
-        value: team.captain.username,
+        value: team.captain?.username ?? "(탈퇴한 회원)",
         inline: true,
       });
 
@@ -2230,7 +2230,7 @@ export class DiscordBotService implements OnModuleInit, OnModuleDestroy {
         (team.remainingBudget / team.initialBudget) * 100,
       );
       embed.addFields({
-        name: `${team.name} (${team.captain.username})`,
+        name: `${team.name} (${team.captain?.username ?? "탈퇴한 회원"})`,
         value: [
           `💵 예산: ${team.remainingBudget.toLocaleString()} / ${team.initialBudget.toLocaleString()} (${budgetPercent}%)`,
           `👥 인원: ${team.members.length}/${teamSizeForRoom(room)}`,

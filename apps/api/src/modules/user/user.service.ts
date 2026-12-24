@@ -17,6 +17,7 @@ import {
 } from "../common/test-bot.util";
 import { resolveWinnerSlot } from "../match/match-roster.util";
 import { applyEffectiveChampions } from "../common/inhouse-champions.util";
+import { deleteAccountKeepingRecords } from "../../common/security/account-deletion";
 
 const STREAMER_PLATFORM_HOSTS: Record<StreamerPlatform, string[]> = {
   CHZZK: ["chzzk.naver.com"],
@@ -934,13 +935,14 @@ export class UserService {
    * - User 모델에 onDelete: Cascade가 설정된 연관 데이터는 자동으로 함께 삭제됨
    * - ChatMessage / DirectMessage 는 onDelete: SetNull이므로 익명 메시지로 보존됨
    *   (개인정보처리방침 및 이용약관에 명시된 내용과 일치)
+   * - 방장·진행 중인 내전의 팀장·클랜장이면 먼저 할 일을 알려 주고 막는다(409).
+   *   예전에는 DB 제약에 걸려 "서버 내부 오류"만 떴다(account-deletion.ts).
    */
   async deleteAccount(userId: string): Promise<void> {
     // 존재 여부 확인 (없으면 NotFoundException 발생)
     await this.findById(userId);
 
-    // 유저 레코드 삭제 — Cascade 연관 데이터 자동 삭제
-    await this.prisma.user.delete({ where: { id: userId } });
+    await deleteAccountKeepingRecords(this.prisma, userId);
   }
 
   // ── 이의신청 ─────────────────────────────────────────────────────────────

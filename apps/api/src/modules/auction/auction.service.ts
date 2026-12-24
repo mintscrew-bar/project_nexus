@@ -1240,7 +1240,8 @@ export class AuctionService implements OnModuleInit {
 
     state.currentHighestBid = amount;
     state.currentHighestBidder = team.id;
-    state.currentHighestBidderName = team.captain.username;
+    // 팀장 칸은 끝난 방의 팀에서만 빈다(팀장 탈퇴) — 경매 중에는 항상 있다
+    state.currentHighestBidderName = team.captain?.username ?? team.name;
     state.timerEnd = this.getExtendedBidTimerEnd(state.timerEnd);
     state.yuchalCount = 0;
 

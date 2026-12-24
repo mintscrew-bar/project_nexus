@@ -3258,6 +3258,9 @@ export class RoomService {
         },
       });
       if (teams.length === 0) return;
+      // 팀장 칸은 끝난 방의 팀에서만 빈다(팀장 탈퇴). 편성 중인 방에는 없는 일이지만,
+      // 팀장 없는 편성은 되감을 수 없으므로 기록하지 않는다.
+      if (teams.some((team) => !team.captainId)) return;
 
       const key = this.autoBalanceHistoryKey(roomId);
       const raw = await this.redis.get(key);
@@ -3265,7 +3268,7 @@ export class RoomService {
 
       history.push({
         teams: teams.map((team) => ({
-          captainId: team.captainId,
+          captainId: team.captainId as string,
           members: team.members.map((member) => ({
             userId: member.userId,
             assignedRole: member.assignedRole,
@@ -3528,7 +3531,11 @@ export class RoomService {
   private async transferCaptaincyOnSwapTx(
     tx: NexusTransactionClient,
     roomId: string,
-    leaving: { userId: string; teamId: string; team: { captainId: string } },
+    leaving: {
+      userId: string;
+      teamId: string;
+      team: { captainId: string | null };
+    },
     incoming: { userId: string },
   ) {
     if (leaving.team.captainId !== leaving.userId) return;
@@ -3996,7 +4003,7 @@ export class RoomService {
     const captainDiscordIds = room.teams
       .map(
         (team: (typeof room.teams)[number]) =>
-          team.captain.authProviders[0]?.providerId,
+          team.captain?.authProviders[0]?.providerId,
       )
       .filter((providerId: string | undefined): providerId is string =>
         Boolean(providerId),
@@ -4141,7 +4148,7 @@ export class RoomService {
     const captainDiscordIds = room.teams
       .map(
         (team: (typeof room.teams)[number]) =>
-          team.captain.authProviders[0]?.providerId,
+          team.captain?.authProviders[0]?.providerId,
       )
       .filter((providerId: string | undefined): providerId is string =>
         Boolean(providerId),

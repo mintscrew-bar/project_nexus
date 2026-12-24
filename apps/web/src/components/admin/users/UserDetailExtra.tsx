@@ -315,7 +315,7 @@ export function SanctionsTab({ detail }: { detail: AdminUserDetail }) {
                 <span className="font-medium text-text-primary">
                   {ACTION_LABEL[log.action] ?? log.action}
                   <span className="ml-2 font-normal text-text-muted">
-                    {log.admin?.username ?? "알 수 없음"}
+                    {log.admin?.username ?? log.adminName ?? "탈퇴한 관리자"}
                   </span>
                 </span>
                 <span className="whitespace-nowrap text-text-muted">
