@@ -27,6 +27,7 @@ import {
   TabsContent,
 } from "@/components/ui";
 import { useToast } from "@/components/ui/Toast";
+import { ConnectionNotice } from "@/components/ui/ConnectionNotice";
 import { useShallow } from "zustand/react/shallow";
 import {
   Users,
@@ -630,7 +631,8 @@ export default function TournamentLobbyPage() {
     );
   }
 
-  if (!isConnected) return connectingSpinner;
+  // 방 정보를 이미 받았으면 끊겨도 화면을 유지한다(아래에서 "다시 연결하는 중" 띠만 띄운다)
+  if (!isConnected && !room) return connectingSpinner;
 
   if (!room) {
     return (
@@ -1346,6 +1348,7 @@ export default function TournamentLobbyPage() {
 
   return (
     <>
+      {!isConnected && <ConnectionNotice floating />}
       <LobbyTour gameTitle={getGame(room.gameTitle).title} />
       {isCurrentUserHost && (
         <StartBlockedModal

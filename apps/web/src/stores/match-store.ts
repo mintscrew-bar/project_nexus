@@ -275,7 +275,9 @@ export const useMatchStore = create<MatchStoreState>((set, get) => ({
 
     socket.on('connect_error', (error: any) => {
       console.error('Match socket connection error:', error);
-      set({ isConnected: false, error: '대진표 서버에 연결할 수 없습니다' });
+      // error 를 채우지 않는다 — 대진표 화면이 통째로 오류 화면으로 바뀌어, 입력 중이던
+      // 결과 창이 닫혔다. 소켓은 알아서 다시 붙고 대진표 자체는 REST 로 받는다.
+      set({ isConnected: false });
     });
 
     socket.on('disconnect', () => {

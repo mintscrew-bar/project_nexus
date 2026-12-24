@@ -1,5 +1,9 @@
 import { io, Socket } from "socket.io-client";
 import { ensureValidToken } from "./api-client";
+import {
+  attachServerDisconnectRetry,
+  type RetryableSocket,
+} from "./socket-retry";
 
 // 방 목록 delta update 타입
 // type: 'add' — 새 방 추가, 'update' — 기존 방 갱신, 'remove' — 방 삭제
@@ -57,6 +61,8 @@ const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 type ManagedSocket = Socket & {
   __nexusPreparing?: boolean;
+  /** 서버가 끊어 다시 붙기를 기다리는 중(socket-retry.ts) */
+  __nexusRetrying?: boolean;
   __nexusClosed?: boolean;
   __nexusLastConnectError?: {
     label: string;
@@ -70,7 +76,11 @@ const isReusableSocket = (socket: Socket | null) => {
   const managed = socket as ManagedSocket | null;
   return (
     !!socket &&
-    (socket.connected || socket.active || !!managed?.__nexusPreparing)
+    (socket.connected ||
+      socket.active ||
+      !!managed?.__nexusPreparing ||
+      // 다시 붙기를 기다리는 소켓을 버리고 새로 만들면 재시도가 두 갈래가 된다
+      !!managed?.__nexusRetrying)
   );
 };
 
@@ -89,7 +99,12 @@ const getSocketAuthPayload = async () => {
   return { token: null };
 };
 
-export const createAuthenticatedSocket = (namespace: string, label: string) => {
+export const createAuthenticatedSocket = (
+  namespace: string,
+  label: string,
+  // 접속 상태 소켓은 스토어가 직접 재시도를 맡는다(수동 오프라인 등 자체 규칙이 있다)
+  options: { retryOnServerDisconnect?: boolean } = {},
+) => {
   const socket = io(`${SOCKET_URL}${namespace}`, {
     autoConnect: false,
     auth: async (cb) => cb(await getSocketAuthPayload()),
@@ -121,6 +136,15 @@ export const createAuthenticatedSocket = (namespace: string, label: string) => {
       at: Date.now(),
     };
   });
+
+  // 서버가 끊거나 거절한 소켓을 간격을 늘려 가며 다시 붙인다(socket-retry.ts).
+  // 스토어가 핸들러를 걸기 전에 달아야 닫기(disconnect)를 가로챌 수 있다.
+  if (options.retryOnServerDisconnect !== false) {
+    attachServerDisconnectRetry(socket as unknown as RetryableSocket, {
+      hasToken: async () =>
+        !!(await ensureValidToken(SOCKET_AUTH_MIN_TOKEN_TTL_MS)),
+    });
+  }
 
   void getSocketAuthPayload().then((auth) => {
     socket.__nexusPreparing = false;
@@ -900,7 +924,9 @@ export const connectPresenceSocket = () => {
     presenceSocket = null;
   }
 
-  presenceSocket = createAuthenticatedSocket("/presence", "Presence");
+  presenceSocket = createAuthenticatedSocket("/presence", "Presence", {
+    retryOnServerDisconnect: false,
+  });
 
   return presenceSocket;
 };

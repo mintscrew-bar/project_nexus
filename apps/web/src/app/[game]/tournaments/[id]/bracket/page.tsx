@@ -23,6 +23,7 @@ import {
 } from "@/components/domain";
 import { LoadingSpinner, Button } from "@/components/ui";
 import { useToast } from "@/components/ui/Toast";
+import { ConnectionNotice } from "@/components/ui/ConnectionNotice";
 import { Trophy } from "lucide-react";
 import { TeamModeHelp, type TeamMode } from "@/components/rooms/TeamModeHelp";
 
@@ -377,7 +378,9 @@ export default function BracketPage() {
     );
   }
 
-  if (error) {
+  // 대진표를 아직 못 받았을 때만 전체 화면 오류. 받은 뒤의 오류는 위쪽 띠로만 알린다 —
+  // 전체 화면을 바꾸면 입력 중이던 결과 창이 닫혀 입력이 날아간다.
+  if (error && roomMatches.length === 0) {
     return (
       <div className="flex-grow flex items-center justify-center">
         <div className="text-center">
@@ -391,6 +394,13 @@ export default function BracketPage() {
   return (
     <div className="h-full p-4 md:p-8 overflow-y-auto">
       <div className="mx-auto w-full max-w-none">
+        {error && (
+          <ConnectionNotice
+            message={error}
+            actionLabel="다시 시도"
+            onAction={handleRefresh}
+          />
+        )}
         {/* 머리글 — 라벨 + 방 이름 제목, 오른쪽에 진행률 막대·새로고침·내전 종료 */}
         <BracketHeader
           backHref={`${gamePrefix}/tournaments/${roomId}/lobby`}

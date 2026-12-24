@@ -275,8 +275,12 @@ export const useLobbyStore = create<LobbyStoreState>((set, get) => ({
       set({ isConnected: false });
     });
 
-    socket.on("connect_error", (err) => {
-      set({ error: err.message, isConnected: false });
+    socket.on("connect_error", () => {
+      // 오류 화면으로 바꾸지 않는다. 예전에는 재연결 시도가 실패할 때마다 error 를 채워
+      // 배포 재시작 때 로비 전원이 "로비 입장 실패" 화면을 봤다 — 두면 복구되는데도.
+      // 다시 붙는 것은 socket.io 와 socket-retry 가 맡고, 끝내 못 붙는 첫 입장은
+      // 로비 화면의 연결 시간 초과가 안내한다.
+      set({ isConnected: false });
     });
 
     socket.on("room-updated", (updatedRoom: Room) => {

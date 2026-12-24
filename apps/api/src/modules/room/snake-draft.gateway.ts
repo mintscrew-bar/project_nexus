@@ -318,6 +318,7 @@ export class SnakeDraftGateway
         },
         nextTeamId,
         timerEnd: state.timerEnd,
+        serverNow: Date.now(),
       });
 
       // Check if draft is complete
@@ -353,6 +354,7 @@ export class SnakeDraftGateway
           currentTeamId: nextTeamId,
           currentPickIndex: state.currentTeamIndex,
           timerEnd: state.timerEnd,
+          serverNow: Date.now(),
         });
       }
 
@@ -525,6 +527,7 @@ export class SnakeDraftGateway
           player: lastMember ?? { id: "unknown", username: "Auto-pick" },
           nextTeamId,
           timerEnd: state.timerEnd,
+          serverNow: Date.now(),
         });
 
         // Also emit auto-pick-made for UI notification
@@ -561,6 +564,7 @@ export class SnakeDraftGateway
             currentTeamId: nextTeamId,
             currentPickIndex: state.currentTeamIndex,
             timerEnd: state.timerEnd,
+            serverNow: Date.now(),
           });
         }
       } catch (error) {

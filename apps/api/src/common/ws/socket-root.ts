@@ -36,7 +36,10 @@ export function disconnectUserSockets(userId: string): number {
       if (socket.userId === userId || socket.rooms?.has(`user:${userId}`)) {
         // disconnect(true) 는 밑의 연결 전체를 닫는다. 브라우저는 네임스페이스들이 연결 하나를
         // 같이 쓰므로, 그러면 나머지 소켓이 "transport close" 로 끊겨 클라이언트가 자동 재접속한다.
-        // 소켓마다 끊으면 모두 "io server disconnect" 로 끊겨 재접속하지 않는다(socket-root.spec).
+        // 소켓마다 끊으면 모두 "io server disconnect" 로 끊겨 socket.io 가 자동 재접속하지 않는다
+        // (socket-root.spec). 웹은 이 끊김을 간격을 늘려 가며 몇 번 다시 시도하지만
+        // (web/lib/socket-retry.ts), 접속 차단 표시가 먼저 남으므로 연결 인증(validateToken)에서
+        // 다시 거절된다 — 끊기 전에 표시를 남기는 순서가 그래서 중요하다(access-revocation.ts).
         socket.disconnect();
         count++;
       }

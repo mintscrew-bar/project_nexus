@@ -6,6 +6,7 @@ import {
   snakeDraftSocketHelpers,
 } from "@/lib/socket-client";
 import { useLobbyStore } from "@/stores/lobby-store";
+import { toLocalDeadline } from "@/lib/server-clock";
 import type { LadderDraw } from "@nexus/types";
 
 interface Player {
@@ -43,6 +44,18 @@ interface DraftState {
   status: "WAITING" | "IN_PROGRESS" | "COMPLETED";
 }
 
+/**
+ * 서버가 보낸 드래프트 상태의 마감(timerEnd)을 이 PC 시계 기준으로 옮긴다.
+ * 스토어에 넣는 모든 경로(입장 응답·draft-started·draft-state·REST 폴백)가 이걸 거친다.
+ */
+function toLocalDraftState(
+  raw: (DraftState & { serverNow?: number }) | null | undefined,
+): DraftState | null {
+  if (!raw) return null;
+  const { serverNow, ...state } = raw;
+  return { ...state, timerEnd: toLocalDeadline(state.timerEnd, serverNow) };
+}
+
 interface SnakeDraftStoreState {
   draftState: DraftState | null;
   isConnected: boolean;
@@ -69,27 +82,21 @@ export const useSnakeDraftStore = create<SnakeDraftStoreState>((set, get) => ({
   sessionAbortedAt: null,
   sessionAbortMessage: null,
 
+  /**
+   * 픽을 보낸다. 거절되면 그 사유를 담아 던진다 — 화면이 토스트로 알린다.
+   *
+   * 예전에는 여기서 `isLoading`·`error` 를 바꿨는데, 그 둘은 "드래프트에 연결하는 중"·
+   * "드래프트에 연결할 수 없습니다" 전체 화면을 띄우는 값이다. 그래서 픽을 누를 때마다
+   * 보드가 스피너로 바뀌었고, 거절되면 3초 동안 연결 오류 화면이 떴다(그동안 타이머는 흐른다).
+   */
   makePick: async (roomId: string, playerId: string) => {
-    set({ isLoading: true, error: null });
-    try {
-      const response = await snakeDraftSocketHelpers.makePick(roomId, playerId);
-      if (response?.error) {
-        const msg =
-          response.error === "pick_timeout"
-            ? "픽 요청 시간이 초과되었습니다."
-            : response.error;
-        set({ error: msg, isLoading: false });
-        setTimeout(() => {
-          if (get().error === msg) set({ error: null });
-        }, 3000);
-        return;
-      }
-      set({ isLoading: false });
-    } catch (err: any) {
-      set({
-        error: err.message || "Failed to make pick.",
-        isLoading: false,
-      });
+    const response = await snakeDraftSocketHelpers.makePick(roomId, playerId);
+    if (response?.error) {
+      throw new Error(
+        response.error === "pick_timeout"
+          ? "픽 요청 시간이 초과되었습니다. 다시 눌러 주세요."
+          : response.error,
+      );
     }
   },
 
@@ -100,7 +107,10 @@ export const useSnakeDraftStore = create<SnakeDraftStoreState>((set, get) => ({
       // `draftState.teams` 가 undefined 였다 — 같은 API 를 쓰는 다른 두
       // 호출부(폴백)는 `.state` 로 풀고 있었다.
       const response = await snakeDraftApi.getDraftState(roomId);
-      set({ draftState: response?.state ?? null, isLoading: false });
+      set({
+        draftState: toLocalDraftState(response?.state),
+        isLoading: false,
+      });
     } catch (err: any) {
       set({
         error:
@@ -132,22 +142,18 @@ export const useSnakeDraftStore = create<SnakeDraftStoreState>((set, get) => ({
       try {
         const fallback = await snakeDraftApi.getDraftState(roomId);
         if (fallback?.state) {
-          set({ draftState: fallback.state, error: null });
+          set({ draftState: toLocalDraftState(fallback.state), error: null });
         }
-      } catch (err: any) {
-        set({
-          error:
-            err.response?.data?.message ||
-            err.message ||
-            "Failed to sync draft state.",
-        });
+      } catch {
+        // 다시 맞추기 한 번 실패 — 연결 오류 화면으로 바꾸지 않는다. 다음 이벤트
+        // (draft-state·next-pick)나 재접속 때 다시 맞춰진다.
       } finally {
         isRefetchingDraftState = false;
       }
     };
 
     snakeDraftSocketHelpers.onDraftStarted((data: DraftState) => {
-      set({ draftState: data });
+      set({ draftState: toLocalDraftState(data) });
     });
 
     snakeDraftSocketHelpers.onPickMade(
@@ -156,6 +162,7 @@ export const useSnakeDraftStore = create<SnakeDraftStoreState>((set, get) => ({
         player: Player;
         nextTeamId: string;
         timerEnd: number;
+        serverNow?: number;
       }) => {
         set((state) => {
           if (!state.draftState) {
@@ -188,7 +195,7 @@ export const useSnakeDraftStore = create<SnakeDraftStoreState>((set, get) => ({
               availablePlayers: updatedPlayers,
               currentTeamId: data.nextTeamId,
               currentPickIndex: state.draftState.currentPickIndex + 1,
-              timerEnd: data.timerEnd,
+              timerEnd: toLocalDeadline(data.timerEnd, data.serverNow),
             },
           };
         });
@@ -214,7 +221,7 @@ export const useSnakeDraftStore = create<SnakeDraftStoreState>((set, get) => ({
     });
 
     snakeDraftSocketHelpers.onDraftState((data: DraftState) => {
-      set({ draftState: data });
+      set({ draftState: toLocalDraftState(data) });
     });
 
     snakeDraftSocketHelpers.onNextPick(
@@ -222,6 +229,7 @@ export const useSnakeDraftStore = create<SnakeDraftStoreState>((set, get) => ({
         currentTeamId: string;
         currentPickIndex?: number;
         timerEnd: number;
+        serverNow?: number;
       }) => {
         set((state) => {
           if (!state.draftState) return state;
@@ -231,7 +239,7 @@ export const useSnakeDraftStore = create<SnakeDraftStoreState>((set, get) => ({
               currentTeamId: data.currentTeamId,
               currentPickIndex:
                 data.currentPickIndex ?? state.draftState.currentPickIndex,
-              timerEnd: data.timerEnd,
+              timerEnd: toLocalDeadline(data.timerEnd, data.serverNow),
             },
           };
         });
@@ -260,7 +268,11 @@ export const useSnakeDraftStore = create<SnakeDraftStoreState>((set, get) => ({
       const response = await snakeDraftSocketHelpers.joinDraft(roomId);
       if (response?.success && response.state) {
         useLobbyStore.getState().disconnect({ skipLeave: true });
-        set({ draftState: response.state, isLoading: false, error: null });
+        set({
+          draftState: toLocalDraftState(response.state),
+          isLoading: false,
+          error: null,
+        });
       } else if (response?.success) {
         useLobbyStore.getState().disconnect({ skipLeave: true });
         set({ isConnected: true, isLoading: false, error: null });
@@ -290,12 +302,12 @@ export const useSnakeDraftStore = create<SnakeDraftStoreState>((set, get) => ({
     }
 
     if (joinResponse?.state) {
-      set({ draftState: joinResponse.state });
+      set({ draftState: toLocalDraftState(joinResponse.state) });
     } else if (joinResponse?.success && !joinResponse?.state) {
       try {
         const fallback = await snakeDraftApi.getDraftState(roomId);
         if (fallback?.state) {
-          set({ draftState: fallback.state });
+          set({ draftState: toLocalDraftState(fallback.state) });
         }
       } catch {
         // 폴백 실패는 무시

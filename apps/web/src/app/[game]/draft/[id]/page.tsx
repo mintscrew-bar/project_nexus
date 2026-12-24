@@ -147,14 +147,14 @@ export default function SnakeDraftPage() {
     try {
       await makePick(draftId, playerId);
     } catch (err: any) {
-      addToast(
-        err?.response?.data?.message || "픽 선택에 실패했습니다.",
-        "error",
-      );
+      // 스토어가 서버의 거절 사유를 담아 던진다(차례 아님·이미 뽑힌 선수·시간 초과 등)
+      addToast(err?.message || "픽 선택에 실패했습니다.", "error");
     }
   };
 
-  if (isLoading) {
+  // 보드를 이미 받았으면 전체 화면을 바꾸지 않는다 — 타이머가 흐르는 중이다.
+  // 연결 상태는 머리글의 배지가 알려 준다.
+  if (isLoading && !draftState) {
     return (
       <div className="flex-grow flex items-center justify-center">
         <div className="text-center">
@@ -165,7 +165,7 @@ export default function SnakeDraftPage() {
     );
   }
 
-  if (error) {
+  if (error && !draftState) {
     return (
       <div className="flex-grow flex items-center justify-center">
         <div className="text-center">

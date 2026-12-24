@@ -736,6 +736,9 @@ export class SnakeDraftService implements OnModuleInit {
       currentPickIndex: state.currentTeamIndex,
       currentTeamId: state.pickOrder[state.currentTeamIndex] ?? null,
       timerEnd: state.timerEnd,
+      // 서버의 지금 시각. 화면은 timerEnd 를 자기 시계가 아니라 이 값과의 차이로 읽는다 —
+      // PC 시계가 10초 느리면 10초 남은 것으로 보이는데 자동 픽이 됐다(경매는 이미 이렇게 한다).
+      serverNow: Date.now(),
       status: "IN_PROGRESS",
     };
   }

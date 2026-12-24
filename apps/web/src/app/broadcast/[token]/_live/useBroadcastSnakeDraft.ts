@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { connectBroadcastDraftSocket } from "@/lib/socket-client";
+import { toLocalDeadline } from "@/lib/server-clock";
 
 /**
  * 방송 오버레이용 라이브 스네이크 드래프트 구독 훅(read-only).
@@ -67,7 +68,11 @@ function applyFullState(
       ? state.pickOrder
       : prev.pickOrder,
     currentTeamId: state.currentTeamId ?? null,
-    timerEnd: typeof state.timerEnd === "number" ? state.timerEnd : null,
+    // 서버 시각 기준으로 보정 — 방송 PC 시계가 틀려도 남은 시간이 맞는다
+    timerEnd:
+      typeof state.timerEnd === "number"
+        ? toLocalDeadline(state.timerEnd, state.serverNow)
+        : null,
   };
 }
 
@@ -85,7 +90,9 @@ export function useBroadcastSnakeDraft(
       socket.emit("join-draft-room", { roomId }, (ack: any) => {
         if (!ack?.success) return;
         // 드래프트 시작 전이면 state가 null — connected만 표시하고 대기
-        setData((prev) => applyFullState({ ...prev, connected: true }, ack.state));
+        setData((prev) =>
+          applyFullState({ ...prev, connected: true }, ack.state),
+        );
       });
     };
 
@@ -93,9 +100,7 @@ export function useBroadcastSnakeDraft(
       setData((p) => ({ ...p, connected: true }));
       join();
     });
-    socket.on("disconnect", () =>
-      setData((p) => ({ ...p, connected: false })),
-    );
+    socket.on("disconnect", () => setData((p) => ({ ...p, connected: false })));
     if (socket.connected) join();
 
     // 드래프트 시작 — 전체 상태로 초기화
@@ -108,7 +113,13 @@ export function useBroadcastSnakeDraft(
     // 픽 확정(수동/자동 동일 형태) — 풀에서 빼서 해당 팀에 넣는다
     socket.on(
       "pick-made",
-      (d: { teamId: string; player: DraftPlayer; nextTeamId: string | null; timerEnd: number }) =>
+      (d: {
+        teamId: string;
+        player: DraftPlayer;
+        nextTeamId: string | null;
+        timerEnd: number;
+        serverNow?: number;
+      }) =>
         setData((prev) => {
           const picked =
             prev.availablePlayers.find((p) => p.id === d.player?.id) ??
@@ -128,7 +139,10 @@ export function useBroadcastSnakeDraft(
                 : team,
             ),
             currentTeamId: d.nextTeamId ?? null,
-            timerEnd: typeof d.timerEnd === "number" ? d.timerEnd : prev.timerEnd,
+            timerEnd:
+              typeof d.timerEnd === "number"
+                ? toLocalDeadline(d.timerEnd, d.serverNow)
+                : prev.timerEnd,
             lastPick: { teamId: d.teamId, player: picked },
           };
         }),
@@ -137,11 +151,18 @@ export function useBroadcastSnakeDraft(
     // 턴 전환(타이머 연장 포함)
     socket.on(
       "next-pick",
-      (d: { currentTeamId: string | null; timerEnd: number }) =>
+      (d: {
+        currentTeamId: string | null;
+        timerEnd: number;
+        serverNow?: number;
+      }) =>
         setData((prev) => ({
           ...prev,
           currentTeamId: d.currentTeamId ?? prev.currentTeamId,
-          timerEnd: typeof d.timerEnd === "number" ? d.timerEnd : prev.timerEnd,
+          timerEnd:
+            typeof d.timerEnd === "number"
+              ? toLocalDeadline(d.timerEnd, d.serverNow)
+              : prev.timerEnd,
         })),
     );
 
