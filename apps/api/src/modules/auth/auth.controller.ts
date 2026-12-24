@@ -128,14 +128,12 @@ export class AuthController {
   @UseGuards(AuthGuard("discord"))
   async discordCallback(@Req() req: Request, @Res() res: Response) {
     const appUrl = this.configService.get("APP_URL") || "http://localhost:3000";
-    const code = req.query.code as string;
     const state = req.query.state as string;
 
-    // state가 있어도 일반 OAuth 로그인에서 함께 전달될 수 있으므로
-    // 실제 Redis link token인지 확인된 경우에만 연동 로직으로 분기한다.
-    if (state && (await this.authService.isValidLinkToken(state, "discord"))) {
-      return this.handleDiscordLink(code, state, res);
-    }
+    // 이 콜백은 로그인 전용이다. 예전에는 state 가 "계정 연동 표"이면 로그인 CSRF
+    // 검증을 건너뛰고 연동으로 갈라졌는데, 연동을 시작하는 경로가 페이지 이동으로는
+    // 부를 수 없어(Bearer 필요) 항상 401 이었다. 가입이 전부 디스코드 로그인이라 쓸
+    // 일도 없어 연동 경로를 통째로 없앴다(2026-12 전수 점검 L-A1).
 
     // ── 로그인 CSRF 방어 ──
     // 우리가 발급한 state여야 하고(Redis 단회), 그 state를 받은 브라우저여야 한다(쿠키).
@@ -329,85 +327,6 @@ export class AuthController {
     return res
       .status(HttpStatus.OK)
       .json({ message: "Logged out successfully" });
-  }
-
-  // ========================================
-  // Account Linking (OAuth 추가 연동)
-  // ========================================
-
-  @Get("link/discord")
-  @UseGuards(JwtAuthGuard)
-  async linkDiscord(@CurrentUser("sub") userId: string, @Res() res: Response) {
-    // DISCORD_LINK_CALLBACK_URL이 없으면 기본 DISCORD_CALLBACK_URL 사용
-    const allowedCallbackUrl =
-      this.configService.get<string>("DISCORD_LINK_CALLBACK_URL") ||
-      this.configService.get<string>("DISCORD_CALLBACK_URL");
-
-    if (!allowedCallbackUrl) {
-      this.logger.error("Discord 콜백 URL 환경변수가 설정되지 않았습니다.");
-      throw new BadRequestException("Discord 연동 설정 오류입니다.");
-    }
-
-    // Generate temporary link token (5 minutes)
-    const linkToken = await this.authService.generateLinkToken(
-      userId,
-      "discord",
-    );
-
-    const discordAuthUrl =
-      `https://discord.com/api/oauth2/authorize` +
-      `?client_id=${this.configService.get("DISCORD_CLIENT_ID")}` +
-      `&redirect_uri=${encodeURIComponent(allowedCallbackUrl)}` +
-      `&response_type=code` +
-      `&scope=identify%20email` +
-      `&state=${linkToken}`;
-
-    return res.redirect(discordAuthUrl);
-  }
-
-  @Get("link/discord/callback")
-  async linkDiscordCallback(
-    @Query("code") code: string,
-    @Query("state") linkToken: string,
-    @Res() res: Response,
-  ) {
-    // This route is kept for backward compatibility if specifically registered
-    return this.handleDiscordLink(code, linkToken, res);
-  }
-
-  private async handleDiscordLink(
-    code: string,
-    linkToken: string,
-    res: Response,
-  ) {
-    const appUrl = this.configService.get("APP_URL") || "http://localhost:3000";
-    try {
-      // Verify link token and get userId
-      const userId = await this.authService.verifyLinkToken(
-        linkToken,
-        "discord",
-      );
-
-      // Exchange code for access token and get profile
-      const profile = await this.authService.getDiscordProfile(code);
-
-      // Link account
-      await this.authService.linkOAuthProvider(userId, {
-        provider: "discord",
-        providerId: profile.id,
-        email: profile.email,
-        username: profile.username,
-        avatar: profile.avatar,
-        metadata: {},
-      });
-
-      return res.redirect(`${appUrl}/settings?linked=discord&success=true`);
-    } catch (error: any) {
-      this.logger.error(`Discord 계정 연동 실패: ${error.message}`);
-      return res.redirect(
-        `${appUrl}/settings?linked=discord&success=false&error=link_failed`,
-      );
-    }
   }
 
   // ========================================

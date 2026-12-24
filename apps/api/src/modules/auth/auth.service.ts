@@ -1,6 +1,5 @@
 import {
   BadRequestException,
-  ConflictException,
   Injectable,
   Logger,
   UnauthorizedException,
@@ -272,52 +271,6 @@ export class AuthService {
         marketingConsent: dto.marketingConsent || false,
       },
     });
-  }
-
-  async linkOAuthProvider(userId: string, profile: OAuthProfile) {
-    // Check if this OAuth account is already linked to another user
-    const existingProvider = await this.prisma.authProvider.findUnique({
-      where: {
-        provider_providerId: {
-          provider: profile.provider.toUpperCase() as AuthProviderType,
-          providerId: profile.providerId,
-        },
-      },
-    });
-
-    if (existingProvider) {
-      if (existingProvider.userId === userId) {
-        throw new ConflictException("This account is already linked");
-      } else {
-        throw new ConflictException(
-          "This account is already linked to another user",
-        );
-      }
-    }
-
-    // Link OAuth provider to user
-    await this.prisma.authProvider.create({
-      data: {
-        userId,
-        provider: profile.provider.toUpperCase() as AuthProviderType,
-        providerId: profile.providerId,
-        metadata: profile.metadata,
-      },
-    });
-
-    // Update user avatar if not set
-    const user = await this.prisma.user.findUnique({
-      where: { id: userId },
-    });
-
-    if (!user?.avatar && profile.avatar) {
-      await this.prisma.user.update({
-        where: { id: userId },
-        data: { avatar: profile.avatar },
-      });
-    }
-
-    return { success: true, message: "Account linked successfully" };
   }
 
   // ========================================
@@ -872,7 +825,8 @@ export class AuthService {
   }
 
   // ========================================
-  // Account Linking Helpers
+  // 1회용 연결 표 — 디스코드 서버 연동(discord.controller)이 쓴다.
+  // 계정에 디스코드를 "추가 연동"하던 경로는 없앴다(2026-12 전수 점검 L-A1).
   // ========================================
 
   async generateLinkToken(userId: string, provider: string): Promise<string> {
@@ -903,73 +857,5 @@ export class AuthService {
     await this.redis.del(key);
 
     return userId;
-  }
-
-  async isValidLinkToken(
-    linkToken: string,
-    provider: string,
-  ): Promise<boolean> {
-    const key = `link_token:${linkToken}`;
-    const data = await this.redis.get(key);
-
-    if (!data) return false;
-
-    try {
-      const parsed = JSON.parse(data);
-      return parsed.provider === provider && typeof parsed.userId === "string";
-    } catch {
-      return false;
-    }
-  }
-
-  async getDiscordProfile(code: string): Promise<any> {
-    // Exchange code for access token
-    const tokenResponse = await fetch("https://discord.com/api/oauth2/token", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/x-www-form-urlencoded",
-      },
-      body: new URLSearchParams({
-        client_id: this.configService.get("DISCORD_CLIENT_ID")!,
-        client_secret: this.configService.get("DISCORD_CLIENT_SECRET")!,
-        grant_type: "authorization_code",
-        code,
-        redirect_uri:
-          this.configService.get("DISCORD_LINK_CALLBACK_URL") ||
-          this.configService.get("DISCORD_CALLBACK_URL") ||
-          "",
-      }),
-    });
-
-    if (!tokenResponse.ok) {
-      throw new BadRequestException("Failed to exchange Discord code");
-    }
-
-    const { access_token } = await tokenResponse.json();
-
-    // Get user profile
-    const profileResponse = await fetch("https://discord.com/api/users/@me", {
-      headers: {
-        Authorization: `Bearer ${access_token}`,
-      },
-    });
-
-    if (!profileResponse.ok) {
-      throw new BadRequestException("Failed to get Discord profile");
-    }
-
-    const profile = await profileResponse.json();
-
-    return {
-      id: profile.id,
-      username:
-        profile.discriminator !== "0"
-          ? `${profile.username}#${profile.discriminator}`
-          : profile.username,
-      email: profile.email,
-      avatar: profile.avatar
-        ? `https://cdn.discordapp.com/avatars/${profile.id}/${profile.avatar}.${profile.avatar.startsWith("a_") ? "gif" : "png"}`
-        : undefined,
-    };
   }
 }

@@ -42,7 +42,6 @@ describe("Discord OAuth 로그인 state (CSRF 방어)", () => {
     authService = {
       issueOAuthLoginState: jest.fn().mockResolvedValue("state-abc"),
       consumeOAuthLoginState: jest.fn().mockResolvedValue(true),
-      isValidLinkToken: jest.fn().mockResolvedValue(false),
       checkAccountStatus: jest.fn().mockResolvedValue(undefined),
       generateTokens: jest.fn().mockResolvedValue({
         accessToken: "at",
@@ -226,24 +225,18 @@ describe("Discord OAuth 로그인 state (CSRF 방어)", () => {
       );
     });
 
-    it("계정 연동 흐름은 state 검증을 거치지 않는다", async () => {
-      // 연동은 이미 자체 link token(Redis)으로 보호된다.
-      authService.isValidLinkToken = jest.fn().mockResolvedValue(true);
-      authService.verifyLinkToken = jest.fn().mockResolvedValue("user-1");
-      authService.getDiscordProfile = jest
-        .fn()
-        .mockResolvedValue({ id: "d1", email: "e@x.com" });
-      authService.linkOAuthProvider = jest.fn().mockResolvedValue(undefined);
+    it("계정 연동 표처럼 보이는 state 도 로그인 state 검증을 거친다 (L-A1)", async () => {
+      // 예전에는 state 가 연동 표이면 로그인 CSRF 검증을 건너뛰었다. 연동 경로를
+      // 없앴으므로 이 콜백으로 오는 요청은 전부 로그인 검증을 받는다.
+      authService.consumeOAuthLoginState = jest.fn().mockResolvedValue(false);
 
       const res = makeRes();
       const req = makeReq({ query: { code: "c", state: "link-token" } });
 
       await controller.discordCallback(req as never, res as never);
 
-      expect(authService.consumeOAuthLoginState).not.toHaveBeenCalled();
-      expect(authService.verifyLinkToken).toHaveBeenCalledWith(
-        "link-token",
-        "discord",
+      expect(res.redirect).toHaveBeenCalledWith(
+        expect.stringContaining("error=invalid_state"),
       );
     });
   });
