@@ -282,10 +282,14 @@ export class TasksService {
       FROM "riot_accounts" ra
       WHERE ra."puuid" IS NOT NULL
         AND ra."puuid" <> ''
-        -- admin 테스트 봇 제외: 가짜 puuid(bot_puuid_*)·tagLine 'BOT'은
-        -- Riot match-v5에서 400만 유발하므로 ingest 대상에서 원천 차단.
-        AND ra."puuid" NOT LIKE 'bot_puuid_%'
-        AND ra."tagLine" IS DISTINCT FROM 'BOT'
+        -- 테스트 봇 제외: 봇의 가짜 puuid 는 Riot match-v5 에서 400 만 유발하므로
+        -- ingest 대상에서 원천 차단한다. 봇 여부는 서버 전용 칼럼으로 본다 —
+        -- 예전에는 tagLine 'BOT' 으로 걸러서, 태그가 #BOT 인 일반 회원의 전적도
+        -- 수집되지 않았다(2026-12 전수 점검 M-A2).
+        AND NOT EXISTS (
+          SELECT 1 FROM "users" bu
+          WHERE bu."id" = ra."userId" AND bu."isTestBot"
+        )
       ON CONFLICT ("puuid") DO UPDATE
       SET
         "gameName" = COALESCE(EXCLUDED."gameName", "known_puuids"."gameName"),

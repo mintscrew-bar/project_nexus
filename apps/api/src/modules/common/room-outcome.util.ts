@@ -33,18 +33,14 @@ export async function recordRoomOutcome(
         peakHumanCount: true,
         host: {
           select: {
-            username: true,
-            email: true,
-            riotAccounts: { select: { puuid: true, tagLine: true } },
+            isTestBot: true,
           },
         },
         participants: {
           select: {
             user: {
               select: {
-                username: true,
-                email: true,
-                riotAccounts: { select: { puuid: true, tagLine: true } },
+                isTestBot: true,
               },
             },
           },

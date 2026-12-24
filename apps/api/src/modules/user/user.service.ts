@@ -11,7 +11,10 @@ import { BalanceScoreService } from "../common/balance-score.service";
 import { DiscordAdminAlertService } from "../discord/discord-admin-alert.service";
 import { ReputationService } from "../reputation/reputation.service";
 import { UploadService } from "../upload/upload.service";
-import { NO_TEST_BOT_MATCH_WHERE } from "../common/test-bot.util";
+import {
+  NO_TEST_BOT_MATCH_WHERE,
+  isReservedBotUsername,
+} from "../common/test-bot.util";
 import { resolveWinnerSlot } from "../match/match-roster.util";
 import { applyEffectiveChampions } from "../common/inhouse-champions.util";
 
@@ -794,6 +797,11 @@ export class UserService {
         throw new BadRequestException(
           "유저네임에는 글자나 숫자가 최소 하나는 들어가야 합니다.",
         );
+      }
+      // 봇 전용 접두사(testbot_, concbot_)는 사람이 쓸 수 없다. 방 안의 봇 편의
+      // 동작이 이 이름을 보므로, 사람이 가지면 봇처럼 다뤄진다(2026-12 전수 점검 M-A2).
+      if (isReservedBotUsername(trimmed)) {
+        throw new BadRequestException("사용할 수 없는 유저네임입니다.");
       }
       // 연속 공백은 한 칸으로 줄인다. 중복 확인도 저장할 값 기준이어야 한다 —
       // 그러지 않으면 "김  철수"로 우회 가입이 가능해진다.

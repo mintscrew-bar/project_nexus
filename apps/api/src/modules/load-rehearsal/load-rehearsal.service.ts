@@ -210,9 +210,8 @@ export class LoadRehearsalService {
         user: {
           select: {
             username: true,
-            email: true,
             role: true,
-            riotAccounts: { select: { puuid: true, tagLine: true } },
+            isTestBot: true,
           },
         },
       },
@@ -245,9 +244,8 @@ export class LoadRehearsalService {
     userId: string,
     user: {
       username?: string | null;
-      email?: string | null;
       role?: string | null;
-      riotAccounts?: Array<{ puuid?: string | null; tagLine?: string | null }>;
+      isTestBot: boolean;
     },
   ): Promise<string> {
     if (!isTestBotUser(user)) {
@@ -502,9 +500,8 @@ export class LoadRehearsalService {
           where: { id: captainId },
           select: {
             username: true,
-            email: true,
             role: true,
-            riotAccounts: { select: { puuid: true, tagLine: true } },
+            isTestBot: true,
           },
         });
         if (!bot) return;

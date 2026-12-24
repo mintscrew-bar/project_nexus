@@ -324,6 +324,7 @@ export class RoomService {
                 select: {
                   id: true,
                   username: true,
+                  isTestBot: true,
                   riotAccounts: {
                     where: { isPrimary: true },
                     take: 1,
@@ -374,6 +375,8 @@ export class RoomService {
             matchId: match.id,
             userId: member.userId,
             username: member.user.username,
+            // 봇이 낀 판을 가려내는 근거(계정이 지워져도 남는다)
+            isTestBot: member.user.isTestBot,
             puuid: member.user.riotAccounts[0]?.puuid ?? null,
             // 라인별 전적용 — assignedRole 은 방과 함께 사라지므로 여기서 복사한다
             assignedRole: member.assignedRole ?? null,
@@ -385,6 +388,8 @@ export class RoomService {
             matchId: match.id,
             userId: member.userId,
             username: member.user.username,
+            // 봇이 낀 판을 가려내는 근거(계정이 지워져도 남는다)
+            isTestBot: member.user.isTestBot,
             puuid: member.user.riotAccounts[0]?.puuid ?? null,
             assignedRole: member.assignedRole ?? null,
             teamSlot: "B",
@@ -453,6 +458,7 @@ export class RoomService {
                 select: {
                   id: true,
                   username: true,
+                  isTestBot: true,
                   riotAccounts: {
                     where: { isPrimary: true },
                     take: 1,
@@ -511,6 +517,8 @@ export class RoomService {
               matchId: match.id,
               userId: member.userId,
               username: member.user.username,
+              // 봇이 낀 판을 가려내는 근거(계정이 지워져도 남는다)
+              isTestBot: member.user.isTestBot,
               puuid: member.user.riotAccounts[0]?.puuid ?? null,
               // 라인별 전적용 — assignedRole 은 방과 함께 사라지므로 여기서 복사한다
               assignedRole: member.assignedRole ?? null,
@@ -522,6 +530,8 @@ export class RoomService {
               matchId: match.id,
               userId: member.userId,
               username: member.user.username,
+              // 봇이 낀 판을 가려내는 근거(계정이 지워져도 남는다)
+              isTestBot: member.user.isTestBot,
               puuid: member.user.riotAccounts[0]?.puuid ?? null,
               assignedRole: member.assignedRole ?? null,
               teamSlot: "B",

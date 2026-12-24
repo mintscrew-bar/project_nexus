@@ -3,89 +3,40 @@ import { Prisma } from "@nexus/database";
 /**
  * 부하·기능 테스트용 봇 계정을 가려낸다.
  *
- * 운영 DB에 실제로 들어와 있는 봇은 두 묶음이다(2026-09 실측 150계정).
- *   - `testbot_01#BOT` ~ `testbot_40#BOT`   — puuid 접두사 `loadtest_b...`
- *   - `concbot_001#BOT` ~ `concbot_110#BOT` — puuid 접두사 `concbot_pu...`
- * 둘 다 `tagLine = 'BOT'` 이라 이 조건 하나로 150개가 전부 덮인다. 나머지
- * 조건은 tagLine 을 안 붙이고 만든 봇이 생겼을 때를 위한 이중 안전망이다.
+ * 기준은 **`users.isTestBot` 하나**다 — 서버만 쓰는 칼럼이고 어떤 DTO 로도 받지 않는다.
  *
- * 봇 puuid 는 진짜 PUUID(78자)가 아니라 17~21자라서 Riot match-v5 가 거부한다.
- * 그래서 봇은 라인 대결 표본에 한 행도 남기지 않는다(match_participants 0건).
+ * 예전에는 닉네임(`testbot_*`, `concbot_*`)·내부 메일·가짜 PUUID·라이엇 태그(`#BOT`)를
+ * 보고 판별했다. 닉네임과 태그는 사용자가 정할 수 있는 값이라, 닉네임을 `testbot_x` 로
+ * 바꾸면 그 사람이 낀 내전이 참가자 전원의 랭킹·전적에서 빠졌고 태그가 `#BOT` 인 일반
+ * 회원도 봇 취급을 받았다(2026-12 전수 점검 M-A2). 기존 봇 150계정은 마이그레이션
+ * `20261224_test_bot_flag` 가 가짜 PUUID 등 사용자가 정할 수 없는 값으로 표시했다.
+ *
  * 문제가 되는 건 집계 쪽이다 — 내전 테스트에 참여한 봇이 NexusRanking 에 쌓여
- * 리더보드 58행 중 19행을 차지하고 있었다.
- *
- * admin 화면과 랭킹 집계가 같은 기준을 써야 "관리자 화면에선 봇인데 리더보드엔
- * 올라와 있는" 불일치가 생기지 않으므로, 판별을 여기 한 곳에 둔다.
+ * 리더보드 58행 중 19행을 차지하고 있었다. admin 화면과 랭킹 집계가 같은 기준을 써야
+ * "관리자 화면에선 봇인데 리더보드엔 올라와 있는" 불일치가 생기지 않으므로, 판별을
+ * 여기 한 곳에 둔다.
  */
-export const TEST_BOT_USER_WHERE: Prisma.UserWhereInput = {
-  OR: [
-    {
-      username: {
-        startsWith: "testbot_",
-        mode: "insensitive",
-      },
-    },
-    {
-      username: {
-        startsWith: "concbot_",
-        mode: "insensitive",
-      },
-    },
-    // email은 nullable이고, 암호화 백필로 대부분의 유저가 null이다.
-    // NULL에 LIKE를 걸면 결과가 false가 아니라 NULL(unknown)이 되고,
-    // 이 조건이 `NOT: botWhere` 형태로 뒤집히면 NOT NULL도 NULL이라
-    // 해당 행이 통째로 결과에서 탈락한다(= 일반 유저 목록/카운트가 0).
-    // IS NOT NULL 가드로 NULL을 명시적으로 false로 떨어뜨린다.
-    {
-      AND: [
-        { email: { not: null } },
-        {
-          email: {
-            endsWith: "@nexus.test",
-            mode: "insensitive",
-          },
-        },
-      ],
-    },
-    {
-      riotAccounts: {
-        some: {
-          OR: [
-            { puuid: { startsWith: "bot_puuid_" } },
-            { puuid: { startsWith: "loadtest_b" } },
-            { puuid: { startsWith: "concbot_pu" } },
-            { tagLine: { equals: "BOT", mode: "insensitive" } },
-          ],
-        },
-      },
-    },
-  ],
-};
+export const TEST_BOT_USER_WHERE: Prisma.UserWhereInput = { isTestBot: true };
 
-/** 이미 읽어 둔 유저 객체로 판별한다(쿼리 없이). 조건은 위와 같게 유지할 것. */
-export function isTestBotUser(user: {
-  username?: string | null;
-  email?: string | null;
-  riotAccounts?: Array<{
-    puuid?: string | null;
-    tagLine?: string | null;
-  }>;
-}): boolean {
-  const username = user.username?.toLowerCase();
+/**
+ * 이미 읽어 둔 유저 객체로 판별한다(쿼리 없이).
+ * `isTestBot` 을 반드시 읽어 와야 한다 — 타입이 필수라 빠뜨리면 컴파일이 막힌다.
+ */
+export function isTestBotUser(user: { isTestBot: boolean }): boolean {
+  return user.isTestBot === true;
+}
 
-  return (
-    username?.startsWith("testbot_") ||
-    username?.startsWith("concbot_") ||
-    user.email?.toLowerCase().endsWith("@nexus.test") ||
-    user.riotAccounts?.some(
-      (account) =>
-        account.puuid?.startsWith("bot_puuid_") ||
-        account.puuid?.startsWith("loadtest_b") ||
-        account.puuid?.startsWith("concbot_pu") ||
-        account.tagLine?.toUpperCase() === "BOT",
-    ) ||
-    false
-  );
+/**
+ * 봇 전용으로 남겨 둔 닉네임 접두사. 사람은 이 이름을 쓸 수 없다.
+ *
+ * 판별 자체는 `isTestBot` 으로 하지만, 방 안의 편의 동작(봇 자동 준비·자동 입찰·음성
+ * 확인 건너뛰기 등)은 아직 `testbot_NN` 이름을 본다. 사람이 그 이름을 갖지 못하게 막아
+ * 두 기준이 어긋나지 않게 한다.
+ */
+const RESERVED_BOT_USERNAME = /^(testbot|concbot)_/i;
+
+export function isReservedBotUsername(username: string): boolean {
+  return RESERVED_BOT_USERNAME.test(username.trim());
 }
 
 /**
@@ -97,16 +48,12 @@ export function isTestBotUser(user: {
  *
  * 로스터 스냅샷 기준으로 본다 — 봇은 Riot 수집 행(match_participants)을 남기지
  * 않으므로 참가자 테이블로는 봇 판을 가려낼 수 없다. 봇 계정이 지워져 userId 가
- * 비어도 걸리도록 스냅샷 닉네임도 함께 본다.
+ * 비어도 걸리도록 스냅샷에도 `isTestBot` 을 남긴다(닉네임으로 판단하지 않는다).
  */
 export const TEST_BOT_MATCH_WHERE: Prisma.MatchWhereInput = {
   rosterSnapshots: {
     some: {
-      OR: [
-        { user: TEST_BOT_USER_WHERE },
-        { username: { startsWith: "testbot_", mode: "insensitive" } },
-        { username: { startsWith: "concbot_", mode: "insensitive" } },
-      ],
+      OR: [{ isTestBot: true }, { user: TEST_BOT_USER_WHERE }],
     },
   },
 };
@@ -118,7 +65,7 @@ export const NO_TEST_BOT_MATCH_WHERE: Prisma.MatchWhereInput = {
 
 /**
  * 원시 SQL 집계용 같은 조건. `m` 이 matches 별칭이어야 한다.
- * 조건은 TEST_BOT_USER_WHERE·TEST_BOT_MATCH_WHERE 와 같게 유지할 것.
+ * 조건은 TEST_BOT_MATCH_WHERE 와 같게 유지할 것.
  */
 export const NO_TEST_BOT_MATCH_SQL = Prisma.sql`
   AND NOT EXISTS (
@@ -126,23 +73,6 @@ export const NO_TEST_BOT_MATCH_SQL = Prisma.sql`
     FROM "match_roster_snapshots" rs
     LEFT JOIN "users" u ON u."id" = rs."userId"
     WHERE rs."matchId" = m."id"
-      AND (
-        rs."username" ILIKE 'testbot\\_%'
-        OR rs."username" ILIKE 'concbot\\_%'
-        OR u."username" ILIKE 'testbot\\_%'
-        OR u."username" ILIKE 'concbot\\_%'
-        OR (u."email" IS NOT NULL AND u."email" ILIKE '%@nexus.test')
-        OR EXISTS (
-          SELECT 1
-          FROM "riot_accounts" ra
-          WHERE ra."userId" = u."id"
-            AND (
-              ra."puuid" LIKE 'bot\\_puuid\\_%'
-              OR ra."puuid" LIKE 'loadtest\\_b%'
-              OR ra."puuid" LIKE 'concbot\\_pu%'
-              OR UPPER(ra."tagLine") = 'BOT'
-            )
-        )
-      )
+      AND (rs."isTestBot" OR COALESCE(u."isTestBot", false))
   )
 `;

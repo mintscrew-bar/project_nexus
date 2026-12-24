@@ -1,11 +1,8 @@
 import { bumpRoomPeakHumans, recordRoomOutcome } from "./room-outcome.util";
 
-const human = (name: string) => ({
-  user: { username: name, email: null, riotAccounts: [] },
-});
-const bot = (name: string) => ({
-  user: { username: name, email: null, riotAccounts: [] },
-});
+// 봇 여부는 서버 전용 칼럼(isTestBot)으로만 본다 — 닉네임은 근거가 아니다 (M-A2)
+const human = (_name: string) => ({ user: { isTestBot: false } });
+const bot = (_name: string) => ({ user: { isTestBot: true } });
 
 function makeRoom(over: Record<string, any> = {}) {
   return {
@@ -18,7 +15,7 @@ function makeRoom(over: Record<string, any> = {}) {
     isPrivate: false,
     scheduledAt: null,
     peakHumanCount: 0,
-    host: { username: "alice", email: null, riotAccounts: [] },
+    host: { isTestBot: false },
     participants: [human("a"), human("b"), bot("testbot_01")],
     matches: [],
     ...over,
@@ -50,7 +47,7 @@ describe("recordRoomOutcome", () => {
   it("봇이 연 방은 표시한다", async () => {
     const prisma = makePrisma(
       makeRoom({
-        host: { username: "concbot_007", email: null, riotAccounts: [] },
+        host: { isTestBot: true },
       }),
     );
     await recordRoomOutcome(prisma, "r1");

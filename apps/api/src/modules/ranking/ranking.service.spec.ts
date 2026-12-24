@@ -358,7 +358,7 @@ describe("RankingService", () => {
       expect(result).toEqual({ processed: 0, purgedBotRows: 51 });
       for (const model of ["nexusRanking", "nexusRoleRecord", "clanRanking"]) {
         expect(prisma[model].deleteMany).toHaveBeenCalledWith({
-          where: { user: expect.objectContaining({ OR: expect.any(Array) }) },
+          where: { user: { isTestBot: true } },
         });
       }
       // 지운 뒤에 기존 랭킹 사용자를 읽어야 봇이 재계산 대상에 다시 안 들어간다.

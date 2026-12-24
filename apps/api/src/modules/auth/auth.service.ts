@@ -28,6 +28,7 @@ import {
   isUserAccessRevoked,
   restoreUserAccess,
 } from "../../common/security/access-revocation";
+import { isReservedBotUsername } from "../common/test-bot.util";
 
 const REFRESH_COOKIE_PREFIX = "v2";
 const REFRESH_TOKEN_HASH_PREFIX = "sha256:";
@@ -170,7 +171,11 @@ export class AuthService {
             }
           : {}),
         emailVerified: !!profile.email,
-        username: profile.username,
+        // 디스코드 이름이 봇 전용 접두사로 시작하면 앞에 한 글자를 붙여 피한다 —
+        // 그 이름은 방 안에서 봇처럼 다뤄진다(test-bot.util). 가입 뒤 설정에서 바꿀 수 있다.
+        username: isReservedBotUsername(profile.username)
+          ? `u_${profile.username}`
+          : profile.username,
         avatar: profile.avatar,
         authProviders: {
           create: {

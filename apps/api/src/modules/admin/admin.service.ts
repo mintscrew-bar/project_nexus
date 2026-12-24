@@ -365,14 +365,7 @@ export class AdminService {
     return TEST_BOT_USER_WHERE;
   }
 
-  private isTestBotUser(user: {
-    username?: string | null;
-    email?: string | null;
-    riotAccounts?: Array<{
-      puuid?: string | null;
-      tagLine?: string | null;
-    }>;
-  }): boolean {
+  private isTestBotUser(user: { isTestBot: boolean }): boolean {
     return isTestBotUserUtil(user);
   }
 
@@ -458,9 +451,9 @@ export class AdminService {
         select: {
           id: true,
           username: true,
-          // Legacy test bots may only retain the reserved internal email marker.
-          // The response mapper below replaces this with the decrypted public field.
-          email: true,
+          // 봇 여부는 서버 전용 칼럼으로 본다(test-bot.util). 메일은 아래에서
+          // 암호문을 풀어 채운다.
+          isTestBot: true,
           emailEncrypted: true,
           avatar: true,
           role: true,
@@ -2433,6 +2426,9 @@ export class AdminService {
 
     const existingAccounts = await client.riotAccount.findMany({
       where: {
+        // 봇 계정의 것만 재사용한다 — 라이엇 ID 는 사용자가 정하는 값이라, 이
+        // 조건이 없으면 우연히 `testbot_01#BOT` 인 사람 계정이 봇으로 끌려온다.
+        user: this.getTestBotWhere(),
         OR: [
           { puuid: { in: puuids } },
           { gameName: { in: usernames }, tagLine: "BOT" },
@@ -2487,11 +2483,15 @@ export class AdminService {
       // 백필 이후에도 plaintext email이 남아 있는 유저가 있을 수 있어 upsert를 유지한다.
       const user = await client.user.upsert({
         where: { email },
-        update: {}, // 이미 있으면 업데이트 안 함 (기존 봇 유지)
+        // 이미 있으면 그대로 두되 봇 표시만 맞춘다. 이 메일(@nexus.test)은 봇을
+        // 만들 때만 넣는 값이라 사람 계정이 걸리지 않는다(사람의 email 칸은 비어 있다).
+        update: { isTestBot: true },
         create: {
           username,
           email,
           emailVerified: true,
+          // 봇 판별의 유일한 기준 — 서버만 쓰는 표시(test-bot.util)
+          isTestBot: true,
           termsAgreements: {
             create: {
               termsOfService: true,

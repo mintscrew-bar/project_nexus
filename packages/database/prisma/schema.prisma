@@ -27,6 +27,9 @@ model User {
   profileBanner                  String?
   role                           UserRole              @default(USER)
   reputation                     Int                   @default(100)
+  /// 서버가 만든 부하·기능 시험용 봇. 사용자가 바꿀 수 있는 값(닉네임·라이엇 태그)으로
+  /// 봇을 가려내지 않으려고 둔 서버 전용 표시다 — 어떤 DTO 로도 받지 않는다.
+  isTestBot                      Boolean               @default(false)
   isRestricted                   Boolean               @default(false)
   restrictedUntil                DateTime?
   createdAt                      DateTime              @default(now())
@@ -1091,6 +1094,9 @@ model MatchRosterSnapshot {
   /// 역할 선택에서 배정된 라인. TeamMember.assignedRole은 방과 함께 삭제되므로
   /// 라인별 전적을 남기려면 스냅샷 시점에 함께 복사해 두어야 한다.
   assignedRole   Role?
+  /// 스냅샷 시점에 이 줄이 테스트 봇이었는가. 봇 계정이 지워져 userId 가 비어도
+  /// "봇이 낀 판"을 가려낼 수 있게 여기에도 남긴다(닉네임으로 판단하지 않는다).
+  isTestBot      Boolean  @default(false)
   createdAt      DateTime @default(now())
   match          Match    @relation(fields: [matchId], references: [id], onDelete: Cascade)
   user           User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
