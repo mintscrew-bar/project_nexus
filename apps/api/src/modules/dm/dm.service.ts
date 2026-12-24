@@ -1,6 +1,7 @@
 import { Injectable, OnModuleInit } from "@nestjs/common";
 import { PrismaService } from "../prisma/prisma.service";
 import { RedisService } from "../redis/redis.service";
+import { sanctionNoticeFor } from "../../common/security/participation";
 
 const UNREAD_KEY = (userId: string) => `dm:unread:${userId}`;
 const UNREAD_BY_SENDER_KEY = (userId: string, senderId: string) =>
@@ -36,6 +37,14 @@ export class DmService implements OnModuleInit {
       },
     });
     return !!blocked;
+  }
+
+  /**
+   * 보내는 사람이 제재 중이면 안내 문구, 아니면 null.
+   * `sendMessage` 안에 두지 않는다 — 관리자 발송도 그 함수를 쓴다.
+   */
+  sanctionNoticeFor(senderId: string): Promise<string | null> {
+    return sanctionNoticeFor(this.prisma, senderId, "메시지를 보낼");
   }
 
   async sendMessage(

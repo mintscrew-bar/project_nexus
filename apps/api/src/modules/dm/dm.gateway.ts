@@ -166,6 +166,10 @@ export class DmGateway
     }
 
     try {
+      // 제재 중인 계정은 DM 을 보낼 수 없다(받는 것은 된다)
+      const sanction = await this.dmService.sanctionNoticeFor(client.userId);
+      if (sanction) return { success: false, error: sanction };
+
       // 양방향 차단 확인: 내가 상대를 차단했거나, 상대가 나를 차단한 경우 모두 거부
       const [blockedByMe, blockedByThem] = await Promise.all([
         this.dmService.isBlocked(client.userId, receiverId),

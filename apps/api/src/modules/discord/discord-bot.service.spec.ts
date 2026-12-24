@@ -551,7 +551,7 @@ describe("DiscordBotService 모집 공지 — 참가 버튼과 역할 멘션", (
 
       expect(joinRoom).not.toHaveBeenCalled();
       expect(interaction.editReply.mock.calls[0][0]).toContain(
-        "이용이 제한된 계정입니다",
+        "이용이 정지된 계정입니다",
       );
     });
 

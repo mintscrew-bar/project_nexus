@@ -52,6 +52,7 @@ import {
 import type { UpdateRoomDto } from "./dto/update-room.dto";
 import { applyEffectiveChampions } from "../common/inhouse-champions.util";
 import { HostTierAdjustmentService } from "../common/host-tier-adjustment.service";
+import { assertNotSanctioned } from "../../common/security/participation";
 
 /** 예고 방 최소 리드타임. 이보다 가까우면 그냥 지금 열면 된다. */
 const MIN_SCHEDULE_MINUTES_AHEAD = 10;
@@ -1018,6 +1019,9 @@ export class RoomService {
       );
     }
 
+    // 제재 중인 계정은 방을 만들 수 없다. 웹·봇 모두 이 함수를 거친다.
+    await assertNotSanctioned(this.prisma, hostId, "방을 만들");
+
     // 게임마다 팀 인원·계정 요구사항이 다르다.
     const gameTitle = dto.gameTitle ?? GameTitle.LOL;
     const game = getGame(gameTitle);
@@ -1883,6 +1887,9 @@ export class RoomService {
   }
 
   async joinRoom(userId: string, dto: JoinRoomDto) {
+    // 제재 중인 계정은 방에 참가할 수 없다. 웹·봇 모두 이 함수를 거친다.
+    await assertNotSanctioned(this.prisma, userId, "방에 참가할");
+
     const switchResult = await this.runSerializableTx(async (tx) => {
       const room = await tx.room.findUnique({
         where: { id: dto.roomId },
@@ -3822,6 +3829,9 @@ export class RoomService {
     if (!participant) {
       throw new ForbiddenException("Not in room");
     }
+
+    // 제재가 걸리기 전에 들어와 있던 방에서도 채팅은 막는다
+    await assertNotSanctioned(this.prisma, userId, "채팅을 보낼");
 
     // Validate message
     if (!content || content.trim().length === 0) {

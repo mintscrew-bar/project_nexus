@@ -22,6 +22,7 @@ import {
   DiscordInviteStatsService,
   extractDiscordInviteCode,
 } from "./discord-invite-stats.service";
+import { assertNotSanctioned } from "../../common/security/participation";
 
 export interface CreateClanDto {
   gameTitle: GameTitle;
@@ -798,6 +799,9 @@ export class ClanService {
     if (!membership) {
       throw new ForbiddenException("You are not a member of this clan");
     }
+
+    // 제재 중인 계정은 클랜 채팅을 보낼 수 없다
+    await assertNotSanctioned(this.prisma, userId, "채팅을 보낼");
 
     // Validate message content
     if (!content || content.trim().length === 0) {

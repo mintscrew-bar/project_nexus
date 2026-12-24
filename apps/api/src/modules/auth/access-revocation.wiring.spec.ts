@@ -140,13 +140,21 @@ describe("관리자 밴·제한 (AdminService)", () => {
     expect(redis.del).toHaveBeenCalledWith("auth:revoked:target");
   });
 
-  it("기간 제한도 끝나는 시각까지 표시를 남긴다", async () => {
-    const { service, redis } = setup();
+  // 접속을 끊는 것은 영구 밴뿐이다(운영자 결정 2026-12-24). 기간 제재는 로그인이
+  // 되고 참가·글쓰기만 막힌다 — 그래야 설정 화면에서 이의제기를 낼 수 있다.
+  it("기간 제한은 접속 차단 표시를 남기지 않는다", async () => {
+    const { service, redis } = setup({
+      isRestricted: true,
+      restrictedUntil: inHours(2),
+    });
     await service.restrictUser("target", "admin", inHours(2).toISOString());
-    const ttl = redis.set.mock.calls[0][2];
-    expect(redis.set.mock.calls[0][0]).toBe("auth:revoked:target");
-    expect(ttl).toBeGreaterThan(7100);
-    expect(ttl).toBeLessThanOrEqual(7200);
+    expect(redis.set).not.toHaveBeenCalled();
+  });
+
+  it("기간 밴도 접속 차단 표시를 남기지 않는다", async () => {
+    const { service, redis } = setup({ isBanned: true, banUntil: inHours(2) });
+    await service.banUser("target", "admin", "도배", inHours(2).toISOString());
+    expect(redis.set).not.toHaveBeenCalled();
   });
 
   it("제한 해제하면 표시를 지운다", async () => {
@@ -158,18 +166,14 @@ describe("관리자 밴·제한 (AdminService)", () => {
     expect(redis.del).toHaveBeenCalledWith("auth:revoked:target");
   });
 
-  it("제한이 남은 채로 밴만 풀면 표시를 지우지 않고 제한 끝까지 둔다", async () => {
+  it("제한이 남아 있어도 영구 밴을 풀면 표시를 지운다(제한은 로그인을 막지 않는다)", async () => {
     const { service, redis } = setup({
       isBanned: true,
       isRestricted: true,
       restrictedUntil: inHours(5),
     });
     await service.unbanUser("target", "admin");
-    expect(redis.del).not.toHaveBeenCalled();
-    expect(redis.set).toHaveBeenCalledWith(
-      "auth:revoked:target",
-      "1",
-      expect.any(Number),
-    );
+    expect(redis.del).toHaveBeenCalledWith("auth:revoked:target");
+    expect(redis.set).not.toHaveBeenCalled();
   });
 });

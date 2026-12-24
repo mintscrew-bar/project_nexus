@@ -24,7 +24,11 @@ import {
   sensitiveLookup,
 } from "../../common/security/data-protection";
 import type { SignupAttribution } from "../common/signup-attribution.util";
-import { isUserAccessRevoked } from "../../common/security/access-revocation";
+import {
+  isLoginBlocked,
+  isUserAccessRevoked,
+  restoreUserAccess,
+} from "../../common/security/access-revocation";
 
 const REFRESH_COOKIE_PREFIX = "v2";
 const REFRESH_TOKEN_HASH_PREFIX = "sha256:";
@@ -476,27 +480,32 @@ export class AuthService {
             banUntil: null,
           },
         });
-      } else {
-        const until = user.banUntil
-          ? ` until ${user.banUntil.toISOString()}`
-          : " permanently";
+      } else if (isLoginBlocked(user)) {
+        // 로그인을 막는 것은 영구 밴뿐이다(운영자 결정 2026-12-24).
         throw new UnauthorizedException(
-          `Account is banned${until}. Reason: ${user.banReason || "N/A"}`,
+          `Account is banned permanently. Reason: ${user.banReason || "N/A"}`,
         );
       }
     }
 
-    if (user.isRestricted && user.restrictedUntil) {
-      if (user.restrictedUntil > new Date()) {
-        throw new UnauthorizedException(
-          `Account restricted until ${user.restrictedUntil.toISOString()}`,
-        );
-      } else {
-        await this.prisma.user.update({
-          where: { id: userId },
-          data: { isRestricted: false, restrictedUntil: null },
-        });
-      }
+    if (
+      user.isRestricted &&
+      user.restrictedUntil &&
+      user.restrictedUntil <= new Date()
+    ) {
+      await this.prisma.user.update({
+        where: { id: userId },
+        data: { isRestricted: false, restrictedUntil: null },
+      });
+    }
+
+    // 여기까지 왔으면 로그인이 되는 계정이다. 기간 밴·임시 제한은 로그인이 되고
+    // 참가·글쓰기만 막힌다(common/security/participation.ts) — 그래야 설정 화면에서
+    // 사유를 보고 이의제기를 낼 수 있다(2026-12 전수 점검 M-A3).
+    // 이 기준으로 바뀌기 전에 남은 접속 차단 표시가 있으면 지운다. 안 지우면 로그인은
+    // 되는데 모든 요청이 401 이 된다.
+    if (user.isBanned || user.isRestricted) {
+      await restoreUserAccess(this.redis, userId);
     }
   }
 
@@ -584,20 +593,14 @@ export class AuthService {
       throw new UnauthorizedException("Refresh token expired");
     }
 
-    // Check if user is banned
-    if (session.user.isBanned) {
-      if (!session.user.banUntil || session.user.banUntil > new Date()) {
-        throw new UnauthorizedException("Account is banned");
-      }
+    // 갱신을 막는 것은 영구 밴뿐이다 — 로그인(checkAccountStatus)과 같은 기준.
+    if (isLoginBlocked(session.user)) {
+      throw new UnauthorizedException("Account is banned");
     }
-
-    // Check if user is restricted
-    if (
-      session.user.isRestricted &&
-      session.user.restrictedUntil &&
-      session.user.restrictedUntil > new Date()
-    ) {
-      throw new UnauthorizedException("Account is restricted");
+    // 기간 제재 중인 계정에 예전 기준의 접속 차단 표시가 남아 있으면 지운다
+    // (안 지우면 갱신은 되는데 새 토큰이 계속 401 이다).
+    if (session.user.isBanned || session.user.isRestricted) {
+      await restoreUserAccess(this.redis, session.user.id);
     }
 
     // 들어올 때마다 "지금부터 7일" 로 다시 늘린다(사용자 결정 2026-12-15).

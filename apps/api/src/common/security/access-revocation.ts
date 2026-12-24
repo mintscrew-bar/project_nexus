@@ -2,7 +2,10 @@ import { Logger } from "@nestjs/common";
 import { disconnectUserSockets } from "../ws/socket-root";
 
 /**
- * 밴·제한을 건 순간 그 사람의 접속을 끊는다(2026-12 보안 점검).
+ * 영구 밴을 건 순간 그 사람의 접속을 끊는다(2026-12 보안 점검).
+ *
+ * 접속을 끊는 것은 **영구 밴뿐**이다(운영자 결정 2026-12-24). 기간 밴·임시 제한은
+ * 로그인이 되고 참가·글쓰기만 막힌다 — `participation.ts`.
  *
  * 예전엔 밴해도
  * - 이미 받은 접근 토큰(15분)이 그대로 통했고
@@ -52,6 +55,14 @@ export function activeSanctionEnd(
   if (ends.length === 0) return undefined;
   if (ends.includes(null)) return null;
   return new Date(Math.max(...ends.map((d) => (d as Date).getTime())));
+}
+
+/**
+ * 로그인 자체가 막히는 제재인가 — 영구 밴(기한 없는 밴)뿐이다.
+ * 기간 밴·임시 제한은 로그인이 되고 참가·글쓰기만 막힌다(`participation.ts`).
+ */
+export function isLoginBlocked(user: SanctionState): boolean {
+  return !!user.isBanned && !user.banUntil;
 }
 
 export function revokedKey(userId: string): string {

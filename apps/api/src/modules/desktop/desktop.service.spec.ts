@@ -166,22 +166,19 @@ describe("DesktopService", () => {
       await expect(service.authenticate("nxd_abc")).resolves.toBeNull();
     });
 
-    it("기간 밴 중이면 null", async () => {
+    // 열쇠를 막는 것은 영구 밴뿐이다 — 기간 제재는 로그인이 되는 것과 같은 기준
+    // (운영자 결정 2026-12-24).
+    it.each([
+      ["기간 밴", { isBanned: true, banUntil: future() }],
+      ["임시 제한", { isRestricted: true, restrictedUntil: future() }],
+    ])("%s 중이면 통과한다", async (_name, sanction) => {
       const prisma = makePrisma();
-      prisma.desktopDevice.findUnique.mockResolvedValue(
-        device({ isBanned: true, banUntil: future() }),
-      );
+      prisma.desktopDevice.findUnique.mockResolvedValue(device(sanction));
       const service = new DesktopService(prisma as never);
-      await expect(service.authenticate("nxd_abc")).resolves.toBeNull();
-    });
-
-    it("제한 중이면 null", async () => {
-      const prisma = makePrisma();
-      prisma.desktopDevice.findUnique.mockResolvedValue(
-        device({ isRestricted: true, restrictedUntil: future() }),
-      );
-      const service = new DesktopService(prisma as never);
-      await expect(service.authenticate("nxd_abc")).resolves.toBeNull();
+      await expect(service.authenticate("nxd_abc")).resolves.toEqual({
+        id: "dev-1",
+        userId: "user-1",
+      });
     });
 
     it("기간이 지난 밴·제한이면 통과한다", async () => {

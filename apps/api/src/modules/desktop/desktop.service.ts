@@ -2,7 +2,7 @@ import { Injectable, NotFoundException } from "@nestjs/common";
 import { randomBytes } from "crypto";
 import { PrismaService } from "../prisma/prisma.service";
 import { hashBroadcastToken } from "../broadcast/broadcast-resolve.util";
-import { activeSanctionEnd } from "../../common/security/access-revocation";
+import { isLoginBlocked } from "../../common/security/access-revocation";
 
 /** 마지막 접속 시각을 이보다 자주 쓰지 않는다 — 본체가 30분마다 확인하지만 3·4단계 송출은 초 단위로 온다 */
 const LAST_SEEN_WRITE_INTERVAL_MS = 60_000;
@@ -112,7 +112,8 @@ export class DesktopService {
       },
     });
     if (!device || device.revokedAt) return null;
-    if (device.user && activeSanctionEnd(device.user) !== undefined) {
+    // 영구 밴만 막는다 — 기간 제재는 로그인이 되는 것과 같은 기준
+    if (device.user && isLoginBlocked(device.user)) {
       return null;
     }
 

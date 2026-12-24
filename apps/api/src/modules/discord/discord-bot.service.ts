@@ -66,7 +66,7 @@ import {
   type GameTitle,
 } from "@nexus/types";
 import { buildSlashCommands } from "./slash-commands";
-import { activeSanctionEnd } from "../../common/security/access-revocation";
+import { sanctionNoticeFor } from "../../common/security/participation";
 import { RankingService } from "../ranking/ranking.service";
 import { AttendanceService } from "../medal/attendance.service";
 import { MedalService } from "../medal/medal.service";
@@ -2700,7 +2700,7 @@ export class DiscordBotService implements OnModuleInit, OnModuleDestroy {
     await interaction.deferReply({ ephemeral: true });
 
     // 정지·제한 중인 계정은 봇으로도 출석(메달 지급)할 수 없다 (M-D3)
-    const attendanceSanction = await this.sanctionNoticeFor(user.id);
+    const attendanceSanction = await this.sanctionNoticeFor(user.id, "출석할");
     if (attendanceSanction) {
       await interaction.editReply(attendanceSanction);
       return;
@@ -2863,28 +2863,17 @@ export class DiscordBotService implements OnModuleInit, OnModuleDestroy {
   /**
    * 정지·제한 중인 계정이면 안내 문구를, 아니면 null 을 돌려준다.
    *
-   * 제재는 로그인·JWT·소켓에서만 막고 있었다. 봇은 디스코드 ID 로 계정만 찾고 제재
-   * 상태를 보지 않아, 정지된 계정이 봇으로 방을 열고 참가하고 출석했다
-   * (2026-12 전수 점검 M-D3). 상태를 바꾸는 봇 경로는 계정을 찾은 직후 이것을 부른다.
-   * 기준은 로그인과 같다(`activeSanctionEnd`).
+   * 봇은 디스코드 ID 로 계정만 찾고 제재 상태를 보지 않아, 정지된 계정이 봇으로 방을
+   * 열고 참가하고 출석했다(2026-12 전수 점검 M-D3). 상태를 바꾸는 봇 경로는 계정을
+   * 찾은 직후 이것을 부른다. 기준은 웹과 같다(common/security/participation.ts).
+   * 방 만들기·참가는 RoomService 도 다시 막지만, 여기서 먼저 끊어야 봇이 알맞은
+   * 안내를 보여 준다.
    */
-  private async sanctionNoticeFor(userId: string): Promise<string | null> {
-    const user = await this.prisma.user.findUnique({
-      where: { id: userId },
-      select: {
-        isBanned: true,
-        banUntil: true,
-        isRestricted: true,
-        restrictedUntil: true,
-      },
-    });
-    if (!user) return null;
-    const until = activeSanctionEnd(user);
-    if (until === undefined) return null;
-    const period = until
-      ? `${until.toLocaleString("ko-KR", { timeZone: "Asia/Seoul" })} 까지`
-      : "기한 없음";
-    return `🚫 이용이 제한된 계정입니다 (${period}). 제한 중에는 봇으로 방을 열거나 참가하거나 출석할 수 없습니다.`;
+  private sanctionNoticeFor(
+    userId: string,
+    action: string,
+  ): Promise<string | null> {
+    return sanctionNoticeFor(this.prisma, userId, action);
   }
 
   private async findUserByDiscordId(discordId: string) {
@@ -3111,7 +3100,10 @@ export class DiscordBotService implements OnModuleInit, OnModuleDestroy {
     }
 
     // 정지·제한 중인 계정은 봇으로도 참가할 수 없다 (M-D3)
-    const joinSanction = await this.sanctionNoticeFor(provider.userId);
+    const joinSanction = await this.sanctionNoticeFor(
+      provider.userId,
+      "방에 참가할",
+    );
     if (joinSanction) {
       await interaction.editReply(joinSanction);
       return;
@@ -3180,7 +3172,10 @@ export class DiscordBotService implements OnModuleInit, OnModuleDestroy {
     }
 
     // 정지·제한 중인 계정은 봇으로도 방을 열 수 없다 (M-D3)
-    const scheduleSanction = await this.sanctionNoticeFor(provider.userId);
+    const scheduleSanction = await this.sanctionNoticeFor(
+      provider.userId,
+      "방을 열",
+    );
     if (scheduleSanction) {
       await interaction.editReply(scheduleSanction);
       return;

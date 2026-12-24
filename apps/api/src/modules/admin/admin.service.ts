@@ -41,7 +41,7 @@ import {
 import { summarizeUserAgent } from "./user-agent-summary";
 import { RedisService } from "../redis/redis.service";
 import {
-  activeSanctionEnd,
+  isLoginBlocked,
   restoreUserAccess,
   revokeUserAccess,
 } from "../../common/security/access-revocation";
@@ -164,11 +164,12 @@ export class AdminService {
       },
     });
     if (!user) return;
-    const until = activeSanctionEnd(user);
-    if (until === undefined) {
-      await restoreUserAccess(this.redis, userId);
+    // 접속을 끊는 것은 영구 밴뿐이다. 기간 밴·임시 제한은 로그인이 되고
+    // 참가·글쓰기만 막힌다(common/security/participation.ts).
+    if (isLoginBlocked(user)) {
+      await revokeUserAccess(this.redis, userId, null);
     } else {
-      await revokeUserAccess(this.redis, userId, until);
+      await restoreUserAccess(this.redis, userId);
     }
   }
 
