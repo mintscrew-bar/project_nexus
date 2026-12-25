@@ -139,15 +139,31 @@ export function playerDisplayName(
 /**
  * 밴픽 장면의 선수 이름. 「숨김」이면 null — 줄에서 이름 자리를 아예 그리지 않는다.
  *
+ * 「둘 다」는 한 줄에 "닉네임 (롤닉네임)" 으로 붙이지 않고 두 줄로 나눈다 —
+ * primary(큰 글자)에 사이트 닉네임, secondary(작은 글자)에 롤 닉네임.
+ * 괄호로 붙이면 줄이 길어져 잘리고, 어느 쪽이 사이트 이름인지 한눈에 안 들어왔다.
+ *
  * 이름을 하나도 못 구한 선수(넥서스 계정과 못 맞췄고 롤 이름도 가려진 경우)는 "선수"로 둔다.
  * 「사이트 닉네임」인데 넥서스 계정을 못 맞춘 선수는 롤 닉네임으로 떨어진다 — 빈 줄보다 낫다.
  */
 export function draftPlayerName(
   player: { username?: string | null; gameName?: string | null },
   mode: BroadcastSettings["draft"]["nameDisplay"],
-): string | null {
+): { primary: string; secondary: string | null } | null {
   if (mode === "none") return null;
-  return playerDisplayName(player, mode) || player.gameName || "선수";
+  const nickname = player.username || null;
+  const gameName = player.gameName || null;
+  if (mode === "both") {
+    return {
+      primary: nickname ?? gameName ?? "선수",
+      // 두 이름이 같거나 한쪽이 없으면 아랫줄은 그리지 않는다
+      secondary:
+        nickname && gameName && nickname !== gameName ? gameName : null,
+    };
+  }
+  const primary =
+    mode === "riotId" ? (gameName ?? nickname) : (nickname ?? gameName);
+  return { primary: primary ?? "선수", secondary: null };
 }
 
 /** 팀 이름 표시 — "팀장 이름" 이면 팀장 이름을 쓰고, 없으면 팀 이름 */

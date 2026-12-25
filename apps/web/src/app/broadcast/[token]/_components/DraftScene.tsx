@@ -272,7 +272,13 @@ function PlayerRow({
           </p>
           {name !== null && (
             <p className="mt-1 max-w-[460px] truncate text-[34px] font-black leading-tight text-white">
-              {name}
+              {name.primary}
+            </p>
+          )}
+          {name?.secondary && (
+            // 「둘 다」 — 롤 닉네임은 사이트 닉네임 바로 아래에 작게
+            <p className="max-w-[460px] truncate text-[19px] font-bold leading-tight text-white/55">
+              {name.secondary}
             </p>
           )}
           <p
