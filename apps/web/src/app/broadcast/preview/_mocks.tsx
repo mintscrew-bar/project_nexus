@@ -1079,12 +1079,11 @@ const mockDraftPlayer = (
   gameName: string,
   tier: string | null,
   championId: number | null,
-  extra: { intentId?: number; isActing?: boolean } = {},
+  extra: { isActing?: boolean } = {},
 ) => ({
   cellId,
   position,
   championId,
-  intentId: extra.intentId ?? null,
   isActing: extra.isActing ?? false,
   gameName,
   userId: username ? `u${cellId}` : null,
@@ -1115,7 +1114,6 @@ export const MOCK_LIVE_DRAFT: LiveDraftView = {
       mockDraftPlayer(6, "JUNGLE", "정글러", "Jungle Diff", "D4", 254),
       mockDraftPlayer(7, "MIDDLE", "암살자", "Zed99", "D1", 238),
       mockDraftPlayer(8, "BOTTOM", "케틀", "CaitMain", "E3", null, {
-        intentId: 51,
         isActing: true,
       }),
       mockDraftPlayer(9, "UTILITY", "레오나", "Leona Support", "P2", null),

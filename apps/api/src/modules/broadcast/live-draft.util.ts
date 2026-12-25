@@ -55,6 +55,7 @@ export function sideTeamNames(
 /**
  * 앱이 보낸 밴픽 상태 → 오버레이 모양(넥서스 닉네임·티어·팀 이름을 붙인다).
  * 넥서스 밖 판이어도 화면은 나오게 — 못 맞춘 칸은 롤 이름(또는 빈칸), 팀 이름은 null.
+ * 픽 예고(intentId)는 여기서 떨어진다 — 방송으로 나가면 안 되는 팀 내부 정보.
  */
 export function buildLiveDraftView(
   dto: LiveDraftDto,
@@ -67,7 +68,9 @@ export function buildLiveDraftView(
       cellId: p.cellId,
       position: p.position ?? null,
       championId: p.championId ?? null,
-      intentId: p.intentId ?? null,
+      // p.intentId(차례 전에 미리 올려 둔 챔피언)는 일부러 내보내지 않는다.
+      // 롤 클라이언트에서 같은 팀에게만 보이는 정보라, 방송을 보는 상대 팀에게 픽이 샌다.
+      // 서버에서 끊어야 배포 전에 열어 둔 옛 오버레이 화면에서도 바로 사라진다.
       isActing: p.isActing === true,
       gameName: p.gameName ?? null,
       userId: account?.userId ?? null,

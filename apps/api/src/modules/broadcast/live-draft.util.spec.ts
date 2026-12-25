@@ -86,6 +86,31 @@ describe("buildLiveDraftView (밴픽 → 오버레이 모양)", () => {
     expect(view.red.teamName).toBeNull();
   });
 
+  it("차례 전에 미리 올려 둔 챔피언(픽 예고)은 오버레이로 내보내지 않는다", () => {
+    // 같은 팀에게만 보이는 정보 — 방송에 나가면 상대 팀에게 픽이 샌다
+    const view = buildLiveDraftView(
+      dto({
+        blue: {
+          bans: [],
+          players: [player(0, "a", { intentId: 81 }), player(1, "b")],
+        },
+        red: {
+          bans: [],
+          players: [player(5, "c", { intentId: 412, championId: 103 })],
+        },
+      }),
+      accounts,
+      teams,
+    );
+    const all = [...view.blue.players, ...view.red.players];
+    for (const p of all) expect(p).not.toHaveProperty("intentId");
+    // 숫자 자체가 어디에도 실려 나가지 않는다
+    expect(JSON.stringify(view)).not.toContain("81");
+    expect(JSON.stringify(view)).not.toContain("412");
+    // 칸에 올라온 챔피언(상대에게도 보이는 것)은 그대로 나간다
+    expect(view.red.players[0].championId).toBe(103);
+  });
+
   it("남은 시간은 0 아래로 내려가지 않는다", () => {
     expect(
       buildLiveDraftView(dto({ timeLeftMs: -500 }), accounts, teams).timeLeftMs,

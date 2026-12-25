@@ -188,11 +188,9 @@ function PlayerRow({
 }) {
   const look = useBroadcastLook();
   const color = sideColor(look, side);
+  // 칸에 올라온 챔피언만 그린다. 차례 전에 미리 올려 둔 챔피언(픽 예고)은 서버가 보내지 않는다 —
+  // 같은 팀에게만 보이는 정보라 방송에 나가면 상대에게 픽이 샌다.
   const pickedKey = championKey(player?.championId ?? null);
-  const intentKey = championKey(player?.intentId ?? null);
-  // 확정 픽이 없으면 고르는 중(호버) 챔피언을 어둡게
-  const shownKey = pickedKey ?? intentKey;
-  const hovering = !pickedKey && !!intentKey;
   // 밴픽 전용 이름 설정 — 「숨김」이면 null 이고, 그때는 줄에 글자를 하나도 올리지 않는다(그림만)
   const name = player
     ? draftPlayerName(player, look.settings.draft.nameDisplay)
@@ -211,17 +209,15 @@ function PlayerRow({
           : "inset 0 0 0 1px rgba(255,255,255,0.08)",
       }}
     >
-      {shownKey && (
+      {pickedKey && (
         // eslint-disable-next-line @next/next/no-img-element
         <img
-          key={shownKey}
-          src={splashUrl(shownKey)}
+          key={pickedKey}
+          src={splashUrl(pickedKey)}
           alt=""
           className="absolute inset-0 h-full w-full object-cover"
           style={{
             objectPosition: "center 22%",
-            opacity: hovering ? 0.35 : 1,
-            filter: hovering ? "grayscale(0.6)" : undefined,
             // 레드는 그림을 좌우로 뒤집어 가운데를 보게
             transform: red ? "scaleX(-1)" : undefined,
           }}
