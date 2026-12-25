@@ -136,6 +136,20 @@ export function playerDisplayName(
     : gameName;
 }
 
+/**
+ * 밴픽 장면의 선수 이름. 「숨김」이면 null — 줄에서 이름 자리를 아예 그리지 않는다.
+ *
+ * 이름을 하나도 못 구한 선수(넥서스 계정과 못 맞췄고 롤 이름도 가려진 경우)는 "선수"로 둔다.
+ * 「사이트 닉네임」인데 넥서스 계정을 못 맞춘 선수는 롤 닉네임으로 떨어진다 — 빈 줄보다 낫다.
+ */
+export function draftPlayerName(
+  player: { username?: string | null; gameName?: string | null },
+  mode: BroadcastSettings["draft"]["nameDisplay"],
+): string | null {
+  if (mode === "none") return null;
+  return playerDisplayName(player, mode) || player.gameName || "선수";
+}
+
 /** 팀 이름 표시 — "팀장 이름" 이면 팀장 이름을 쓰고, 없으면 팀 이름 */
 export function teamDisplayName(
   team:

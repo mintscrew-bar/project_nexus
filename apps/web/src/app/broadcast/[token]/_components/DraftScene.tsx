@@ -9,7 +9,7 @@ import {
 } from "@nexus/types";
 import { CHAMPION_ID_TO_KEY } from "@/lib/ddragon-champion-ids";
 import { getChampionIconUrl } from "@/app/[game]/tournaments/[id]/lobby/_components/icons";
-import { playerDisplayName, sideColor, useBroadcastLook } from "./look";
+import { draftPlayerName, sideColor, useBroadcastLook } from "./look";
 import { StageBackground } from "./scenes";
 
 /**
@@ -192,11 +192,15 @@ function PlayerRow({
   // 확정 픽이 없으면 고르는 중(호버) 챔피언을 어둡게
   const shownKey = pickedKey ?? intentKey;
   const hovering = !pickedKey && !!intentKey;
+  // 밴픽 전용 이름 설정 — 「숨김」이면 null 이고, 그때는 챔피언 이름이 줄의 큰 글자가 된다
   const name = player
-    ? playerDisplayName(player, look.settings.nameDisplay) ||
-      player.gameName ||
-      "선수"
-    : "";
+    ? draftPlayerName(player, look.settings.draft.nameDisplay)
+    : null;
+  const championLabel = shownKey
+    ? `${getChampionKoreanName(shownKey)}${hovering ? " (선택 중)" : ""}`
+    : player?.isActing
+      ? "고르는 중…"
+      : "";
   const position = player?.position
     ? POSITION_KO[player.position.toUpperCase()]
     : null;
@@ -266,20 +270,23 @@ function PlayerRow({
             {position && <span style={{ color }}>{position}</span>}
             {player.tier && <span>{player.tier}</span>}
           </p>
-          <p className="mt-1 max-w-[460px] truncate text-[34px] font-black leading-tight text-white">
-            {name}
-          </p>
+          {name !== null && (
+            <p className="mt-1 max-w-[460px] truncate text-[34px] font-black leading-tight text-white">
+              {name}
+            </p>
+          )}
           <p
-            className="mt-1 text-[22px] font-bold"
+            className={
+              name === null
+                ? // 이름을 숨기면 챔피언 이름이 그 자리(큰 글자)를 맡는다 — 줄이 비어 보이지 않게
+                  "mt-1 max-w-[460px] truncate text-[34px] font-black leading-tight"
+                : "mt-1 text-[22px] font-bold"
+            }
             style={{
               color: pickedKey ? "#fff" : "rgba(255,255,255,0.5)",
             }}
           >
-            {shownKey
-              ? `${getChampionKoreanName(shownKey)}${hovering ? " (선택 중)" : ""}`
-              : player.isActing
-                ? "고르는 중…"
-                : ""}
+            {championLabel}
           </p>
         </div>
       )}

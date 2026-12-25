@@ -53,6 +53,63 @@ describe("normalizeBroadcastSettings (방송 커스터마이징 정규화)", () 
     expect(result.nameDisplay).toBe("nickname");
   });
 
+  describe("밴픽 선수 이름 표시", () => {
+    it("네 가지 값을 그대로 받는다", () => {
+      for (const mode of ["none", "nickname", "riotId", "both"] as const) {
+        expect(
+          normalizeBroadcastSettings({ draft: { nameDisplay: mode } }).draft
+            .nameDisplay,
+        ).toBe(mode);
+      }
+    });
+
+    it("값이 없던 옛 설정은 전체 「선수 이름」 설정을 물려받는다 — 밴픽 화면이 달라지지 않게", () => {
+      // 이 칸이 생기기 전 밴픽 장면은 nameDisplay 를 그대로 썼다
+      expect(
+        normalizeBroadcastSettings({
+          nameDisplay: "riotId",
+          draft: { autoShow: false },
+        }).draft,
+      ).toEqual({ autoShow: false, nameDisplay: "riotId" });
+      expect(
+        normalizeBroadcastSettings({ nameDisplay: "both" }).draft.nameDisplay,
+      ).toBe("both");
+      // 둘 다 없으면 기본값
+      expect(normalizeBroadcastSettings({}).draft.nameDisplay).toBe("nickname");
+    });
+
+    it("한 번 고른 값은 전체 설정과 따로 간다", () => {
+      const result = normalizeBroadcastSettings({
+        nameDisplay: "riotId",
+        draft: { nameDisplay: "none" },
+      });
+      expect(result.nameDisplay).toBe("riotId");
+      expect(result.draft.nameDisplay).toBe("none");
+    });
+
+    it("모르는 값은 버린다 — 전체 설정으로 떨어진다", () => {
+      expect(
+        normalizeBroadcastSettings({
+          nameDisplay: "riotId",
+          draft: { nameDisplay: "email" },
+        }).draft.nameDisplay,
+      ).toBe("riotId");
+    });
+
+    it("자동 전환만 바꿔 저장해도 이름 표시는 남는다", () => {
+      // 조작 패널의 「밴픽 자동 전환」이 draft 를 통째로 갈아 끼워 이름 표시를 지우던 경로
+      const saved = normalizeBroadcastSettings({
+        nameDisplay: "nickname",
+        draft: { autoShow: true, nameDisplay: "none" },
+      });
+      const toggled = normalizeBroadcastSettings({
+        ...saved,
+        draft: { ...saved.draft, autoShow: false },
+      });
+      expect(toggled.draft).toEqual({ autoShow: false, nameDisplay: "none" });
+    });
+  });
+
   it("로고는 https 주소나 같은 사이트 경로만 받는다", () => {
     expect(
       normalizeBroadcastSettings({ logoUrl: "https://cdn.example.com/a.webp" })

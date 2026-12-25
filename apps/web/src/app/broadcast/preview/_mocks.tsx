@@ -20,6 +20,8 @@ import {
 import { AuctionBoardView } from "../[token]/_components/AuctionBoardView";
 import type { BroadcastAuctionData } from "../[token]/_live/useBroadcastAuction";
 import { SnakeDraftBoardView } from "../[token]/_components/SnakeDraftBoardView";
+import { DraftScene } from "../[token]/_components/DraftScene";
+import type { LiveDraftView } from "@nexus/types";
 import type { BroadcastSnakeDraftData } from "../[token]/_live/useBroadcastSnakeDraft";
 import {
   RpsBroadcastScene,
@@ -1065,6 +1067,62 @@ export const SNAP: Record<string, any> = {
 };
 
 /** 스네이크 드래프트 프리뷰 — 3픽 진행된 중반 상태 */
+/**
+ * 롤 밴픽 장면 목업 — 밴 3개씩, 픽 6개가 끝나고 레드 4번째가 고르는 중.
+ * 사이트 닉네임과 롤 닉네임을 다르게 두어 「밴픽 화면 선수 이름」 설정의 차이가 보이게 한다.
+ * 블루 5번은 넥서스 계정과 못 맞춘 선수(롤 닉네임만 있음)다.
+ */
+const mockDraftPlayer = (
+  cellId: number,
+  position: string,
+  username: string | null,
+  gameName: string,
+  tier: string | null,
+  championId: number | null,
+  extra: { intentId?: number; isActing?: boolean } = {},
+) => ({
+  cellId,
+  position,
+  championId,
+  intentId: extra.intentId ?? null,
+  isActing: extra.isActing ?? false,
+  gameName,
+  userId: username ? `u${cellId}` : null,
+  username,
+  tier,
+});
+export const MOCK_LIVE_DRAFT: LiveDraftView = {
+  phase: "BAN_PICK",
+  timeLeftMs: 24_000,
+  actingSide: "red",
+  actingType: "pick",
+  blue: {
+    teamName: "블루 웨이브",
+    bans: [157, 555, 777, null, null],
+    players: [
+      mockDraftPlayer(0, "TOP", "넥서스장인", "탑은내가간다", "D2", 266),
+      mockDraftPlayer(1, "JUNGLE", "하루", "Haru", "M", 64),
+      mockDraftPlayer(2, "MIDDLE", "미드왕", "Hide on bush", "GM", 103),
+      mockDraftPlayer(3, "BOTTOM", "원딜러", "ADC Enjoyer", "E1", null),
+      mockDraftPlayer(4, "UTILITY", null, "서폿유저", null, null),
+    ],
+  },
+  red: {
+    teamName: "레드 플레어",
+    bans: [24, 11, 53, null, null],
+    players: [
+      mockDraftPlayer(5, "TOP", "가렌장인", "데마시아", "P1", 86),
+      mockDraftPlayer(6, "JUNGLE", "정글러", "Jungle Diff", "D4", 254),
+      mockDraftPlayer(7, "MIDDLE", "암살자", "Zed99", "D1", 238),
+      mockDraftPlayer(8, "BOTTOM", "케틀", "CaitMain", "E3", null, {
+        intentId: 51,
+        isActing: true,
+      }),
+      mockDraftPlayer(9, "UTILITY", "레오나", "Leona Support", "P2", null),
+    ],
+  },
+};
+
 export const MOCK_SNAKE_DRAFT: BroadcastSnakeDraftData = {
   connected: true,
   status: "IN_PROGRESS",
@@ -1227,6 +1285,7 @@ export const SCENES: { key: string; label: string }[] = [
   { key: "teamReveal6", label: "팀 확정(6팀)" },
   { key: "teamReveal8", label: "팀 확정(8팀)" },
   { key: "roleSelect", label: "역할선택" },
+  { key: "banPick", label: "롤 밴픽" },
   { key: "bracketSingle4", label: "일반 대진표(4팀)" },
   { key: "bracketSingle", label: "일반 대진표(8팀)" },
   { key: "bracketDouble", label: "더블 엘림(4팀)" },
@@ -1409,7 +1468,7 @@ export function PreviewStage({
             ).toISOString(),
           },
         }
-      : sceneKey === "playerSpotlight"
+      : sceneKey === "playerSpotlight" || sceneKey === "banPick"
         ? SNAP.match
         : (SNAP[sceneKey] ??
           (sceneKey === "break" ? SNAP.waiting : SNAP.auction));
@@ -1471,6 +1530,12 @@ export function PreviewStage({
       draft={{ ...MOCK_SNAKE_DRAFT, timerEnd: mountedAt + 23_000 }}
       snapshot={snapshot}
     />
+  ) : sceneKey === "banPick" ? (
+    <DraftScene
+      snapshot={snapshot}
+      draft={MOCK_LIVE_DRAFT}
+      receivedAt={mountedAt}
+    />
   ) : sceneKey.startsWith("teamReveal") ? (
     <TeamRevealScene snapshot={snapshot} />
   ) : sceneKey === "roleSelect" ? (
@@ -1489,6 +1554,8 @@ export function PreviewStage({
         // 실제 오버레이처럼 경기·경기 소개·라인업·결과 장면에는 하단바를 띄우지 않는다
         isMatch ||
         sceneKey === "sideSwap" ||
+        // 밴픽은 전체 화면 장면이라 실제 오버레이도 하단바를 내린다
+        sceneKey === "banPick" ||
         sceneKey === "matchIntro" ||
         sceneKey === "lineup" ||
         sceneKey.startsWith("rps") ? null : sceneKey === "playerSpotlight" ? (

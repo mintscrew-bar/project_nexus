@@ -53,6 +53,20 @@ export type BroadcastTransitionSpeed =
 export const BROADCAST_NAME_DISPLAYS = ["nickname", "riotId", "both"] as const;
 export type BroadcastNameDisplay = (typeof BROADCAST_NAME_DISPLAYS)[number];
 
+/**
+ * 롤 밴픽 장면의 선수 이름 표시 — 전체 「선수 이름」 설정과 따로 고른다.
+ * 밴픽은 방송에 가장 오래 걸려 있는 화면이라, 이름만 가리거나(저격 방지·비공개 내전)
+ * 롤 닉네임으로만 보이고 싶다는 요청이 있었다(2026-12-25).
+ */
+export const BROADCAST_DRAFT_NAME_DISPLAYS = [
+  "none",
+  "nickname",
+  "riotId",
+  "both",
+] as const;
+export type BroadcastDraftNameDisplay =
+  (typeof BROADCAST_DRAFT_NAME_DISPLAYS)[number];
+
 export const BROADCAST_TEAM_LABELS = ["team", "captain"] as const;
 export type BroadcastTeamLabel = (typeof BROADCAST_TEAM_LABELS)[number];
 
@@ -126,8 +140,13 @@ export interface BroadcastSettings {
   teamLabel: BroadcastTeamLabel;
   /** 조작 패널 공지 문구 프리셋 — 자주 쓰는 안내를 한 번에 띄운다 (최대 6개, 80자) */
   announcementPresets: string[];
-  /** 롤 밴픽 오버레이 — 앱이 챔피언 선택을 보내면 지금 장면 위로 밴픽 장면을 띄울지(끄면 조작 패널에서 직접) */
-  draft: { autoShow: boolean };
+  /** 롤 밴픽 오버레이 */
+  draft: {
+    /** 앱이 챔피언 선택을 보내면 지금 장면 위로 밴픽 장면을 띄울지(끄면 조작 패널에서 직접) */
+    autoShow: boolean;
+    /** 밴픽 장면의 선수 이름 — 숨김 / 사이트 닉네임 / 롤 닉네임 / 둘 다 */
+    nameDisplay: BroadcastDraftNameDisplay;
+  };
 }
 
 export const DEFAULT_BROADCAST_SETTINGS: BroadcastSettings = {
@@ -170,7 +189,7 @@ export const DEFAULT_BROADCAST_SETTINGS: BroadcastSettings = {
   nameDisplay: "nickname",
   teamLabel: "team",
   announcementPresets: [],
-  draft: { autoShow: true },
+  draft: { autoShow: true, nameDisplay: "nickname" },
 };
 
 /** 넥서스 기본 진영 색 — 설정이 비었을 때 */
@@ -332,6 +351,13 @@ export function normalizeBroadcastSettings(raw: unknown): BroadcastSettings {
       : [],
     draft: {
       autoShow: bool(asRecord(r.draft).autoShow, d.draft.autoShow),
+      // 이 값이 생기기 전에 저장된 설정에는 없다. 그때 밴픽 장면은 전체 「선수 이름」 설정을
+      // 따랐으므로, 없으면 그 값을 물려받아 화면이 달라지지 않게 한다.
+      nameDisplay: oneOf(
+        asRecord(r.draft).nameDisplay,
+        BROADCAST_DRAFT_NAME_DISPLAYS,
+        oneOf(r.nameDisplay, BROADCAST_NAME_DISPLAYS, d.nameDisplay),
+      ),
     },
   };
 }

@@ -593,10 +593,12 @@ function BroadcastControlContent({ embedded = false }: { embedded?: boolean }) {
         ? "앱 밴픽 수신 중"
         : `앱 밴픽 마지막 수신 ${formatAgo(now - draftSeenAt)}`;
   const toggleDraftAuto = async () => {
+    // draft 를 통째로 갈아 끼우면 같은 묶음의 다른 값(밴픽 선수 이름 표시)이 기본값으로
+    // 돌아간다. 지금 값에 자동 전환만 덮어쓴다.
     if (previewMode) {
       setMockSettings((current) => ({
         ...current,
-        draft: { autoShow: !draftAutoShow },
+        draft: { ...current.draft, autoShow: !draftAutoShow },
       }));
       return;
     }
@@ -604,7 +606,7 @@ function BroadcastControlContent({ embedded = false }: { embedded?: boolean }) {
     try {
       const saved = await broadcastApi.updateSettings({
         ...screenSettings,
-        draft: { autoShow: !draftAutoShow },
+        draft: { ...screenSettings.draft, autoShow: !draftAutoShow },
       });
       queryClient.setQueryData(["broadcastSettings"], saved);
     } catch {

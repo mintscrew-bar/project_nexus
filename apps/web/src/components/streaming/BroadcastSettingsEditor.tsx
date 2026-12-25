@@ -48,6 +48,7 @@ const PREVIEW_SCENES = [
   { key: "waiting", label: "대기실" },
   { key: "teamReveal", label: "팀 확정" },
   { key: "matchIntro", label: "경기 소개" },
+  { key: "banPick", label: "밴픽" },
   { key: "match", label: "경기 중" },
   { key: "bracketSingle", label: "대진표" },
   { key: "matchDone", label: "경기 결과" },
@@ -160,6 +161,16 @@ const SPEED_LABELS: Record<BroadcastSettings["transition"]["speed"], string> = {
 const NAME_LABELS: Record<BroadcastSettings["nameDisplay"], string> = {
   nickname: "사이트 닉네임",
   riotId: "Riot ID",
+  both: "둘 다",
+};
+
+const DRAFT_NAME_LABELS: Record<
+  BroadcastSettings["draft"]["nameDisplay"],
+  string
+> = {
+  none: "숨김",
+  nickname: "사이트 닉네임",
+  riotId: "롤 닉네임",
   both: "둘 다",
 };
 
@@ -907,6 +918,26 @@ export default function BroadcastSettingsEditor({
               value={draft.nameDisplay}
               onChange={(v) => set("nameDisplay", v)}
             />
+            <p className="mb-1.5 mt-3 text-sm text-text-secondary">
+              밴픽 화면 선수 이름
+            </p>
+            <Choice
+              options={
+                Object.entries(DRAFT_NAME_LABELS) as [
+                  BroadcastSettings["draft"]["nameDisplay"],
+                  string,
+                ][]
+              }
+              value={draft.draft.nameDisplay}
+              onChange={(v) => {
+                set("draft", { ...draft.draft, nameDisplay: v });
+                // 바꾼 결과가 바로 보이게 미리보기를 밴픽 장면으로 돌린다
+                setScene("banPick");
+              }}
+            />
+            <p className="mt-1 text-xs text-text-tertiary">
+              롤 밴픽 장면에만 적용됩니다. 숨기면 라인·티어·챔피언만 보입니다.
+            </p>
             <p className="mb-1.5 mt-3 text-sm text-text-secondary">팀 이름</p>
             <Choice
               options={[
