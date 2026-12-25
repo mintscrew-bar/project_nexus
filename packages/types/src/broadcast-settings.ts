@@ -144,7 +144,7 @@ export interface BroadcastSettings {
   draft: {
     /** 앱이 챔피언 선택을 보내면 지금 장면 위로 밴픽 장면을 띄울지(끄면 조작 패널에서 직접) */
     autoShow: boolean;
-    /** 밴픽 장면의 선수 이름 — 숨김 / 사이트 닉네임 / 롤 닉네임 / 둘 다 */
+    /** 밴픽 장면의 선수 이름 — 숨김(글자 없이 챔피언 그림만) / 사이트 닉네임 / 롤 닉네임 / 둘 다 */
     nameDisplay: BroadcastDraftNameDisplay;
   };
 }

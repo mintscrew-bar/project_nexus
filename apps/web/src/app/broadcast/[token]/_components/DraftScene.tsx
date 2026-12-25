@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from "react";
 import {
-  getChampionKoreanName,
   type LiveDraftPlayerView,
   type LiveDraftSideName,
   type LiveDraftView,
@@ -16,7 +15,9 @@ import { StageBackground } from "./scenes";
  * 롤 밴픽 장면(시안 B, 전체 화면) — docs/features/2026-12-07-live-draft-overlay-design.md
  *
  * 데스크톱 앱이 읽은 챔피언 선택 화면을 서버가 `broadcast-draft` 로 흘려 주면 그대로 그린다.
- * 양옆: 진영당 선수 5줄(챔피언 가로 그림 위에 라인·이름·챔피언). 가운데: 남은 시간, 지금 차례, 밴 5칸씩.
+ * 양옆: 진영당 선수 5줄(챔피언 가로 그림 위에 라인·티어·이름). 가운데: 남은 시간, 지금 차례, 밴 5칸씩.
+ * 챔피언 이름은 쓰지 않는다 — 그림이 말해 주고, 이름까지 쌓으면 줄이 글자로 덮인다(2026-12-25 시안에서 뺌).
+ * 이름 표시가 「숨김」이면 글자를 전부 빼고 그림만 깐다.
  * 왼쪽 강조 막대 금지(CLAUDE.md) — 차례인 줄은 진영 색 테두리 전체로 표시한다.
  */
 
@@ -192,15 +193,10 @@ function PlayerRow({
   // 확정 픽이 없으면 고르는 중(호버) 챔피언을 어둡게
   const shownKey = pickedKey ?? intentKey;
   const hovering = !pickedKey && !!intentKey;
-  // 밴픽 전용 이름 설정 — 「숨김」이면 null 이고, 그때는 챔피언 이름이 줄의 큰 글자가 된다
+  // 밴픽 전용 이름 설정 — 「숨김」이면 null 이고, 그때는 줄에 글자를 하나도 올리지 않는다(그림만)
   const name = player
     ? draftPlayerName(player, look.settings.draft.nameDisplay)
     : null;
-  const championLabel = shownKey
-    ? `${getChampionKoreanName(shownKey)}${hovering ? " (선택 중)" : ""}`
-    : player?.isActing
-      ? "고르는 중…"
-      : "";
   const position = player?.position
     ? POSITION_KO[player.position.toUpperCase()]
     : null;
@@ -231,15 +227,17 @@ function PlayerRow({
           }}
         />
       )}
-      {/* 이름이 읽히게 바깥쪽을 어둡게 */}
-      <div
-        className="absolute inset-0"
-        style={{
-          background: red
-            ? "linear-gradient(270deg, rgba(0,0,0,0.85) 0%, rgba(0,0,0,0.35) 55%, rgba(0,0,0,0) 100%)"
-            : "linear-gradient(90deg, rgba(0,0,0,0.85) 0%, rgba(0,0,0,0.35) 55%, rgba(0,0,0,0) 100%)",
-        }}
-      />
+      {/* 이름이 읽히게 바깥쪽을 어둡게 — 글자가 없는 「숨김」에서는 그림을 가리지 않는다 */}
+      {name !== null && (
+        <div
+          className="absolute inset-0"
+          style={{
+            background: red
+              ? "linear-gradient(270deg, rgba(0,0,0,0.85) 0%, rgba(0,0,0,0.35) 55%, rgba(0,0,0,0) 100%)"
+              : "linear-gradient(90deg, rgba(0,0,0,0.85) 0%, rgba(0,0,0,0.35) 55%, rgba(0,0,0,0) 100%)",
+          }}
+        />
+      )}
       {pickedKey && (
         // 픽이 확정되는 순간 한 번 번쩍
         <div
@@ -260,7 +258,7 @@ function PlayerRow({
           }}
         />
       )}
-      {player && (
+      {player && name !== null && (
         <div
           className={`relative flex h-full flex-col justify-center px-7 ${
             red ? "items-end text-right" : "items-start"
@@ -270,30 +268,15 @@ function PlayerRow({
             {position && <span style={{ color }}>{position}</span>}
             {player.tier && <span>{player.tier}</span>}
           </p>
-          {name !== null && (
-            <p className="mt-1 max-w-[460px] truncate text-[34px] font-black leading-tight text-white">
-              {name.primary}
-            </p>
-          )}
-          {name?.secondary && (
+          <p className="mt-1 max-w-[460px] truncate text-[34px] font-black leading-tight text-white">
+            {name.primary}
+          </p>
+          {name.secondary && (
             // 「둘 다」 — 롤 닉네임은 사이트 닉네임 바로 아래에 작게
             <p className="max-w-[460px] truncate text-[19px] font-bold leading-tight text-white/55">
               {name.secondary}
             </p>
           )}
-          <p
-            className={
-              name === null
-                ? // 이름을 숨기면 챔피언 이름이 그 자리(큰 글자)를 맡는다 — 줄이 비어 보이지 않게
-                  "mt-1 max-w-[460px] truncate text-[34px] font-black leading-tight"
-                : "mt-1 text-[22px] font-bold"
-            }
-            style={{
-              color: pickedKey ? "#fff" : "rgba(255,255,255,0.5)",
-            }}
-          >
-            {championLabel}
-          </p>
         </div>
       )}
     </div>

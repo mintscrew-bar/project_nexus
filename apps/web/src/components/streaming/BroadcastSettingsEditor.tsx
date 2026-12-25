@@ -936,7 +936,8 @@ export default function BroadcastSettingsEditor({
               }}
             />
             <p className="mt-1 text-xs text-text-tertiary">
-              롤 밴픽 장면에만 적용됩니다. 숨기면 라인·티어·챔피언만 보입니다.
+              롤 밴픽 장면에만 적용됩니다. 숨기면 글자 없이 챔피언 그림만
+              보입니다.
             </p>
             <p className="mb-1.5 mt-3 text-sm text-text-secondary">팀 이름</p>
             <Choice
