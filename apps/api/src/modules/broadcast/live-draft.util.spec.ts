@@ -86,29 +86,60 @@ describe("buildLiveDraftView (밴픽 → 오버레이 모양)", () => {
     expect(view.red.teamName).toBeNull();
   });
 
-  it("차례 전에 미리 올려 둔 챔피언(픽 예고)은 오버레이로 내보내지 않는다", () => {
-    // 같은 팀에게만 보이는 정보 — 방송에 나가면 상대 팀에게 픽이 샌다
-    const view = buildLiveDraftView(
+  describe("고르는 중인 챔피언 — 픽 차례인 선수 것만 내보낸다", () => {
+    // 차례 전에 올려 둔 챔피언은 같은 팀에게만 보이는 정보 — 방송에 나가면 상대 팀에게 픽이 샌다
+    const withIntents = (over: Record<string, unknown> = {}) =>
       dto({
+        actingSide: "blue",
+        actingType: "pick",
         blue: {
           bans: [],
-          players: [player(0, "a", { intentId: 81 }), player(1, "b")],
+          players: [
+            player(0, "a", { intentId: 81, isActing: true }),
+            player(1, "b", { intentId: 222 }),
+          ],
         },
-        red: {
-          bans: [],
-          players: [player(5, "c", { intentId: 412, championId: 103 })],
-        },
-      }),
-      accounts,
-      teams,
-    );
-    const all = [...view.blue.players, ...view.red.players];
-    for (const p of all) expect(p).not.toHaveProperty("intentId");
-    // 숫자 자체가 어디에도 실려 나가지 않는다
-    expect(JSON.stringify(view)).not.toContain("81");
-    expect(JSON.stringify(view)).not.toContain("412");
-    // 칸에 올라온 챔피언(상대에게도 보이는 것)은 그대로 나간다
-    expect(view.red.players[0].championId).toBe(103);
+        red: { bans: [], players: [player(5, "c", { intentId: 412 })] },
+        ...over,
+      });
+
+    it("지금 픽 차례인 선수의 것은 내보낸다", () => {
+      const view = buildLiveDraftView(withIntents(), accounts, teams);
+      expect(view.blue.players[0].intentId).toBe(81);
+    });
+
+    it("차례가 아닌 선수의 것은 같은 팀이든 상대 팀이든 지운다", () => {
+      const view = buildLiveDraftView(withIntents(), accounts, teams);
+      expect(view.blue.players[1].intentId).toBeNull();
+      expect(view.red.players[0].intentId).toBeNull();
+      // 숫자 자체가 어디에도 실려 나가지 않는다
+      expect(JSON.stringify(view)).not.toContain("222");
+      expect(JSON.stringify(view)).not.toContain("412");
+    });
+
+    it("밴 차례에는 밴을 누르는 선수의 픽 예고도 지운다", () => {
+      const view = buildLiveDraftView(
+        withIntents({ actingType: "ban" }),
+        accounts,
+        teams,
+      );
+      expect(view.blue.players[0].intentId).toBeNull();
+    });
+
+    it("차례 정보가 없으면(준비 단계 등) 전부 지운다", () => {
+      const view = buildLiveDraftView(
+        withIntents({ actingSide: null, actingType: null }),
+        accounts,
+        teams,
+      );
+      const all = [...view.blue.players, ...view.red.players];
+      expect(all.every((p) => p.intentId === null)).toBe(true);
+    });
+
+    it("칸에 올라온 챔피언(championId)은 그대로 나간다", () => {
+      const view = buildLiveDraftView(dto(), accounts, teams);
+      expect(view.red.players[1].championId).toBe(103);
+    });
   });
 
   it("남은 시간은 0 아래로 내려가지 않는다", () => {

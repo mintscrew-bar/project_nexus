@@ -55,22 +55,26 @@ export function sideTeamNames(
 /**
  * 앱이 보낸 밴픽 상태 → 오버레이 모양(넥서스 닉네임·티어·팀 이름을 붙인다).
  * 넥서스 밖 판이어도 화면은 나오게 — 못 맞춘 칸은 롤 이름(또는 빈칸), 팀 이름은 null.
- * 픽 예고(intentId)는 여기서 떨어진다 — 방송으로 나가면 안 되는 팀 내부 정보.
+ * 고르는 중인 챔피언(intentId)은 지금 픽 차례인 선수 것만 남긴다 — 나머지는 팀 내부 정보.
  */
 export function buildLiveDraftView(
   dto: LiveDraftDto,
   accounts: Map<string, DraftAccount>,
   teams: DraftTeam[],
 ): LiveDraftView {
+  // 밴 차례에는 누구의 픽 예고도 내보내지 않는다(밴을 누르는 선수도 자기 픽은 아직 숨긴다)
+  const pickTurn = dto.actingType === "pick";
   const player = (p: LiveDraftPlayerDto): LiveDraftPlayerView => {
     const account = p.puuid ? accounts.get(p.puuid) : undefined;
     return {
       cellId: p.cellId,
       position: p.position ?? null,
       championId: p.championId ?? null,
-      // p.intentId(차례 전에 미리 올려 둔 챔피언)는 일부러 내보내지 않는다.
-      // 롤 클라이언트에서 같은 팀에게만 보이는 정보라, 방송을 보는 상대 팀에게 픽이 샌다.
+      // 고르는 중인 챔피언은 지금 픽 차례인 선수 것만 내보낸다.
+      // 차례 전에 미리 올려 둔 챔피언은 롤 클라이언트에서 같은 팀에게만 보이는 정보라,
+      // 그대로 내보내면 방송을 보는 상대 팀에게 픽이 샌다.
       // 서버에서 끊어야 배포 전에 열어 둔 옛 오버레이 화면에서도 바로 사라진다.
+      intentId: pickTurn && p.isActing === true ? (p.intentId ?? null) : null,
       isActing: p.isActing === true,
       gameName: p.gameName ?? null,
       userId: account?.userId ?? null,

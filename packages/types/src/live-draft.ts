@@ -15,15 +15,16 @@ export interface LiveDraftPlayerView {
   cellId: number;
   /** 롤 배정 라인(사설방은 대개 null) */
   position: string | null;
-  /**
-   * 그 칸에 올라온 챔피언(숫자 id) — 확정 픽, 또는 자기 차례에 올려 둔 것.
-   * 둘 다 롤 클라이언트에서 상대 팀에게도 보이는 정보다.
-   *
-   * 차례가 오기 전에 미리 올려 둔 챔피언(픽 예고, 앱의 intentId)은 여기에 없다 —
-   * 같은 팀에게만 보이는 정보라 방송에 내보내면 상대에게 픽이 샌다(2026-12-25 실제 방송에서 지적).
-   * 서버(buildLiveDraftView)가 걸러서 오버레이까지 오지 않는다.
-   */
+  /** 그 칸에 올라온 챔피언(숫자 id) — 확정 픽, 또는 자기 차례에 고른 것 */
   championId: number | null;
+  /**
+   * 고르는 중인 챔피언 — **지금 픽 차례인 선수 것만** 온다.
+   *
+   * 앱은 차례 전에 미리 올려 둔 챔피언(픽 예고)도 보내지만, 그건 같은 팀에게만 보이는 정보라
+   * 방송에 나가면 상대 팀에게 픽이 샌다(2026-12-25 실제 방송에서 지적). 서버(buildLiveDraftView)가
+   * 차례가 아닌 선수의 값을 null 로 바꿔 보낸다 — 오버레이는 받은 대로 그리면 된다.
+   */
+  intentId: number | null;
   isActing: boolean;
   /** 롤 이름 — 넥서스 계정이 없거나 이름이 가려지면 null */
   gameName: string | null;

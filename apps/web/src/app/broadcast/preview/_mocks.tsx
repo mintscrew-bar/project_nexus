@@ -1079,11 +1079,12 @@ const mockDraftPlayer = (
   gameName: string,
   tier: string | null,
   championId: number | null,
-  extra: { isActing?: boolean } = {},
+  extra: { intentId?: number; isActing?: boolean } = {},
 ) => ({
   cellId,
   position,
   championId,
+  intentId: extra.intentId ?? null,
   isActing: extra.isActing ?? false,
   gameName,
   userId: username ? `u${cellId}` : null,
@@ -1113,7 +1114,9 @@ export const MOCK_LIVE_DRAFT: LiveDraftView = {
       mockDraftPlayer(5, "TOP", "가렌장인", "데마시아", "P1", 86),
       mockDraftPlayer(6, "JUNGLE", "정글러", "Jungle Diff", "D4", 254),
       mockDraftPlayer(7, "MIDDLE", "암살자", "Zed99", "D1", 238),
+      // 고르는 중인 챔피언은 지금 차례인 선수에게만 온다(서버가 나머지를 지운다)
       mockDraftPlayer(8, "BOTTOM", "케틀", "CaitMain", "E3", null, {
+        intentId: 51,
         isActing: true,
       }),
       mockDraftPlayer(9, "UTILITY", "레오나", "Leona Support", "P2", null),
