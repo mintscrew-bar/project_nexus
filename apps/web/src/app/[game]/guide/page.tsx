@@ -52,6 +52,7 @@ const CATEGORY_COPY = {
     teams: "경매, 스네이크, 자동 밸런스, 자유 팀 선택의 차이와 진행법을 비교합니다.",
     match: "역할 선택부터 대진표, 경기 결과 입력까지 이어지는 순서를 안내합니다.",
     discord: "봇 추가, 서버 승인, 음성 채널 이동과 주요 명령어를 정리했습니다.",
+    streaming: "OBS 연결부터 장면 조작, 화면 꾸미기, 실시간 밴픽 화면까지 스트리머용 설명서입니다.",
     records: "내전 전적, 랭킹, 클랜을 다음 내전 준비에 활용하는 방법을 확인합니다.",
     resources: "실제 운영 체크리스트와 기능 개선 기록을 문서별로 찾아볼 수 있습니다.",
     faq: "시작 조건, 팀 편성, 대진표와 Discord 연동에 관한 답변을 모았습니다.",
@@ -63,6 +64,7 @@ const CATEGORY_ORDER = [
   { key: "teams", visual: "teams", title: "팀 구성" },
   { key: "match", visual: "match", title: "경기 진행" },
   { key: "discord", visual: "discord", title: "Discord 연동" },
+  { key: "streaming", visual: "streaming", title: "방송 (스트리머용)" },
   { key: "records", visual: "records", title: "기록과 커뮤니티" },
   { key: "resources", visual: "resources", title: "운영 자료" },
   { key: "faq", visual: "faq", title: "자주 묻는 질문" },
@@ -74,6 +76,7 @@ const CATEGORY_PATH: Record<(typeof CATEGORY_ORDER)[number]["key"], string> = {
   teams: "team-modes",
   match: "match-flow",
   discord: "discord",
+  streaming: "streaming",
   records: "records",
   resources: "resources",
   faq: "faq",
@@ -201,6 +204,43 @@ function GuideCardVisual({ type }: { type: GuideVisual }) {
               {Array.from({ length: 4 }).map((_, index) => <span key={index} className="h-6 w-6 rounded-full border-2 border-[#161a24] bg-slate-600" />)}
             </div>
             <p className="mt-auto text-[9px] leading-4 text-white/25">음성 채널 자동 이동</p>
+          </div>
+        </div>
+      </VisualShell>
+    );
+  }
+
+  if (type === "streaming") {
+    // 방송 조작 패널을 줄인 그림 — 위는 송출 화면, 아래는 장면 버튼
+    return (
+      <VisualShell>
+        <div className="flex h-full w-full flex-col overflow-hidden rounded-2xl bg-[#1a1f2c] shadow-2xl">
+          <div className="flex items-center gap-2 px-4 pt-3.5">
+            <span className="flex items-center gap-1.5 rounded bg-red-500 px-2 py-0.5 text-[9px] font-black tracking-[0.12em] text-white">
+              <span className="h-1.5 w-1.5 rounded-full bg-white" /> ON AIR
+            </span>
+            <span className="h-2 w-24 rounded-full bg-white/60" />
+          </div>
+          <div className="mx-4 mt-3 flex flex-1 items-center justify-between rounded-xl bg-gradient-to-br from-accent-primary/25 via-black/30 to-rose-400/15 px-5">
+            <div>
+              <p className="text-[9px] font-bold tracking-[0.16em] text-sky-300">BLUE</p>
+              <div className="mt-1.5 h-2 w-16 rounded-full bg-white/70" />
+            </div>
+            <span className="text-xs font-black text-white/45">VS</span>
+            <div className="text-right">
+              <p className="text-[9px] font-bold tracking-[0.16em] text-rose-300">RED</p>
+              <div className="mt-1.5 h-2 w-16 rounded-full bg-white/70" />
+            </div>
+          </div>
+          <div className="grid grid-cols-4 gap-1.5 p-4 pt-3">
+            {["자동", "경매", "밴픽", "결과"].map((label, index) => (
+              <span
+                key={label}
+                className={`rounded-lg py-1.5 text-center text-[10px] font-bold ${index === 2 ? "bg-accent-primary text-accent-on" : "bg-white/[0.06] text-white/55"}`}
+              >
+                {label}
+              </span>
+            ))}
           </div>
         </div>
       </VisualShell>

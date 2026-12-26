@@ -45,6 +45,7 @@ const staticRoutes = [
   { path: "/lol/guide/team-modes", priority: 0.72, changeFrequency: "monthly" },
   { path: "/lol/guide/match-flow", priority: 0.72, changeFrequency: "monthly" },
   { path: "/lol/guide/discord", priority: 0.72, changeFrequency: "monthly" },
+  { path: "/lol/guide/streaming", priority: 0.72, changeFrequency: "monthly" },
   { path: "/lol/guide/records", priority: 0.68, changeFrequency: "monthly" },
   { path: "/lol/guide/resources", priority: 0.8, changeFrequency: "monthly" },
   { path: "/lol/guide/faq", priority: 0.68, changeFrequency: "monthly" },

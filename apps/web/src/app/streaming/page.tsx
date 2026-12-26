@@ -3,11 +3,12 @@
 import { Suspense } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ExternalLink, Loader2 } from "lucide-react";
+import { BookOpen, ExternalLink, Loader2 } from "lucide-react";
 import BroadcastControlPanel from "@/components/streaming/BroadcastControlPanel";
 import BroadcastSettingsEditor from "@/components/streaming/BroadcastSettingsEditor";
 import { BroadcastTokenSection } from "@/app/settings/_components/BroadcastTokenSection";
 import { StreamerSettingsSection } from "@/app/settings/_components/StreamerSettingsSection";
+import { GUIDE_BASE } from "@/lib/guide-links";
 import { openBroadcastControlWindow } from "@/lib/open-broadcast-control";
 import { useAuthStore } from "@/stores/auth-store";
 import Link from "next/link";
@@ -81,21 +82,33 @@ function StreamingWorkspace() {
             </button>
           ))}
         </div>
-        {/* 별도 조작 창은 방송 도구라서 연동한 사용자에게만 */}
-        {isStreamer && tab !== "streamers" && (
-          <button
-            type="button"
-            onClick={() =>
-              openBroadcastControlWindow(
-                preview ? "/broadcast-control?preview=1" : "/broadcast-control",
-              )
-            }
-            className="ml-auto inline-flex items-center gap-2 rounded-lg px-3 py-2 text-xs text-text-tertiary hover:bg-bg-secondary hover:text-text-primary"
+        <div className="ml-auto flex items-center gap-1">
+          {/* 스트리머용 설명서 — 채널을 등록하기 전인 사람도 읽을 수 있게 누구에게나 보인다 */}
+          <Link
+            href={`${GUIDE_BASE}/guide/streaming`}
+            className="inline-flex items-center gap-2 whitespace-nowrap rounded-lg px-3 py-2 text-xs text-text-tertiary hover:bg-bg-secondary hover:text-text-primary"
           >
-            별도 창으로 열기
-            <ExternalLink className="h-3.5 w-3.5" />
-          </button>
-        )}
+            <BookOpen className="h-3.5 w-3.5" />
+            사용 설명서
+          </Link>
+          {/* 별도 조작 창은 방송 도구라서 연동한 사용자에게만 */}
+          {isStreamer && tab !== "streamers" && (
+            <button
+              type="button"
+              onClick={() =>
+                openBroadcastControlWindow(
+                  preview
+                    ? "/broadcast-control?preview=1"
+                    : "/broadcast-control",
+                )
+              }
+              className="inline-flex items-center gap-2 whitespace-nowrap rounded-lg px-3 py-2 text-xs text-text-tertiary hover:bg-bg-secondary hover:text-text-primary"
+            >
+              별도 창으로 열기
+              <ExternalLink className="h-3.5 w-3.5" />
+            </button>
+          )}
+        </div>
       </header>
       <div
         id="broadcast-workspace"
