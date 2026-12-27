@@ -155,6 +155,18 @@ describe("BroadcastService auto 장면", () => {
     expect(next).not.toHaveBeenCalled();
   });
 
+  it("마지막 경기로 방이 끝나도 결과를 먼저 보여 주고 최종 결과로 넘어간다", async () => {
+    // 단판 내전·결승 — 결과가 들어오는 순간 방이 COMPLETED 가 된다.
+    // 끝난 방도 10분간 송출 대상으로 남으므로(broadcast-resolve.util) 여기까지 온다.
+    const completedAt = new Date(now - 2_000);
+    mockMatches({ completed: { id: "final", completedAt } });
+
+    const result = await resolve({ status: "COMPLETED" });
+
+    expect(result.scene).toBe("result");
+    expect(result.nextChangeAt).toBe(completedAt.getTime() + 22_000);
+  });
+
   it("단판처럼 다음 세트가 없으면 교대 장면을 건너뛴다", async () => {
     mockMatches({
       completed: { id: "single", completedAt: new Date(now - 23_000) },

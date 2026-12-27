@@ -94,15 +94,31 @@ export function broadcastStreamerWhere(
 }
 
 /**
+ * 방이 끝난 뒤에도 그 방을 송출 대상으로 붙들어 두는 시간.
+ *
+ * 마지막 경기 결과가 들어오면 방은 그 자리에서 COMPLETED 가 된다. 예전에는 "종료되지 않은 방"만 찾아서,
+ * 단판 내전이나 결승이 끝나는 순간 송출할 방이 없다고 보고 결과 화면 대신 대기(STANDBY) 화면으로 넘어갔다
+ * (2026-12-27 사용자 제보: "끝났을 때 결과 화면이 안 뜨고 바로 STANDBY 로 넘어간다").
+ * 결과 장면(22초)과 그 뒤의 「최종 결과」 장면이 나올 수 있게, 끝난 방을 이만큼 더 붙든다.
+ */
+export const COMPLETED_ROOM_HOLD_MS = 10 * 60_000;
+
+/**
  * 스트리머가 지금 송출 중인 방 id를 해석한다.
  * 1) 수동 오버라이드(broadcastLiveRoomId)가 여전히 내 방이고 종료 전이면 그 방
- * 2) 아니면 내가 호스트인 가장 최근 활성(미종료) 방
- * 활성 방이 없으면(대기 상태) null.
+ * 2) 방금(COMPLETED_ROOM_HOLD_MS 안에) 끝난 내 방 — 결과·최종 결과 화면을 마저 보여 준다.
+ *    단, 그 방이 끝난 뒤에 새 방을 열었으면 다음 판으로 넘어간 것이므로 새 방이 먼저다.
+ *    (끝나기 전에 만들어 둔 방 — 예약 방 등 — 은 결과 화면을 밀어내지 않는다)
+ * 3) 아니면 내가 호스트인 가장 최근 활성(미종료) 방
+ * 활성 방도 방금 끝난 방도 없으면(대기 상태) null.
+ *
+ * @param now 테스트에서 시각을 고정하려고 받는다
  */
 export async function activeRoomIdForUser(
   prisma: PrismaService,
   userId: string,
   liveRoomId: string | null,
+  now: number = Date.now(),
 ): Promise<string | null> {
   if (liveRoomId) {
     const override = await prisma.room.findFirst({
@@ -116,11 +132,30 @@ export async function activeRoomIdForUser(
     if (override) return override.id;
   }
 
-  const latest = await prisma.room.findFirst({
-    where: { hostId: userId, status: { not: RoomStatus.COMPLETED } },
-    orderBy: { createdAt: "desc" },
-    select: { id: true },
-  });
+  const [latest, justCompleted] = await Promise.all([
+    prisma.room.findFirst({
+      where: { hostId: userId, status: { not: RoomStatus.COMPLETED } },
+      orderBy: { createdAt: "desc" },
+      select: { id: true, createdAt: true },
+    }),
+    prisma.room.findFirst({
+      where: {
+        hostId: userId,
+        status: RoomStatus.COMPLETED,
+        completedAt: { gte: new Date(now - COMPLETED_ROOM_HOLD_MS) },
+      },
+      orderBy: { completedAt: "desc" },
+      select: { id: true, completedAt: true },
+    }),
+  ]);
+
+  if (justCompleted?.completedAt) {
+    // 끝난 뒤에 연 새 방이 있으면 그쪽으로 — 다음 판 대기실이 지난 판 결과에 가리면 안 된다
+    const movedOn =
+      !!latest?.createdAt &&
+      latest.createdAt.getTime() > justCompleted.completedAt.getTime();
+    if (!movedOn) return justCompleted.id;
+  }
   return latest?.id ?? null;
 }
 
