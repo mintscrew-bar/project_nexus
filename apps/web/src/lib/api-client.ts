@@ -485,6 +485,18 @@ export interface StreamerLink {
   updatedAt?: string;
 }
 
+/** 참가자 카드의 전적 줄 — 내전 판 수·승률·KDA */
+export interface InhouseSummary {
+  /** 승패가 정해진 내전 판 수 */
+  games: number;
+  wins: number;
+  losses: number;
+  /** 퍼센트 정수 */
+  winRate: number;
+  /** (킬+어시)/데스. 상세 전적이 수집된 판이 없으면 null */
+  kda: number | null;
+}
+
 export const userApi = {
   getProfile: async (userId: string) => {
     const response = await apiClient.get(`/users/${userId}`);
@@ -684,6 +696,20 @@ export const userApi = {
   }> => {
     const response = await apiClient.get(`/users/${userId}/hover-profile`, {
       params: roomId ? { roomId } : undefined,
+    });
+    return response.data;
+  },
+
+  /**
+   * 여러 사람의 내전 전적 한 줄(판 수·승률·KDA). 내전 기록이 없는 사람은 응답에 없다.
+   * 서버는 한 번에 100명까지 받는다.
+   */
+  getInhouseSummaries: async (
+    userIds: string[],
+  ): Promise<Record<string, InhouseSummary>> => {
+    if (userIds.length === 0) return {};
+    const response = await apiClient.get("/users/inhouse-summaries", {
+      params: { userIds: userIds.join(",") },
     });
     return response.data;
   },

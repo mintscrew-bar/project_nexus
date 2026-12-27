@@ -262,6 +262,19 @@ export class UserController {
     return this.userService.getMyAppeal(userId);
   }
 
+  /**
+   * GET /users/inhouse-summaries?userIds=a,b,c
+   * 여러 사람의 내전 전적 한 줄(판 수·승률·KDA) — 대기실 카드와 드래프트 선수 카드가 쓴다.
+   */
+  @Get("inhouse-summaries")
+  getInhouseSummaries(@Query("userIds") userIds?: string) {
+    return this.userService.getInhouseSummaries(
+      (typeof userIds === "string" ? userIds : "")
+        .split(",")
+        .map((id) => id.trim()),
+    );
+  }
+
   // ========================================
   // 동적 경로 (정적 경로 이후)
   // ========================================

@@ -12,6 +12,7 @@ import {
   portraitCardSize,
 } from "./PortraitParticipantCard";
 import { useCosmeticLoadouts } from "@/components/cosmetics/useCosmeticLoadouts";
+import { useInhouseSummaries } from "@/hooks/useInhouseSummaries";
 import { HostTierAdjustModal } from "@/components/domain/HostTierAdjustModal";
 
 /**
@@ -111,6 +112,12 @@ export function LobbyParticipantsList({
     : players;
   // 참가자들이 장착한 카드 장식 — 초상화 카드에서만 그린다(큰 방의 작은 카드는 장식이 없다)
   const loadouts = useCosmeticLoadouts(
+    layout === "cards" && !isManualTeamMode
+      ? waitingPlayers.map((player: any) => player.userId)
+      : [],
+  );
+  // 세로 카드의 전적 줄(판·승률·KDA) — 장식과 같은 조건에서만 읽는다
+  const summaries = useInhouseSummaries(
     layout === "cards" && !isManualTeamMode
       ? waitingPlayers.map((player: any) => player.userId)
       : [],
@@ -343,6 +350,7 @@ export function LobbyParticipantsList({
               avatarFrameCode={loadouts[participant.userId]?.AVATAR_FRAME}
               nameStyleCode={loadouts[participant.userId]?.NAME_STYLE}
               nameTint={loadouts[participant.userId]?.nameTint}
+              stats={summaries[participant.userId] ?? null}
             />
           ))}
           {/* 빈 자리도 칸으로 — 단, 큰 방(xs)은 수십 칸이 되니 아래 한 줄로만 */}

@@ -22,6 +22,7 @@ import { CosmeticEffect } from "@/components/cosmetics/effects";
 import { LiveBanner } from "@/components/cosmetics/live-banner";
 import { AvatarDecoration } from "@/components/cosmetics/avatar-effects";
 import { UserName } from "@/components/cosmetics/UserName";
+import type { InhouseSummary } from "@/lib/api-client";
 import { PositionIcon } from "./icons";
 
 /**
@@ -48,12 +49,54 @@ export const PORTRAIT_GRID_COLS: Record<PortraitCardSize, string> = {
 
 /** 크기별 카드 높이 — 빈 자리 카드도 같은 높이를 쓴다 */
 export const PORTRAIT_CARD_HEIGHT: Record<PortraitCardSize, string> = {
-  lg: "h-[210px]",
+  lg: "h-[256px]",
   xs: "h-12",
 };
 
 /** 세로 카드의 원형 사진 지름(px) — 아바타 장식도 이 지름에 맞춰 그린다 */
 const PORTRAIT_AVATAR_PX = 72;
+/** 드래프트 선수 카드는 한 화면에 두 줄이 들어가게 사진과 높이를 줄인다 */
+const PICK_AVATAR_PX = 60;
+const PICK_CARD_HEIGHT = "h-[188px]";
+
+/**
+ * 스네이크 드래프트에서 이 카드를 "고를 수 있는 선수"로 쓸 때의 동작.
+ * 주면 준비 상태·친구 추가·강퇴는 그리지 않고, 카드 전체가 고르기 버튼이 된다.
+ * 고른 카드에는 전적 줄 자리에 「선택 확정」 버튼이 나온다.
+ */
+export interface PortraitPickControl {
+  selected: boolean;
+  /** 내 차례이고 연결돼 있을 때만 true */
+  canPick: boolean;
+  /** 확정 요청을 보내는 중 */
+  confirming: boolean;
+  onSelect: () => void;
+  onConfirm: () => void;
+}
+
+/**
+ * 전적 줄 — 내전 판 수 · 승률 · KDA. 대기실 카드와 드래프트 선수 카드가 같이 쓴다.
+ * 내전 기록이 없으면(null) 세 칸 모두 「-」.
+ */
+function StatsRow({ stats }: { stats: InhouseSummary | null }) {
+  const cells: [string, string][] = [
+    [stats && stats.games > 0 ? String(stats.games) : "-", "판"],
+    [stats && stats.games > 0 ? `${stats.winRate}%` : "-", "승률"],
+    [stats?.kda != null ? stats.kda.toFixed(1) : "-", "KDA"],
+  ];
+  return (
+    <div className="grid h-[42px] w-full grid-cols-3 items-center rounded-md bg-black/40 px-0.5 text-center">
+      {cells.map(([value, label]) => (
+        <div key={label} className="min-w-0 leading-tight">
+          <p className="whitespace-nowrap font-figure text-[13px] font-bold tabular-nums text-white">
+            {value}
+          </p>
+          <p className="whitespace-nowrap text-[10px] text-white/60">{label}</p>
+        </div>
+      ))}
+    </div>
+  );
+}
 
 /** 카드 맨 위에 적는 짧은 한글 티어 — 「다이아 4」. 폭이 좁아 긴 이름은 줄인다 */
 const TIER_SHORT: Record<string, string> = {
@@ -121,6 +164,9 @@ export function EmptyPortraitSlot({
  *   (globals.css nx-ready-tape — 랜딩 카드의 「낙찰」 도장과 같은 띠)
  * - 준비 전: 그림과 사진을 흑백으로 눌러서, 멀리서 봐도 테이프가 붙은 컬러 카드 = 준비한 사람으로 읽힌다
  * 왼쪽 색 막대는 쓰지 않는다(CLAUDE.md 규칙). 기능(호버 프로필·친구 추가·강퇴·음성 상태)은 그대로다.
+ *
+ * 2026-12-27: 이름·티어 줄 아래에 전적 줄(판·승률·KDA)을 넣었다(`stats`). 스네이크 드래프트의
+ * 선수 카드도 이 카드를 그대로 쓴다(`pick`) — 그때는 준비 상태 대신 고르기·확정 동작이 붙는다.
  */
 export function PortraitParticipantCard({
   p,
@@ -140,21 +186,23 @@ export function PortraitParticipantCard({
   avatarFrameCode,
   nameStyleCode,
   nameTint,
+  stats,
+  pick,
 }: {
   p: any;
   size: PortraitCardSize;
-  isCurrentUserHost: boolean;
+  isCurrentUserHost?: boolean;
   isSelf: boolean;
-  isFriend: boolean;
-  isSent: boolean;
-  addingFriend: string | null;
+  isFriend?: boolean;
+  isSent?: boolean;
+  addingFriend?: string | null;
   setHoveredPlayer: (
     value: { id: string; rect: DOMRect; participant: any } | null,
   ) => void;
   scheduleHoverClose: () => void;
   cancelHoverClose: () => void;
-  handleAddFriend: (userId: string) => void;
-  setKickTarget: (value: { id: string; username: string } | null) => void;
+  handleAddFriend?: (userId: string) => void;
+  setKickTarget?: (value: { id: string; username: string } | null) => void;
   /** 방장(인증 스트리머)에게만 준다 — 이 참가자의 라인별 티어를 조정하는 창을 연다 */
   onAdjustTier?: () => void;
   /** 장착한 카드 테두리 상품 코드 (components/cosmetics/catalog.ts). 없으면 테두리 없음 */
@@ -165,6 +213,13 @@ export function PortraitParticipantCard({
   nameStyleCode?: string | null;
   /** 닉네임 글꼴에 고른 색(색상 회전 도) */
   nameTint?: NameTint | null;
+  /**
+   * 전적 줄(판·승률·KDA). 안 주면(undefined) 줄을 그리지 않고, null 이면 「-」로 그린다.
+   * 세로 카드(lg)에서만 그린다.
+   */
+  stats?: InhouseSummary | null;
+  /** 드래프트에서 고를 수 있는 선수로 쓸 때 — 세로 카드(lg)에서만 */
+  pick?: PortraitPickControl;
 }) {
   // 관리자가 추가한 상품의 그림 정의가 들어오면 다시 그린다
   useCosmeticCatalog();
@@ -192,7 +247,7 @@ export function PortraitParticipantCard({
   // 친구 추가·강퇴 — 카드 위에 마우스를 올렸을 때만 진하게 보인다
   const actionButtons = (
     <>
-      {!isSelf && !isFriend && !isSent && (
+      {handleAddFriend && !isSelf && !isFriend && !isSent && (
         <button
           type="button"
           onClick={(e) => {
@@ -221,7 +276,7 @@ export function PortraitParticipantCard({
           <SlidersHorizontal className="h-3.5 w-3.5" />
         </button>
       )}
-      {isCurrentUserHost && !isSelf && (
+      {setKickTarget && isCurrentUserHost && !isSelf && (
         <button
           type="button"
           onClick={(e) => {
@@ -300,7 +355,9 @@ export function PortraitParticipantCard({
   }
 
   /* ─── lg: 세로 그림 카드, 가운데 정렬 ─── */
-  const avatarPx = PORTRAIT_AVATAR_PX;
+  // 드래프트 선수 카드는 준비 상태가 없다 — 늘 컬러(준비한 카드와 같은 밝기)로 그린다
+  const lit = pick ? true : Boolean(p.isReady);
+  const avatarPx = pick ? PICK_AVATAR_PX : PORTRAIT_AVATAR_PX;
   const decorated = Boolean(frame?.effect || frame?.cardVideo);
   const tierKey: string | undefined = displayTier?.tier || riot?.tier;
   const tierLabel = shortTier(tierKey, displayTier?.rank || riot?.rank);
@@ -316,15 +373,19 @@ export function PortraitParticipantCard({
       onMouseLeave={scheduleHoverClose}
       className={cn(
         "group relative isolate flex min-w-0 flex-col items-center overflow-hidden rounded-xl",
-        p.isReady ? "bg-bg-tertiary" : "bg-bg-tertiary/55",
-        PORTRAIT_CARD_HEIGHT.lg,
-        // 가는 안쪽 선 — 내 카드는 강조색, 준비한 카드는 초록빛
-        "ring-1 ring-inset",
-        isSelf
-          ? "ring-accent-primary/70"
-          : p.isReady && !frame
-            ? "ring-[rgb(94_240_150/0.34)]"
-            : "ring-white/[0.09]",
+        lit ? "bg-bg-tertiary" : "bg-bg-tertiary/55",
+        pick ? PICK_CARD_HEIGHT : PORTRAIT_CARD_HEIGHT.lg,
+        // 가는 안쪽 선 — 내 카드는 강조색, 준비한 카드는 초록빛. 드래프트에서는 고른 카드만 굵은 강조색
+        "ring-inset",
+        pick
+          ? pick.selected
+            ? "ring-2 ring-accent-primary"
+            : "ring-1 ring-white/[0.09]"
+          : isSelf
+            ? "ring-1 ring-accent-primary/70"
+            : p.isReady && !frame
+              ? "ring-1 ring-[rgb(94_240_150/0.34)]"
+              : "ring-1 ring-white/[0.09]",
       )}
     >
       {/* 카드 장식 — 카드 전체가 무대(예전엔 준비 띠 위까지만) */}
@@ -332,7 +393,7 @@ export function PortraitParticipantCard({
         <div
           className={cn(
             "absolute inset-0 -z-10",
-            !p.isReady && "opacity-60 grayscale",
+            !lit && "opacity-60 grayscale",
           )}
         >
           {frame?.cardVideo && <LiveBanner code={frame.cardVideo} />}
@@ -353,8 +414,28 @@ export function PortraitParticipantCard({
         {actionButtons}
       </div>
 
+      {/* 드래프트: 카드 전체가 고르기 버튼. 내용 위에 투명하게 덮고, 확정 버튼만 그 위로 올린다
+          (버튼 안에 버튼을 넣을 수 없어서 겹쳐 놓는다) */}
+      {pick && (
+        <button
+          type="button"
+          aria-pressed={pick.selected}
+          aria-label={`${displayName} 고르기`}
+          disabled={!pick.canPick}
+          onClick={pick.onSelect}
+          className={cn(
+            "absolute inset-0 z-10 rounded-xl transition-colors",
+            pick.selected
+              ? "bg-accent-primary/10"
+              : pick.canPick
+                ? "hover:bg-white/[0.04]"
+                : "cursor-default",
+          )}
+        />
+      )}
+
       {/* 원형 사진 — 준비 전에는 흑백으로 눌러 둔다 */}
-      <div className="mt-7">
+      <div className={pick ? "mt-4" : "mt-7"}>
         <AvatarDecoration code={avatarFx} size={avatarPx}>
           <div
             className="relative overflow-hidden rounded-full bg-bg-elevated ring-1 ring-white/15"
@@ -368,7 +449,7 @@ export function PortraitParticipantCard({
               sizes={`${avatarPx * 2}px`}
               className={cn(
                 "object-cover transition-[filter,opacity]",
-                !p.isReady && "opacity-60 grayscale",
+                !lit && "opacity-60 grayscale",
               )}
             />
           </div>
@@ -376,7 +457,12 @@ export function PortraitParticipantCard({
       </div>
 
       {/* 이름 — 왼쪽에 음성 대기실 표시와 방장 왕관 */}
-      <div className="mt-3 flex min-w-0 max-w-full items-center justify-center gap-1 px-2 drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]">
+      <div
+        className={cn(
+          "flex min-w-0 max-w-full items-center justify-center gap-1 px-2 drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]",
+          pick ? "mt-2" : "mt-3",
+        )}
+      >
         {voiceBadge && <span className="flex-shrink-0">{voiceBadge}</span>}
         {p.isHost && (
           <Crown
@@ -387,7 +473,7 @@ export function PortraitParticipantCard({
         <span
           className={cn(
             "truncate text-[16px] font-black leading-tight tracking-[-0.02em]",
-            p.isReady ? "text-white" : "text-white/70",
+            lit ? "text-white" : "text-white/70",
           )}
         >
           {/* 장착한 닉네임 글꼴 — 로비 목록이 모아 읽은 코드를 받는다 */}
@@ -445,10 +531,38 @@ export function PortraitParticipantCard({
         </div>
       )}
 
+      {/* 전적 줄 — 대기실에서는 티어 줄 바로 아래. 드래프트에서는 카드 맨 아래이고,
+          고른 카드는 그 자리에 「선택 확정」 버튼이 대신 나온다 */}
+      {pick ? (
+        <div className="relative z-20 mb-2 mt-auto w-full px-2">
+          {pick.selected ? (
+            <button
+              type="button"
+              onClick={pick.onConfirm}
+              disabled={!pick.canPick || pick.confirming}
+              className="h-[42px] w-full whitespace-nowrap rounded-md bg-accent-active text-sm font-bold text-white transition-colors hover:bg-accent-primary disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              {pick.confirming ? "선택 중..." : "선택 확정"}
+            </button>
+          ) : (
+            // 전적 줄은 눌러도 카드 고르기가 되게 클릭을 아래 버튼으로 흘려보낸다
+            <div className="pointer-events-none">
+              <StatsRow stats={stats ?? null} />
+            </div>
+          )}
+        </div>
+      ) : (
+        stats !== undefined && (
+          <div className="mt-2 w-full px-2">
+            <StatsRow stats={stats} />
+          </div>
+        )
+      )}
+
       {/* 준비 상태 — 준비하면 초록 경고 테이프가 카드 아래쪽을 비스듬히 가로지른다. 띠 안에서
           「준비 완료 ///」가 이어져 옆으로 흐르고, 준비하는 순간 도장 찍히듯 튀어나온다(globals.css nx-ready-tape).
           같은 글자 묶음을 두 번 이어 붙여 끊김 없이 흐르게 한다 */}
-      {p.isReady ? (
+      {pick ? null : p.isReady ? (
         <span role="status" aria-label="준비 완료" className="nx-ready-tape">
           <span className="nx-ready-tape__run" aria-hidden>
             {[0, 1].map((half) => (

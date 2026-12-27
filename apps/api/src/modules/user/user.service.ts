@@ -26,6 +26,9 @@ const STREAMER_PLATFORM_HOSTS: Record<StreamerPlatform, string[]> = {
 };
 const MAX_STREAMER_LINKS = 12;
 
+/** 내전 전적 일괄 조회가 한 번에 받는 사람 수 */
+const INHOUSE_SUMMARY_MAX_USERS = 100;
+
 @Injectable()
 export class UserService {
   constructor(
@@ -240,6 +243,105 @@ export class UserService {
       winRate: wins + losses > 0 ? (wins / (wins + losses)) * 100 : 0,
       participations: rooms.size,
     };
+  }
+
+  /**
+   * 여러 사람의 내전 전적 한 줄 — 판 수·승률·KDA.
+   *
+   * 대기실 참가자 카드와 스네이크 드래프트의 선수 카드가 쓴다(2026-12-27).
+   * 카드마다 호버 프로필을 부르면 참가자 수만큼 요청이 나가므로 한 번에 묶어 읽는다.
+   * 기준은 호버 프로필과 같다 — 승패는 `getUserStats`, KDA 는 호버 프로필의 내전 평균.
+   * 봇을 채워 시험한 판은 빼고, 결과가 입력되지 않은 경기는 승패에 넣지 않는다.
+   *
+   * 내전 기록이 없는 사람은 응답에 없다 — 화면은 「-」로 그린다.
+   */
+  async getInhouseSummaries(userIds: string[]) {
+    // 한 번에 100명까지(대기실 최대 정원을 넉넉히 덮는다). 빈 값·중복은 버린다.
+    const ids = [...new Set(userIds.filter((id) => !!id))].slice(
+      0,
+      INHOUSE_SUMMARY_MAX_USERS,
+    );
+    if (ids.length === 0) return {};
+
+    const where = {
+      userId: { in: ids },
+      match: { isInternal: true, ...NO_TEST_BOT_MATCH_WHERE },
+    };
+    const [rosters, kdaRows] = await Promise.all([
+      this.prisma.matchRosterSnapshot.findMany({
+        where,
+        select: {
+          userId: true,
+          teamSlot: true,
+          match: {
+            select: {
+              status: true,
+              winnerId: true,
+              winnerIdSnapshot: true,
+              teamAId: true,
+              teamBId: true,
+              teamAIdSnapshot: true,
+              teamBIdSnapshot: true,
+            },
+          },
+        },
+      }),
+      this.prisma.matchParticipant.groupBy({
+        by: ["userId"],
+        where,
+        _avg: { kills: true, deaths: true, assists: true },
+        _count: { id: true },
+      }),
+    ]);
+
+    const record = new Map<string, { wins: number; losses: number }>();
+    for (const roster of rosters) {
+      if (!roster.userId) continue;
+      if (roster.match.status !== MatchStatus.COMPLETED) continue;
+      const winnerSlot = resolveWinnerSlot(roster.match);
+      if (!winnerSlot) continue;
+      const entry = record.get(roster.userId) ?? { wins: 0, losses: 0 };
+      if (winnerSlot === roster.teamSlot) entry.wins++;
+      else entry.losses++;
+      record.set(roster.userId, entry);
+    }
+
+    // KDA = (평균 킬 + 평균 어시) / 평균 데스. 데스가 1 미만이면 1 로 나눈다(호버 카드와 같은 식).
+    const kdaByUser = new Map<string, number>();
+    for (const row of kdaRows) {
+      if (!row.userId || row._count.id === 0) continue;
+      const ratio =
+        ((row._avg.kills ?? 0) + (row._avg.assists ?? 0)) /
+        Math.max(row._avg.deaths ?? 0, 1);
+      kdaByUser.set(row.userId, Math.round(ratio * 10) / 10);
+    }
+
+    const result: Record<
+      string,
+      {
+        games: number;
+        wins: number;
+        losses: number;
+        /** 퍼센트 정수 */
+        winRate: number;
+        /** 상세 전적이 수집된 판이 없으면 null */
+        kda: number | null;
+      }
+    > = {};
+    for (const id of ids) {
+      const entry = record.get(id);
+      const kda = kdaByUser.get(id) ?? null;
+      const games = entry ? entry.wins + entry.losses : 0;
+      if (games === 0 && kda === null) continue;
+      result[id] = {
+        games,
+        wins: entry?.wins ?? 0,
+        losses: entry?.losses ?? 0,
+        winRate: games > 0 ? Math.round(((entry?.wins ?? 0) / games) * 100) : 0,
+        kda,
+      };
+    }
+    return result;
   }
 
   /**
