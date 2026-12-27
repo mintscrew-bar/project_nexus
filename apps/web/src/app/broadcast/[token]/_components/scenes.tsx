@@ -18,6 +18,20 @@ import {
 } from "./look";
 import { useResetOn } from "@/hooks/useResetOn";
 import {
+  EmptyPortraitSlot,
+  PortraitParticipantCard,
+  portraitCardSize,
+} from "@/app/[game]/tournaments/[id]/lobby/_components/PortraitParticipantCard";
+import {
+  findCosmetic,
+  useCosmeticCatalog,
+} from "@/components/cosmetics/catalog";
+import {
+  fitWaitingGrid,
+  WAITING_CARD_CELL,
+  WAITING_ROW_CELL,
+} from "./waiting-layout";
+import {
   BracketBoard,
   BracketHeader,
   focusOf,
@@ -565,154 +579,227 @@ function BreakCountdown({
   );
 }
 
+/** 대기실 머리글에 적는 진행 방식 이름 */
+const WAITING_MODE_LABEL: Record<string, string> = {
+  AUCTION: "경매",
+  SNAKE_DRAFT: "스네이크 드래프트",
+  AUTO_BALANCE: "자동 밸런스",
+  MANUAL_TEAM: "자유 팀 선택",
+};
+
+/** 참가자 카드가 들어가는 칸(px) — 1920×1080 무대에서 머리글과 아래 준비 현황 줄을 뺀 자리 */
+const WAITING_AREA = { w: 1728, h: 660 };
+/** 작은 방에서 카드가 지나치게 커지지 않게 — 10명 방이 1.5배다 */
+const WAITING_MAX_SCALE = 1.5;
+
+/** 방송 카드는 눌러도 아무 일 없다 — 로비 카드의 조작 버튼(친구 추가·강퇴·티어 조정)과 호버 프로필을 끈다 */
+const waitingNoop = () => {};
+const WAITING_CARD_PROPS = {
+  isCurrentUserHost: false,
+  isSelf: false,
+  isFriend: true,
+  isSent: false,
+  addingFriend: null,
+  setHoveredPlayer: waitingNoop,
+  scheduleHoverClose: waitingNoop,
+  cancelHoverClose: waitingNoop,
+  handleAddFriend: waitingNoop,
+  setKickTarget: waitingNoop,
+};
+
+/**
+ * 방송 스냅샷의 참가자를 로비 카드가 읽는 모양으로 바꾼다.
+ *
+ * 로비 카드는 라이엇 계정이 있으면 롤 닉네임을, 없으면 사이트 닉네임을 적는다. 방송 화면은 방송인이 고른
+ * 「선수 이름」 설정(닉네임 / Riot ID / 둘 다)을 따라야 하므로, 두 자리 모두에 이미 고른 이름을 넣어 보낸다.
+ */
+function toWaitingCardParticipant(participant: any, displayName: string) {
+  const mainRole: string | null = participant.mainRole ?? null;
+  const roleTier = participant.mainRoleTier ?? null;
+  // 라이엇 계정을 연결하지 않은 사람은 티어·라인 줄 없이 이름만 나온다
+  const linked = Boolean(
+    participant.gameName || participant.tier || mainRole || participant.subRole,
+  );
+  return {
+    id: participant.userId,
+    userId: participant.userId,
+    username: displayName,
+    avatar: participant.avatar ?? null,
+    isReady: participant.isReady === true,
+    isHost: participant.isHost === true,
+    riotAccount: linked
+      ? {
+          gameName: displayName,
+          tier: participant.tier ?? null,
+          rank: participant.rank ?? null,
+          mainRole,
+          subRole: participant.subRole ?? null,
+          // 카드는 주 라인 티어를 먼저 쓰고, 없으면 솔로랭크 티어를 쓴다(로비와 같다)
+          roleTiers:
+            mainRole && roleTier?.tier
+              ? [
+                  {
+                    role: mainRole,
+                    tier: roleTier.tier,
+                    rank: roleTier.rank ?? "",
+                  },
+                ]
+              : [],
+          // 방장이 조정한 티어면 카드가 「방장 조정」을 붙인다
+          hostAdjustedRoles:
+            mainRole && roleTier?.adjustedByHost ? [mainRole] : [],
+        }
+      : null,
+  };
+}
+
+/**
+ * 대기실 — 사이트 방 대기실(로비)의 참가자 카드를 그대로 쓴다(사용자 결정 2026-12-27).
+ *
+ * 예전 화면은 82px 제목 아래에 이름 칸을 빽빽하게 깔았고, 칸마다 왼쪽 색 막대를 달았다
+ * ("너무 빽빽하다 · 다른 장면과 안 맞는다"는 지적). 지금은
+ * - 머리글을 팀 확정·경기 소개 같은 다른 장면과 같은 자리·크기로 맞추고
+ * - 정원만큼 자리를 깔아 들어온 사람부터 로비 카드(카드 장식·아바타 장식·닉네임 글꼴·준비 테이프)로 채우고
+ * - 쪽 넘김 없이 전원을 한 화면에 넣는다. 카드는 실제 크기로 그린 뒤 자리 수에 맞춰 통째로 줄인다.
+ *
+ * 41명이 넘는 방은 로비와 같은 규칙(portraitCardSize)으로 한 줄짜리 작은 카드를 쓴다 —
+ * 세로 카드를 100장 깔면 이름이 8px 밑으로 내려가 읽을 수 없다.
+ */
 export function WaitingScene({ snapshot }: { snapshot: any }) {
   const accent = accentOf(snapshot);
+  const { settings } = useBroadcastLook();
+  // 관리자가 추가한 꾸미기 상품의 그림 정의가 들어오면 다시 그린다(테두리 유무로 칸 여백을 정한다)
+  useCosmeticCatalog();
   const room = snapshot?.room ?? {};
-  const count = room.participantCount ?? 0;
-  const max = room.maxParticipants ?? 10;
   const participants: any[] = room.participants ?? [];
-  const progress = Math.max(0, Math.min(100, (count / Math.max(max, 1)) * 100));
-  const participantColumns =
-    participants.length > 36
-      ? "grid-cols-8"
-      : participants.length > 25
-        ? "grid-cols-6"
-        : "grid-cols-5";
-  const participantCell =
-    participants.length > 36
-      ? "gap-1 px-2 py-1.5 text-[11px]"
-      : participants.length > 25
-        ? "gap-1.5 px-2.5 py-2 text-xs"
-        : "gap-2 px-3 py-2.5 text-sm";
-  const badgeText =
-    participants.length > 36
-      ? "text-[8px]"
-      : participants.length > 25
-        ? "text-[9px]"
-        : "text-[10px]";
-  // 티어 줄은 이름보다 한 단계 작게 — 40인 그리드에서도 두 줄이 안정적으로 들어간다
-  const tierText =
-    participants.length > 36
-      ? "text-[9px]"
-      : participants.length > 25
-        ? "text-[10px]"
-        : "text-[11px]";
-  const tierIconSize =
-    participants.length > 36 ? 11 : participants.length > 25 ? 13 : 15;
+  const count = room.participantCount ?? participants.length;
+  const max = room.maxParticipants ?? 10;
+  const left = Math.max(0, max - count);
+  const readyCount = participants.filter((p) => p.isReady).length;
+  // 정원만큼 자리를 깐다 — 빈 자리가 보여야 몇 명이 더 와야 하는지 읽힌다
+  const slots = Math.max(max, participants.length);
+  const size = portraitCardSize(slots);
+  const cell = size === "lg" ? WAITING_CARD_CELL : WAITING_ROW_CELL;
+  const grid = fitWaitingGrid(slots, cell, WAITING_AREA, WAITING_MAX_SCALE);
+
+  const renderSlot = (index: number) => {
+    const participant = participants[index];
+    if (!participant) {
+      return (
+        <div
+          key={`empty-${index}`}
+          className="flex items-center justify-center"
+          style={{ width: cell.w, height: cell.h }}
+        >
+          {/* 빈 자리도 테두리 없는 카드와 같은 크기로(바깥 틀 3px 만큼 들여서) */}
+          <div style={{ width: size === "lg" ? cell.w - 6 : cell.w }}>
+            <EmptyPortraitSlot size={size} index={index + 1} />
+          </div>
+        </div>
+      );
+    }
+    const cosmetics = participant.cosmetics ?? null;
+    const displayName =
+      playerDisplayName(participant, settings.nameDisplay) || "대기자";
+    // 카드 테두리 상품은 카드 바깥에 3px 틀을 두른다. 테두리가 없는 카드는 그만큼 들여 그려 그림 크기를 맞춘다
+    const framed =
+      size === "lg" && Boolean(findCosmetic(cosmetics?.CARD_FRAME));
+    return (
+      <div
+        key={participant.userId ?? index}
+        className="relative flex items-center justify-center"
+        style={{ width: cell.w, height: cell.h }}
+      >
+        <div style={{ width: size === "lg" && !framed ? cell.w - 6 : cell.w }}>
+          <PortraitParticipantCard
+            {...WAITING_CARD_PROPS}
+            p={toWaitingCardParticipant(participant, displayName)}
+            size={size}
+            frameCode={cosmetics?.CARD_FRAME ?? null}
+            avatarFrameCode={cosmetics?.AVATAR_FRAME ?? null}
+            nameStyleCode={cosmetics?.NAME_STYLE ?? null}
+            nameTint={cosmetics?.nameTint ?? null}
+          />
+        </div>
+        {/* 팀장 — 로비 카드에는 없는 표시라 카드 왼쪽 위에 얹는다(팀장을 미리 정한 방) */}
+        {participant.isCaptain && size === "lg" && (
+          <span
+            className="absolute left-3 top-3 z-30 whitespace-nowrap rounded px-1.5 py-0.5 text-[11px] font-black text-black"
+            style={{ background: accent }}
+          >
+            팀장
+          </span>
+        )}
+      </div>
+    );
+  };
 
   return (
     <StageFrame accent={accent}>
-      <div className="flex h-full w-full flex-col justify-center gap-12 px-28 py-24">
-        <div className="grid w-full grid-cols-[minmax(0,1fr)_420px] items-center gap-16">
+      <div className="flex h-full w-full flex-col px-24 pb-36 pt-16">
+        {/* 머리글 — 다른 장면(팀 확정·경기 소개)과 같은 자리·크기 */}
+        <div className="flex items-end justify-between gap-8">
           <div className="min-w-0">
             <HudLabel color={accent}>WAITING ROOM</HudLabel>
-            <h1 className="mt-6 max-w-[1180px] text-[82px] font-black leading-[0.96] tracking-normal text-white">
+            <p className="mt-2 truncate text-5xl font-black">
               {room.name ?? "내전 대기 중"}
-            </h1>
-            <p className="mt-8 text-2xl font-black uppercase tracking-[0.32em] text-white/38">
-              Nexus Custom Match
             </p>
           </div>
-
-          <div className="bg-black/20 px-7 py-8">
-            <HudLabel color={accent}>PLAYERS</HudLabel>
-            <div className="mt-5 flex items-end gap-4">
-              <span className="text-[132px] font-black leading-none text-white">
+          <div className="flex flex-shrink-0 items-end gap-10 text-right">
+            <div>
+              <p className="whitespace-nowrap text-[11px] font-black tracking-[0.16em] text-white/35">
+                진행 방식
+              </p>
+              <p className="whitespace-nowrap text-3xl font-black text-white/60">
+                {WAITING_MODE_LABEL[room.teamMode] ?? "내전"}
+              </p>
+            </div>
+            <div>
+              <p className="whitespace-nowrap text-[11px] font-black tracking-[0.16em] text-white/35">
+                {left > 0 ? `${left}자리 남음` : "정원 마감"}
+              </p>
+              <p
+                className="whitespace-nowrap text-4xl font-black tabular-nums"
+                style={{ color: accent }}
+              >
                 {count}
-              </span>
-              <span className="mb-4 text-[44px] font-black leading-none text-white/35">
-                / {max}
-              </span>
+                <span className="text-white/35"> / {max}</span>
+              </p>
             </div>
-            <div className="mt-7 h-2 bg-white/10">
-              <div
-                className="h-full"
-                style={{ width: `${progress}%`, background: accent }}
-              />
+          </div>
+        </div>
+        <HudRule color={accent} />
+
+        {/* 참가자 카드 — 실제 크기로 그린 격자를 통째로 줄인다. 바깥 상자는 줄인 뒤 크기만큼만 자리를 차지한다 */}
+        <div className="flex min-h-0 flex-1 items-center justify-center">
+          <div
+            style={{
+              width: grid.width * grid.scale,
+              height: grid.height * grid.scale,
+            }}
+          >
+            {/* dark — 카드 색은 사이트 테마 변수를 쓴다. 방송 화면은 보는 브라우저의 테마와 상관없이 어두운 카드로 고정한다 */}
+            <div
+              className="dark flex flex-wrap content-start justify-center"
+              style={{
+                width: grid.width,
+                height: grid.height,
+                gap: cell.gap,
+                transform: `scale(${grid.scale})`,
+                transformOrigin: "top left",
+              }}
+            >
+              {Array.from({ length: slots }, (_, index) => renderSlot(index))}
             </div>
-            <p className="mt-5 text-lg font-black text-white/44">모이는 중</p>
           </div>
         </div>
 
-        {participants.length > 0 && (
-          <div className="bg-black/18 px-6 py-5">
-            <div className="mb-4 flex items-center justify-between">
-              <HudLabel color={accent}>WAITING PLAYERS</HudLabel>
-              <p className="text-sm font-black uppercase tracking-[0.28em] text-white/32">
-                {participants.length} Players
-              </p>
-            </div>
-            <div className={`grid ${participantColumns} gap-2.5`}>
-              {participants.map((participant, index) => {
-                const badge = tierBadge(
-                  participant.tier,
-                  participant.rank,
-                  participant.lp,
-                );
-                return (
-                  <div
-                    key={participant.userId ?? index}
-                    className={`flex min-w-0 items-center border-l border-white/12 bg-white/[0.035] ${participantCell}`}
-                    // 티어 색을 좌측 보더로도 흘려 한눈에 티어 분포가 보이게 한다
-                    // (언랭·미연동은 기본 보더 유지)
-                    style={
-                      badge.dim ? undefined : { borderLeftColor: badge.color }
-                    }
-                  >
-                    <span className="w-5 shrink-0 text-xs font-black text-white/28">
-                      {String(index + 1).padStart(2, "0")}
-                    </span>
-                    <span className="flex min-w-0 flex-1 flex-col leading-tight">
-                      <span className="truncate font-black text-white/84">
-                        <PlayerName player={participant} fallback="대기자" />
-                      </span>
-                      <span
-                        className={`flex min-w-0 items-center gap-1 font-black tracking-wide ${tierText}`}
-                        style={{ color: badge.color }}
-                      >
-                        {badge.icon ? (
-                          /* eslint-disable-next-line @next/next/no-img-element */
-                          <img
-                            src={badge.icon}
-                            alt=""
-                            width={tierIconSize}
-                            height={tierIconSize}
-                            className="shrink-0"
-                          />
-                        ) : (
-                          /* 엠블럼이 없는 경우에도 자리를 잡아 텍스트 시작점을 맞춘다 */
-                          <span
-                            className="shrink-0"
-                            style={{
-                              width: tierIconSize,
-                              height: tierIconSize,
-                            }}
-                          />
-                        )}
-                        <span className="truncate">{badge.text}</span>
-                      </span>
-                    </span>
-                    {participant.isCaptain && (
-                      <span
-                        className={`shrink-0 font-black uppercase ${badgeText}`}
-                        style={{ color: accent }}
-                      >
-                        CAP
-                      </span>
-                    )}
-                    {participant.isReady && !participant.isCaptain && (
-                      <span
-                        className={`shrink-0 font-black uppercase text-emerald-300 ${badgeText}`}
-                      >
-                        READY
-                      </span>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        )}
+        {/* 준비 현황 — 초록 테이프가 붙은 카드가 몇 장인지 숫자로도 */}
+        <p className="mt-3 whitespace-nowrap text-xl font-black text-white/55">
+          준비{" "}
+          <span className="tabular-nums text-emerald-300">{readyCount}</span>
+          <span className="tabular-nums text-white/35"> / {max}</span>
+        </p>
       </div>
     </StageFrame>
   );

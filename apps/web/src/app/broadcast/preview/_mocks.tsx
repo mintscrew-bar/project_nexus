@@ -254,18 +254,94 @@ const PREVIEW_TIERS: Array<[string | null, string | null, number | null]> = [
   ["SILVER", "III", 50],
 ];
 
-const WAITING_PARTICIPANTS = Array.from({ length: 30 }).map((_, index) => {
+// 대기실 예시 닉네임 — 카드마다 다른 사람으로 보이게 30개
+const WAITING_NICKS = [
+  "다이아왕",
+  "미드갓",
+  "정글러킹",
+  "서포터장인",
+  "원딜에이스",
+  "탑은내가간다",
+  "협곡의지배자",
+  "새벽감성",
+  "바위탑",
+  "갱킹러",
+  "칼날",
+  "카이팅",
+  "그랩",
+  "와드요정",
+  "하루",
+  "미드킹",
+  "정글러",
+  "원딜장인",
+  "블루버프",
+  "레드스톰",
+  "한타장인",
+  "로밍왕",
+  "점멸실수",
+  "용잡이",
+  "바론스틸",
+  "솔랭전사",
+  "칼바람",
+  "우물다이브",
+  "텔포각",
+  "스플릿",
+];
+const WAITING_ROLES = ["TOP", "JUNGLE", "MID", "ADC", "SUPPORT"];
+// 예시 꾸미기 — 실제 화면에서는 참가자가 상점에서 장착한 것이 스냅샷에 실려 온다
+const WAITING_CARD_FRAMES = [
+  "FX_SAKURA",
+  "FX_FIRE",
+  "FX_DRAGON",
+  "FX_LIGHTNING",
+  "FX_LUNAR_PHASES",
+];
+const WAITING_AVATAR_FRAMES = [
+  "AV_CROWN",
+  "AV_HALO",
+  "AV_CAT_EARS",
+  "AV_FIRE_RING",
+];
+const WAITING_NAME_STYLES = ["NM_GOLD", "NM_NEON", "NM_FLAME"];
+
+/**
+ * 대기실 예시 참가자 — 방송 스냅샷과 같은 모양(broadcast-participant.util.ts).
+ * 30명 정원에 27명이 들어와 있고, 그중 몇은 아직 준비 전이다(흑백 카드 + 빈 자리 3칸이 함께 보인다).
+ */
+const WAITING_MAX = 30;
+const WAITING_PARTICIPANTS = Array.from({ length: 27 }).map((_, index) => {
   const [tier, rank, lp] = PREVIEW_TIERS[index % PREVIEW_TIERS.length];
+  const mainRole = tier ? WAITING_ROLES[index % 5] : null;
+  // 꾸미기는 드문드문 — 전부 달면 실제 방보다 요란해 보인다
+  const cosmetics: Record<string, string> = {};
+  if ((index * 7) % 9 < 2)
+    cosmetics.CARD_FRAME =
+      WAITING_CARD_FRAMES[index % WAITING_CARD_FRAMES.length];
+  if ((index * 5) % 11 < 2)
+    cosmetics.AVATAR_FRAME =
+      WAITING_AVATAR_FRAMES[index % WAITING_AVATAR_FRAMES.length];
+  if ((index * 3) % 13 < 2)
+    cosmetics.NAME_STYLE =
+      WAITING_NAME_STYLES[index % WAITING_NAME_STYLES.length];
   return {
     userId: `p${index + 1}`,
-    username: ["다이아왕", "미드갓", "정글러킹", "서포터장인", "원딜에이스"][
-      index % 5
-    ],
-    isReady: index % 3 !== 1,
-    isCaptain: index === 0 || index === 5,
+    username: WAITING_NICKS[index % WAITING_NICKS.length],
+    gameName: tier ? `${WAITING_NICKS[index % WAITING_NICKS.length]}롤` : null,
+    avatar: null,
+    isReady: index % 4 !== 2,
+    isCaptain: false,
+    isHost: index === 0,
     tier,
     rank,
     lp,
+    mainRole,
+    subRole: tier ? WAITING_ROLES[(index + 2) % 5] : null,
+    // 주 라인 티어 — 열 번째 사람은 방장이 조정한 티어 예시
+    mainRoleTier:
+      tier && tier !== "UNRANKED"
+        ? { tier, rank, adjustedByHost: index === 9 }
+        : null,
+    cosmetics: Object.keys(cosmetics).length ? cosmetics : null,
   };
 });
 
@@ -425,7 +501,7 @@ export const SNAP: Record<string, any> = {
     room: {
       ...common("WAITING").room,
       participantCount: WAITING_PARTICIPANTS.length,
-      maxParticipants: WAITING_PARTICIPANTS.length,
+      maxParticipants: WAITING_MAX,
       participants: WAITING_PARTICIPANTS,
     },
   },

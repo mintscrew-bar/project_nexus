@@ -15,6 +15,11 @@ import { MatchSeriesService } from "../match/match-series.service";
 import { UserService } from "../user/user.service";
 import { summarizeCommendations } from "../reputation/commendation.service";
 import type { SeriesScore } from "../match/match-series.service";
+import { ShopService } from "../medal/shop.service";
+import {
+  toBroadcastParticipant,
+  type BroadcastParticipantCosmetics,
+} from "./broadcast-participant.util";
 import { LiveDraftService } from "./live-draft.service";
 import { LiveGameService } from "./live-game.service";
 import {
@@ -95,7 +100,26 @@ export class BroadcastService {
     // 스트리머 방 전용 티어 조정 — 방송 화면도 로비와 같은 티어·점수를 보여 준다
     @Optional()
     private readonly hostTierAdjustments?: HostTierAdjustmentService,
+    // 대기실 화면의 참가자 카드 꾸미기 — 없어도(단위 테스트) 카드는 꾸미기 없이 그려진다
+    @Optional() private readonly shop?: ShopService,
   ) {}
+
+  /**
+   * 참가자들이 장착한 꾸미기를 한 번에 읽는다(대기실 화면의 참가자 카드용).
+   * 꾸미기는 부가 표시라, 읽다 실패해도 방송 화면은 꾸미기 없이 그대로 나가야 한다.
+   */
+  private async participantLoadouts(
+    participants: { userId: string }[],
+  ): Promise<Record<string, BroadcastParticipantCosmetics>> {
+    if (!this.shop || participants.length === 0) return {};
+    try {
+      return await this.shop.getLoadouts(participants.map((p) => p.userId));
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      this.logger.warn(`방송 참가자 꾸미기 읽기 실패: ${message}`);
+      return {};
+    }
+  }
 
   /**
    * 방송 화면용 선수 프로필(경매 매물 카드의 라인별 티어·선호 챔피언·내전 지표·칭찬).
@@ -946,7 +970,19 @@ export class BroadcastService {
                   ],
                   take: 1,
                   // gameName — 방송인이 "Riot ID 로 표시"를 고르면 쓴다
-                  select: { tier: true, rank: true, lp: true, gameName: true },
+                  // mainRole·subRole·roleTiers — 대기실 화면이 사이트 로비와 같은 참가자 카드
+                  // (주 라인 티어 + 주/부 라인 그림)를 그린다. roleTiers 가 있어야 방장 티어 조정도 입혀진다.
+                  select: {
+                    tier: true,
+                    rank: true,
+                    lp: true,
+                    gameName: true,
+                    mainRole: true,
+                    subRole: true,
+                    roleTiers: {
+                      select: { role: true, tier: true, rank: true, lp: true },
+                    },
+                  },
                 },
               },
             },
@@ -1027,6 +1063,13 @@ export class BroadcastService {
         : { scene, nextChangeAt: null as number | null };
     const effectiveScene = resolved.scene;
 
+    // 대기실 화면의 참가자 카드는 사이트 로비 카드와 같은 꾸미기(카드 장식·아바타 장식·닉네임 글꼴)를 그린다.
+    // 방 장면("room")에서만 읽는다 — 다른 장면은 꾸미기를 쓰지 않는다.
+    const loadouts =
+      effectiveScene === "room"
+        ? await this.participantLoadouts(room.participants ?? [])
+        : {};
+
     const common = {
       settings,
       room: {
@@ -1038,21 +1081,9 @@ export class BroadcastService {
         maxParticipants: room.maxParticipants,
         autoBalanceRerollCount: room.autoBalanceRerollCount ?? 0,
         hostName: room.host?.username ?? null,
-        participants: (room.participants ?? []).map((p: any) => {
-          const riot = p.user?.riotAccounts?.[0] ?? null;
-          return {
-            userId: p.userId,
-            username: p.user?.username ?? null,
-            gameName: riot?.gameName ?? null,
-            avatar: p.user?.avatar ?? null,
-            isReady: p.isReady,
-            isCaptain: p.isCaptain,
-            // 미연동/언랭이면 null — 오버레이에서 티어 배지를 숨긴다.
-            tier: riot?.tier ?? null,
-            rank: riot?.rank || null,
-            lp: typeof riot?.lp === "number" ? riot.lp : null,
-          };
-        }),
+        participants: (room.participants ?? []).map((p: any) =>
+          toBroadcastParticipant(p, room.hostId, loadouts[p.userId] ?? null),
+        ),
       },
       theme: this.clanTheme(clan),
       teams: (room.teams ?? []).map((t: any) => this.teamSummary(t)),
