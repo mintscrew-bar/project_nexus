@@ -897,6 +897,21 @@ export class BroadcastService {
       streamer.id,
       streamer.broadcastLiveRoomId,
     );
+    // 방금 끝난 판의 결과 장면은 방이 끝났거나 방장이 대기실로 돌아가도 끝까지 보여 준다.
+    // 장면을 직접 고른 경우(auto 가 아님)는 그 선택을 따른다.
+    if (scene === "control" && control.scene === "auto") {
+      const held = await this.leftRoomResult(streamer.id, roomId);
+      if (held) {
+        return {
+          ...held,
+          theme: streamerTheme,
+          settings,
+          streamer: { name: streamer.username },
+          broadcast: control,
+        };
+      }
+    }
+
     // 송출할 활성 방이 없으면 브랜딩된 대기(idle) 스냅샷 반환
     if (!roomId) {
       return {
@@ -1214,6 +1229,195 @@ export class BroadcastService {
 
     // scene === "room" | "break": 공통(팀/참가자/상태)만으로 대기·경매·전환 렌더 가능
     return common;
+  }
+
+  /**
+   * 방을 떠난 뒤에도 이어 보여 줄 결과 장면 — 없으면 null.
+   *
+   * 마지막 판의 승패가 입력되면 방이 곧바로 종료(COMPLETED)되어 송출할 방이 없어지고,
+   * 방장이 대기실로 돌아가면 끝난 경기가 방에서 떨어져(roomId=null) 팀도 지워진다.
+   * 두 경우 모두 결과 장면이 뜨기도 전에 대기 화면으로 넘어갔다. 그래서 방송인이 방장이던
+   * 가장 최근 완료 경기를 방과 무관하게 찾아, 결과 장면 시간이 남아 있으면 경기에 남은
+   * 스냅샷(팀 이름·로스터)으로 결과 장면을 만든다. 시간이 지나면 원래 흐름(대기·대기실)으로 간다.
+   *
+   * 끝난 경기가 아직 송출 중인 방에 붙어 있으면 평소 흐름이 처리하므로 여기서는 다루지 않는다.
+   */
+  private async leftRoomResult(
+    hostId: string,
+    activeRoomId: string | null,
+    now = Date.now(),
+  ) {
+    const match = await this.prisma.match.findFirst({
+      where: {
+        status: "COMPLETED",
+        // 늦게 온 결과창으로 다시 보여 주는 구간까지만 훑는다
+        completedAt: {
+          gte: new Date(now - LATE_PROVISIONAL_MAX_MS - RESULT_SCENE_MS),
+        },
+        // 방에서 떨어진 경기는 방장 스냅샷으로, 아직 붙어 있는(종료된) 방의 경기는 방으로 찾는다
+        OR: [{ roomHostId: hostId }, { room: { hostId } }],
+      },
+      orderBy: { completedAt: "desc" },
+      select: {
+        id: true,
+        status: true,
+        round: true,
+        bracketRound: true,
+        matchNumber: true,
+        bracketType: true,
+        blueSideTeamId: true,
+        roomId: true,
+        roomName: true,
+        roomTeamMode: true,
+        roomHostName: true,
+        // 팀이 지워지면 teamAId·winnerId 는 비고 스냅샷 칸만 남는다
+        teamAId: true,
+        teamAIdSnapshot: true,
+        teamAName: true,
+        teamBId: true,
+        teamBIdSnapshot: true,
+        teamBName: true,
+        winnerId: true,
+        winnerIdSnapshot: true,
+        completedAt: true,
+        provisionalReceivedAt: true,
+        rosterSnapshots: {
+          orderBy: { createdAt: "asc" },
+          select: {
+            userId: true,
+            username: true,
+            teamIdSnapshot: true,
+            assignedRole: true,
+            user: {
+              select: {
+                avatar: true,
+                riotAccounts: {
+                  orderBy: [
+                    { isPrimary: "desc" },
+                    { verifiedAt: { sort: "desc", nulls: "last" } },
+                    { createdAt: "asc" },
+                  ],
+                  take: 1,
+                  select: { tier: true, rank: true, lp: true, gameName: true },
+                },
+              },
+            },
+          },
+        },
+      },
+    });
+    if (!match?.completedAt) return null;
+    // 송출 중인 방에 그대로 있는 경기 — 평소 흐름이 결과 장면을 낸다
+    if (match.roomId && match.roomId === activeRoomId) return null;
+
+    // 결과 장면 시간은 평소 흐름과 같다 — 결과창이 승패 입력 뒤(3분 안)에 왔으면 그 시각부터 다시
+    const completedMs = match.completedAt.getTime();
+    const provisionalMs = match.provisionalReceivedAt?.getTime() ?? 0;
+    const lateButFresh =
+      provisionalMs > completedMs &&
+      provisionalMs - completedMs <= LATE_PROVISIONAL_MAX_MS;
+    const resultUntil =
+      (lateButFresh ? provisionalMs : completedMs) + RESULT_SCENE_MS;
+    if (now > resultUntil) return null;
+    // 방장이 벌써 다음 내전을 진행 중이면(경매·역할 선택·경기) 지난 판으로 돌아가지 않는다 —
+    // 대기실에 머무는 동안만 이어 보여 준다
+    if (activeRoomId) {
+      const active = await this.prisma.room.findUnique({
+        where: { id: activeRoomId },
+        select: { status: true },
+      });
+      if (active && active.status !== "WAITING") return null;
+    }
+
+    const teamAId = match.teamAId ?? match.teamAIdSnapshot;
+    const teamBId = match.teamBId ?? match.teamBIdSnapshot;
+    const teamIds = [teamAId, teamBId].filter((id): id is string => !!id);
+    // 팀이 아직 남아 있으면(종료만 된 방) 팀 색·팀장을 살린다. 지워졌으면 진영 기본색으로 나온다
+    const [liveTeams, series] = await Promise.all([
+      teamIds.length > 0
+        ? this.prisma.team.findMany({
+            where: { id: { in: teamIds } },
+            select: { id: true, color: true, captainId: true },
+          })
+        : Promise.resolve([]),
+      match.roomId
+        ? this.seriesScoreByMatchId(match.roomId)
+        : Promise.resolve(null),
+    ]);
+    const liveTeamById = new Map(liveTeams.map((t: any) => [t.id, t]));
+    // 스냅샷을 팀 요약(teamSummary)이 읽는 모양으로 맞춘다
+    const teamOf = (id: string | null, name: string | null) =>
+      id
+        ? {
+            id,
+            name: name ?? "",
+            color: liveTeamById.get(id)?.color ?? null,
+            captainId: liveTeamById.get(id)?.captainId ?? null,
+            initialBudget: null,
+            remainingBudget: null,
+            members: match.rosterSnapshots
+              .filter((r: any) => r.teamIdSnapshot === id)
+              .map((r: any) => ({
+                userId: r.userId,
+                assignedRole: r.assignedRole ?? null,
+                soldPrice: null,
+                user: {
+                  username: r.username,
+                  avatar: r.user?.avatar ?? null,
+                  riotAccounts: r.user?.riotAccounts ?? [],
+                },
+              })),
+          }
+        : null;
+    const teams = [
+      teamOf(teamAId, match.teamAName),
+      teamOf(teamBId, match.teamBName),
+    ].filter((t): t is NonNullable<typeof t> => !!t);
+    const teamById = new Map<string, any>(teams.map((t) => [t.id, t]));
+
+    const detail = this.matchDetail(
+      {
+        ...match,
+        teamAId,
+        teamBId,
+        winnerId: match.winnerId ?? match.winnerIdSnapshot,
+      },
+      teamById,
+      series?.get(match.id) ?? null,
+    );
+    if (!detail) return null;
+    const [badges, riot] = await Promise.all([
+      this.playerBadges(match.rosterSnapshots.map((r: any) => r.userId)),
+      this.riotResult(
+        match.id,
+        detail.blue?.id ?? null,
+        detail.red?.id ?? null,
+      ),
+    ]);
+
+    return {
+      room: {
+        // 대기실로 돌아간 방이면 그 방 — 오버레이 소켓이 끊기지 않고 다음 장면 신호를 받는다
+        id: activeRoomId,
+        name: match.roomName,
+        // 지금 방 상태(대기·경매)가 아니라 끝난 판 기준 — 오버레이가 결과 대신 방 장면을 고르지 않게
+        status: "COMPLETED",
+        teamMode: match.roomTeamMode,
+        participantCount: match.rosterSnapshots.length,
+        maxParticipants: match.rosterSnapshots.length,
+        autoBalanceRerollCount: 0,
+        hostName: match.roomHostName,
+        participants: [],
+      },
+      teams: teams.map((t) => this.teamSummary(t)),
+      focusMatchId: null,
+      scene: "result" as const,
+      // 결과 장면이 끝나는 시각 — 오버레이가 이때 다시 읽어 대기·대기실 장면으로 넘어간다
+      sceneNextChangeAt: resultUntil,
+      liveDraft: null,
+      liveGame: null,
+      match: { ...detail, badges, riot },
+    };
   }
 
   /**
