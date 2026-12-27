@@ -4,6 +4,7 @@ import { useParams, useRouter } from "next/navigation";
 import { useCurrentGame, useGamePrefix } from "@/hooks/useCurrentGame";
 import { afterTeamsPath } from "@nexus/types";
 import { useEffect, useRef, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { useSnakeDraftStore } from "@/stores/snake-draft-store";
 import { useAuthStore } from "@/stores/auth-store";
 import { roomApi } from "@/lib/api-client";
@@ -143,6 +144,15 @@ export default function SnakeDraftPage() {
     }
   };
 
+  // 선수 카드가 대기실 카드를 그대로 쓴다 — 사진·라이엇 이름·주/부 라인·방장 조정 티어는
+  // 방 참가자 목록에 있다. 드래프트 중에는 참가자가 바뀌지 않으니 한 번만 읽는다.
+  const { data: roomParticipants } = useQuery({
+    queryKey: ["draftRoomParticipants", draftId],
+    queryFn: async () => (await roomApi.getRoom(draftId))?.participants ?? [],
+    enabled: Boolean(draftId),
+    staleTime: 10 * 60 * 1000,
+  });
+
   const handleMakePick = async (playerId: string) => {
     try {
       await makePick(draftId, playerId);
@@ -205,29 +215,10 @@ export default function SnakeDraftPage() {
   return (
     // 역할 선택과 같은 이유로 자체 스크롤이 필요하다.
     // AppShell이 대시보드 라우트를 overflow-hidden으로 가둔다.
-    <div className="h-full overflow-y-auto p-4 md:p-6">
-      <div className="container mx-auto max-w-6xl">
-        <div className="mb-5 flex flex-col gap-4 animate-fade-in sm:flex-row sm:items-start sm:justify-between">
-          <div>
-            <h1 className="mb-1 flex items-center gap-2 text-2xl font-bold text-text-primary md:text-3xl">
-              스네이크 드래프트
-              <TeamModeHelp mode="SNAKE_DRAFT" />
-            </h1>
-            <p className="text-sm text-text-secondary">
-              차례가 되면 영입할 플레이어를 선택하세요.
-            </p>
-          </div>
-          <div className="flex items-center gap-2">
-            <Badge variant={isConnected ? "success" : "danger"}>
-              {isConnected ? "● 연결됨" : "● 연결 끊김"}
-            </Badge>
-            <HoldToEndButton
-              size="sm"
-              isBusy={isAborting}
-              onConfirm={handleAbortConfirm}
-            />
-          </div>
-        </div>
+    <div className="h-full overflow-y-auto p-3 md:p-4">
+      <div className="container mx-auto max-w-[1240px]">
+        {/* 제목·연결 상태·내전 종료는 보드의 상단 바 한 줄에 들어간다(한 화면에 다 보이게) */}
+        <h1 className="sr-only">스네이크 드래프트</h1>
 
         {/*
           픽 순서 추첨 사다리.
@@ -290,6 +281,20 @@ export default function SnakeDraftPage() {
           currentUserId={user?.id}
           onMakePick={handleMakePick}
           disabled={!isConnected}
+          participants={roomParticipants}
+          headerRight={
+            <>
+              <TeamModeHelp mode="SNAKE_DRAFT" />
+              <Badge variant={isConnected ? "success" : "danger"}>
+                {isConnected ? "● 연결됨" : "● 연결 끊김"}
+              </Badge>
+              <HoldToEndButton
+                size="sm"
+                isBusy={isAborting}
+                onConfirm={handleAbortConfirm}
+              />
+            </>
+          }
         />
       </div>
 
