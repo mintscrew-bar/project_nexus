@@ -1457,8 +1457,11 @@ function useIntroVariant() {
     art: v === "1" || v === "3",
     duel: v === "2" || v === "3",
     // 덜어 낸 구성 — 이름 · 티어 · 주 챔피언 그림만(5 는 라인 점수 하나 더)
-    lean: v === "4" || v === "5",
+    lean: ["4", "5", "6", "7"].includes(v),
     leanScore: v === "5",
+    // 6·7 — 큰 챔피언 그림 없이(픽으로 오해할 수 있다). 7 은 「선호」 라벨을 붙인 작은 아이콘
+    plain: v === "6" || v === "7",
+    prefIcons: v === "7",
   };
 }
 
@@ -1502,7 +1505,7 @@ function IntroLanePlayer({
   scorePct: number;
 }) {
   const { settings, accent } = useBroadcastLook();
-  const { art, duel, lean, leanScore } = useIntroVariant();
+  const { art, duel, lean, leanScore, plain, prefIcons } = useIntroVariant();
   const left = side === "left";
   if (!member) {
     return (
@@ -1523,6 +1526,77 @@ function IntroLanePlayer({
     .sort((a: any, b: any) => Number(a.order ?? 0) - Number(b.order ?? 0))
     .slice(0, 5);
   const artUrl = art ? introArtUrl(preferences[0]?.championId) : null;
+
+  if (lean && plain) {
+    // 그림 없는 구성 — 바깥쪽에 아바타 · 이름, 가운데 쪽에 티어. 두 선수의 티어가 라인 칸을 사이에 두고 마주 본다.
+    // 큰 챔피언 그림은 실제 픽으로 오해할 수 있어 뺐다(운영자 지적 2026-12-28).
+    return (
+      <div
+        className={`flex items-center gap-6 rounded-xl bg-black/35 px-6 ${
+          left ? "" : "flex-row-reverse"
+        }`}
+      >
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src={member.avatar || "/images/placeholders/non-avatar-64.png"}
+          alt=""
+          className="h-20 w-20 shrink-0 rounded-full object-cover"
+          style={{ boxShadow: `0 0 0 2px ${color}99` }}
+        />
+        <div className="min-w-0 flex-1">
+          <p
+            className={`truncate text-[36px] font-black leading-tight text-white ${
+              left ? "" : "text-right"
+            }`}
+          >
+            <PlayerName player={member} fallback="미정" />
+          </p>
+          {prefIcons && preferences.length > 0 && (
+            <div
+              className={`mt-1.5 flex items-center gap-2 ${
+                left ? "" : "flex-row-reverse"
+              }`}
+            >
+              <span className="whitespace-nowrap text-sm font-black text-white/45">
+                선호
+              </span>
+              <span
+                className={`flex shrink-0 gap-1 ${left ? "" : "flex-row-reverse"}`}
+              >
+                {preferences
+                  .slice(0, 3)
+                  .map((preference: any, index: number) => (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      key={`${preference.championId}-${index}`}
+                      src={getChampionIconUrl(preference.championId)}
+                      alt=""
+                      className="h-7 w-7 rounded object-cover"
+                    />
+                  ))}
+              </span>
+            </div>
+          )}
+        </div>
+        <div
+          className={`flex shrink-0 items-center gap-3 ${
+            left ? "" : "flex-row-reverse"
+          }`}
+        >
+          <span
+            className="whitespace-nowrap text-2xl font-black"
+            style={{ color: tier.color }}
+          >
+            {tier.text}
+          </span>
+          {tier.icon && (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={tier.icon} alt="" className="h-14 w-14 object-contain" />
+          )}
+        </div>
+      </div>
+    );
+  }
 
   if (lean) {
     // 덜어 낸 구성 — 아바타 · 이름 · 티어만 글자로 두고, 주 챔피언은 가운데 쪽에 큰 그림으로.
