@@ -65,7 +65,10 @@ export class BroadcastController {
   @UseGuards(JwtAuthGuard)
   @HttpCode(HttpStatus.OK)
   async rotateToken(@CurrentUser("sub") userId: string) {
-    return this.broadcastService.createToken(userId, true);
+    const created = await this.broadcastService.createToken(userId, true);
+    // 옛 링크로 붙어 있던 오버레이 소켓을 끊는다 — 새 링크는 다시 붙으면 된다
+    this.matchGateway.disconnectBroadcastLinkSockets(userId);
+    return created;
   }
 
   // 토큰 비활성화
@@ -73,7 +76,9 @@ export class BroadcastController {
   @UseGuards(JwtAuthGuard)
   @HttpCode(HttpStatus.OK)
   async revokeToken(@CurrentUser("sub") userId: string) {
-    return this.broadcastService.revokeToken(userId);
+    const revoked = await this.broadcastService.revokeToken(userId);
+    this.matchGateway.disconnectBroadcastLinkSockets(userId);
+    return revoked;
   }
 
   // ── 조작 패널/외부 장비용 컨트롤 토큰 ──

@@ -167,11 +167,58 @@ export async function resolveBroadcastRoomId(
   prisma: PrismaService,
   token: string,
 ): Promise<string | null> {
+  return (await resolveBroadcastSession(prisma, token))?.roomId ?? null;
+}
+
+/** 방송 오버레이(read-only) 소켓이 붙는 네임스페이스 — 링크를 바꾸면 여기 붙은 소켓을 끊는다 */
+export const BROADCAST_SOCKET_NAMESPACES = [
+  "/match",
+  "/auction",
+  "/role-selection",
+  "/snake-draft",
+] as const;
+
+/**
+ * 방송 링크(OBS 토큰)로 붙은 소켓을 주인별로 모아 두는 룸 이름.
+ * 링크를 다시 만들거나 지울 때 이 룸의 소켓을 한꺼번에 끊는다.
+ */
+export function broadcastLinkRoom(userId: string): string {
+  return `broadcast-link:${userId}`;
+}
+
+/**
+ * 방송 토큰(원문) → 소켓 인증에 필요한 것: 송출 중인 방 id 와 링크 주인 룸.
+ *
+ * 예전에는 방 id 만 돌려줘서, 링크를 다시 만들거나 지워도 이미 붙어 있던 소켓은
+ * 누구 것인지 알 수 없어 끊지 못했다 — 새어 나간 옛 링크로 열어 둔 화면이 소켓을
+ * 다시 붙기 전까지 그 방의 실시간 이벤트를 계속 받았다(2026-12-28 점검).
+ *
+ * `linkRoom` 은 OBS 토큰으로 붙었을 때만 준다. 조작 패널 미리보기 토큰(`pv_`)은
+ * 링크와 따로 12시간 뒤 스스로 만료되므로, 링크를 바꿨다고 끊지 않는다 — 서버가 끊은
+ * 소켓은 스스로 다시 붙지 않아 미리보기가 멈춘다.
+ *
+ * 토큰이 유효하지 않거나 송출할 방이 없으면 null.
+ */
+export async function resolveBroadcastSession(
+  prisma: PrismaService,
+  token: string,
+): Promise<{ roomId: string; linkRoom: string | null } | null> {
   if (!token) return null;
   const user = await prisma.user.findUnique({
     where: broadcastStreamerWhere(token),
     select: { id: true, broadcastLiveRoomId: true },
   });
   if (!user) return null;
-  return activeRoomIdForUser(prisma, user.id, user.broadcastLiveRoomId);
+  const roomId = await activeRoomIdForUser(
+    prisma,
+    user.id,
+    user.broadcastLiveRoomId,
+  );
+  if (!roomId) return null;
+  return {
+    roomId,
+    linkRoom: token.startsWith(PREVIEW_TOKEN_PREFIX)
+      ? null
+      : broadcastLinkRoom(user.id),
+  };
 }

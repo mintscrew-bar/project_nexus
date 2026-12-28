@@ -21,7 +21,11 @@ import {
   type SeriesProgress,
 } from "./match-series.service";
 import { PrismaService } from "../prisma/prisma.service";
-import { resolveBroadcastRoomId } from "../broadcast/broadcast-resolve.util";
+import {
+  BROADCAST_SOCKET_NAMESPACES,
+  broadcastLinkRoom,
+  resolveBroadcastSession,
+} from "../broadcast/broadcast-resolve.util";
 
 interface AuthenticatedSocket extends Socket {
   userId?: string;
@@ -147,9 +151,26 @@ export class MatchGateway implements OnGatewayConnection, OnGatewayDisconnect {
     @Optional() private readonly redisService?: RedisService,
   ) {}
 
-  /** 방송 토큰(원문) → 현재 송출 중인 roomId. read-only 방송 연결 인증용. */
-  private resolveBroadcastRoom(token: string): Promise<string | null> {
-    return resolveBroadcastRoomId(this.prisma, token);
+  /**
+   * 방송 링크(OBS 토큰)로 붙어 있는 이 사람의 오버레이 소켓을 모두 끊는다.
+   *
+   * 링크를 다시 만들거나 지웠을 때 부른다. 끊지 않으면 옛 링크로 열어 둔 화면이
+   * 소켓을 다시 붙기 전까지 그 방의 실시간 이벤트를 계속 받는다. 오버레이 소켓은
+   * 네 네임스페이스에 따로 붙으므로 루트 서버에서 네 곳을 모두 돈다.
+   * 끊긴 쪽이 다시 붙으려 해도 옛 토큰은 인증에서 떨어진다.
+   */
+  disconnectBroadcastLinkSockets(userId: string): void {
+    // 네임스페이스 게이트웨이의 server 는 실제로는 Namespace 라 `.server` 가 루트 서버다
+    const root = (this.server as unknown as { server?: Server })?.server;
+    if (!root) return;
+    const room = broadcastLinkRoom(userId);
+    for (const namespace of BROADCAST_SOCKET_NAMESPACES) {
+      try {
+        root.of(namespace).in(room).disconnectSockets(true);
+      } catch {
+        // 끊기에 실패해도 링크 재발급·삭제는 이미 끝났다 — 옛 토큰은 다시 붙을 때 인증에서 떨어진다
+      }
+    }
   }
 
   async handleConnection(client: AuthenticatedSocket) {
@@ -174,10 +195,12 @@ export class MatchGateway implements OnGatewayConnection, OnGatewayDisconnect {
       }
 
       // JWT가 아니면 방송 토큰(read-only) 경로를 시도한다.
-      const broadcastRoomId = await this.resolveBroadcastRoom(token);
-      if (broadcastRoomId) {
+      const broadcast = await resolveBroadcastSession(this.prisma, token);
+      if (broadcast) {
         client.isBroadcast = true;
-        client.broadcastRoomId = broadcastRoomId;
+        client.broadcastRoomId = broadcast.roomId;
+        // 링크를 다시 만들거나 지우면 이 소켓을 끊을 수 있게 주인별 룸에 넣는다
+        if (broadcast.linkRoom) void client.join(broadcast.linkRoom);
         return;
       }
 

@@ -18,7 +18,7 @@ import { SnakeDraftService } from "./snake-draft.service";
 import { RoleSelectionService } from "../role-selection/role-selection.service";
 import { RoleSelectionGateway } from "../role-selection/role-selection.gateway";
 import { RedisService } from "../redis/redis.service";
-import { resolveBroadcastRoomId } from "../broadcast/broadcast-resolve.util";
+import { resolveBroadcastSession } from "../broadcast/broadcast-resolve.util";
 
 interface AuthenticatedSocket extends Socket {
   userId?: string;
@@ -102,10 +102,12 @@ export class SnakeDraftGateway
       }
 
       // JWT가 아니면 방송 토큰(read-only) 경로 — 자기 방 라이브 구독만 허용
-      const broadcastRoomId = await resolveBroadcastRoomId(this.prisma, token);
-      if (broadcastRoomId) {
+      const broadcast = await resolveBroadcastSession(this.prisma, token);
+      if (broadcast) {
         client.isBroadcast = true;
-        client.broadcastRoomId = broadcastRoomId;
+        client.broadcastRoomId = broadcast.roomId;
+        // 링크를 다시 만들거나 지우면 이 소켓을 끊을 수 있게 주인별 룸에 넣는다
+        if (broadcast.linkRoom) void client.join(broadcast.linkRoom);
         return;
       }
 
@@ -377,6 +379,26 @@ export class SnakeDraftGateway
     @ConnectedSocket() client: AuthenticatedSocket,
     @MessageBody(wsPayload({ roomId: f.id() })) data: { roomId: string },
   ) {
+    // 입장(join-draft-room)과 같은 확인을 거친다. 예전에는 확인 없이 아무 방의
+    // 드래프트 상태를 돌려줘서, 방 id 만 알면 비공개 방의 진행 상황도 읽을 수 있었다.
+    // 방송(read-only) 연결은 자기 방만, 로그인 연결은 그 방 참가자만.
+    if (client.isBroadcast) {
+      if (data.roomId !== client.broadcastRoomId) {
+        return { success: false, error: "Forbidden" };
+      }
+    } else {
+      if (!client.userId) {
+        return { success: false, error: "Not authenticated" };
+      }
+      const participant = await this.prisma.roomParticipant.findFirst({
+        where: { userId: client.userId, roomId: data.roomId },
+        select: { id: true },
+      });
+      if (!participant) {
+        return { success: false, error: "방 참여자만 볼 수 있습니다." };
+      }
+    }
+
     const state = await this.snakeDraftService.getClientDraftState(data.roomId);
 
     if (!state) {

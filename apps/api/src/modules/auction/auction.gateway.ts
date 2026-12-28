@@ -20,7 +20,7 @@ import { RoleSelectionGateway } from "../role-selection/role-selection.gateway";
 import { RedisService } from "../redis/redis.service";
 import { PrismaService } from "../prisma/prisma.service";
 import { RoomStatus } from "@nexus/database";
-import { resolveBroadcastRoomId } from "../broadcast/broadcast-resolve.util";
+import { resolveBroadcastSession } from "../broadcast/broadcast-resolve.util";
 
 interface AuthenticatedSocket extends Socket {
   userId?: string;
@@ -165,10 +165,12 @@ export class AuctionGateway
       }
 
       // JWT가 아니면 방송 토큰(read-only) 경로 — 자기 방 라이브 구독만 허용
-      const broadcastRoomId = await resolveBroadcastRoomId(this.prisma, token);
-      if (broadcastRoomId) {
+      const broadcast = await resolveBroadcastSession(this.prisma, token);
+      if (broadcast) {
         client.isBroadcast = true;
-        client.broadcastRoomId = broadcastRoomId;
+        client.broadcastRoomId = broadcast.roomId;
+        // 링크를 다시 만들거나 지우면 이 소켓을 끊을 수 있게 주인별 룸에 넣는다
+        if (broadcast.linkRoom) void client.join(broadcast.linkRoom);
         return;
       }
 
