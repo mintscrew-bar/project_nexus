@@ -1460,6 +1460,8 @@ function useIntroVariant() {
     lean: ["4", "5", "6", "7"].includes(v),
     // 8·9 — 선호 챔피언을 크게, 대신 세 개를 나란히 놓고 「선호 챔피언」이라고 적는다(픽 한 장으로 안 읽히게)
     bigPref: v === "8" ? "icons" : v === "9" ? "slices" : null,
+    // 판을 새로 짠 구성 — a: 카드 두 줄(위 블루 · 아래 레드), b: 세로 카드 열 장
+    layout: v === "a" ? "rows" : v === "b" ? "tall" : null,
     leanScore: v === "5",
     // 6·7 — 큰 챔피언 그림 없이(픽으로 오해할 수 있다). 7 은 「선호」 라벨을 붙인 작은 아이콘
     plain: v === "6" || v === "7",
@@ -1963,6 +1965,158 @@ function IntroTeamHead({
   );
 }
 
+/** 그 라인에서 고른 선호 챔피언 — 고른 순서대로 최대 n 개 */
+function introPreferences(member: any, role: string, n: number) {
+  return (member?.championPreferences ?? [])
+    .filter((item: any) => normalizeRole(item.role) === role)
+    .sort((a: any, b: any) => Number(a.order ?? 0) - Number(b.order ?? 0))
+    .slice(0, n);
+}
+
+/** 시안 a — 가로 카드. 위쪽에 아바타 · 이름 · 티어, 아래쪽에 선호 챔피언 세 개를 크게 */
+function IntroRowCard({
+  member,
+  role,
+  color,
+}: {
+  member?: any;
+  role: string;
+  color: string;
+}) {
+  if (!member) {
+    return (
+      <div className="flex h-[236px] items-center justify-center rounded-2xl bg-black/20 text-2xl font-black text-white/30">
+        미정
+      </div>
+    );
+  }
+  const tier = tierBadge(member.tier, member.rank);
+  const preferences = introPreferences(member, role, 3);
+  return (
+    <div className="flex h-[236px] flex-col justify-between rounded-2xl bg-black/40 p-5">
+      <div className="flex min-w-0 items-center gap-4">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src={member.avatar || "/images/placeholders/non-avatar-64.png"}
+          alt=""
+          className="h-[84px] w-[84px] shrink-0 rounded-full object-cover"
+          style={{ boxShadow: `0 0 0 3px ${color}` }}
+        />
+        <div className="min-w-0">
+          <p className="truncate text-[30px] font-black leading-tight text-white">
+            <PlayerName player={member} fallback="미정" />
+          </p>
+          <div className="mt-1 flex items-center gap-2">
+            {tier.icon && (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={tier.icon} alt="" className="h-8 w-8 object-contain" />
+            )}
+            <span
+              className="whitespace-nowrap text-xl font-black"
+              style={{ color: tier.color }}
+            >
+              {tier.text}
+            </span>
+          </div>
+        </div>
+      </div>
+      {preferences.length > 0 && (
+        <div className="flex items-end justify-between gap-3">
+          <span className="whitespace-nowrap pb-1 text-sm font-black leading-tight text-white/45">
+            선호
+            <br />
+            챔피언
+          </span>
+          <span className="flex gap-2">
+            {preferences.map((preference: any, index: number) => (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                key={`${preference.championId}-${index}`}
+                src={getChampionIconUrl(preference.championId)}
+                alt=""
+                className="h-[76px] w-[76px] rounded-lg object-cover"
+              />
+            ))}
+          </span>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** 시안 b — 세로 카드. 위에서부터 라인 · 아바타 · 이름 · 티어 · 선호 챔피언 세 개(세로) */
+function IntroTallCard({
+  member,
+  role,
+  color,
+}: {
+  member?: any;
+  role: string;
+  color: string;
+}) {
+  const roleIcon = getRoleIcon(role);
+  const tier = member ? tierBadge(member.tier, member.rank) : null;
+  const preferences = introPreferences(member, role, 3);
+  return (
+    <div className="flex h-[572px] min-w-0 flex-1 flex-col items-center rounded-2xl bg-black/40 px-3 py-5 text-center">
+      <div className="flex items-center gap-1.5">
+        {roleIcon && (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={roleIcon}
+            alt=""
+            className="h-6 w-6 brightness-0 invert opacity-80"
+          />
+        )}
+        <span className="text-base font-black text-white/55">
+          {LANE_KO[role] ?? ""}
+        </span>
+      </div>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src={member?.avatar || "/images/placeholders/non-avatar-64.png"}
+        alt=""
+        className="mt-4 h-[104px] w-[104px] shrink-0 rounded-full object-cover"
+        style={{ boxShadow: `0 0 0 3px ${color}` }}
+      />
+      {/* 이름은 두 줄까지 — 카드가 좁아 한 줄로는 긴 닉네임이 잘린다 */}
+      <p className="mt-4 line-clamp-2 flex h-[60px] w-full items-center justify-center break-all text-[24px] font-black leading-[1.2] text-white">
+        <PlayerName player={member} fallback="미정" />
+      </p>
+      {tier && (
+        <div className="mt-2 flex items-center gap-1.5">
+          {tier.icon && (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={tier.icon} alt="" className="h-8 w-8 object-contain" />
+          )}
+          <span
+            className="whitespace-nowrap text-lg font-black"
+            style={{ color: tier.color }}
+          >
+            {tier.text}
+          </span>
+        </div>
+      )}
+      {preferences.length > 0 && (
+        <div className="mt-auto flex flex-col items-center gap-1.5">
+          <span className="whitespace-nowrap text-sm font-black text-white/45">
+            선호 챔피언
+          </span>
+          {preferences.map((preference: any, index: number) => (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              key={`${preference.championId}-${index}`}
+              src={getChampionIconUrl(preference.championId)}
+              alt=""
+              className="h-[60px] w-[60px] rounded-lg object-cover"
+            />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 /**
  * 경기 소개 — 경기 결과 스코어보드와 같은 틀로 맞췄다(운영자 요청 2026-12-28).
  * 머리는 가운데 정렬(방 제목 · 라운드), 그 아래 두 팀 이름이 VS 를 사이에 두고 마주 보고,
@@ -1998,6 +2152,143 @@ export function MatchIntroScene({ snapshot }: { snapshot: any }) {
       : maxScore > minScore
         ? 35 + (65 * (value - minScore)) / (maxScore - minScore)
         : 100;
+
+  // 머리(방 제목 · 라운드) — 새 구성 둘이 같이 쓴다
+  const head = (
+    <div className="text-center">
+      {roomName && (
+        <p className="truncate text-[28px] font-black text-white/80">
+          {roomName}
+        </p>
+      )}
+      <p className="mt-1 pl-[0.3em] text-xl font-black tracking-[0.3em] text-white/45">
+        {roundLine(match, roundLabel)}
+      </p>
+    </div>
+  );
+
+  if (variant.layout === "rows") {
+    // 시안 a — 위 줄 블루 다섯 장, 아래 줄 레드 다섯 장. 같은 세로줄이 같은 라인이라 위아래로 맞대결이 읽힌다
+    return (
+      <StageFrame accent={accent}>
+        <div className="flex h-full w-full flex-col justify-center px-20 pb-32 pt-12">
+          {head}
+          <p
+            className="mt-5 truncate text-[44px] font-black leading-none"
+            style={{ color: blue }}
+          >
+            <TeamName team={match.blue} fallback="팀 미정" />
+          </p>
+          <div className="mt-3 grid grid-cols-5 gap-4">
+            {blueRoster.map(({ role, member }) => (
+              <IntroRowCard
+                key={role}
+                member={member}
+                role={role}
+                color={blue}
+              />
+            ))}
+          </div>
+          {/* 두 줄 사이 — 라인 이름 */}
+          <div className="my-2.5 grid grid-cols-5 gap-4">
+            {ROLE_ORDER.map((role) => {
+              const roleIcon = getRoleIcon(role);
+              return (
+                <div
+                  key={role}
+                  className="flex items-center justify-center gap-2"
+                >
+                  <span className="h-px flex-1 bg-white/10" />
+                  {roleIcon && (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={roleIcon}
+                      alt=""
+                      className="h-7 w-7 brightness-0 invert opacity-80"
+                    />
+                  )}
+                  <span className="text-lg font-black text-white/55">
+                    {LANE_KO[role] ?? ""}
+                  </span>
+                  <span className="h-px flex-1 bg-white/10" />
+                </div>
+              );
+            })}
+          </div>
+          <div className="grid grid-cols-5 gap-4">
+            {redRoster.map(({ role, member }) => (
+              <IntroRowCard
+                key={role}
+                member={member}
+                role={role}
+                color={red}
+              />
+            ))}
+          </div>
+          <p
+            className="mt-3 truncate text-right text-[44px] font-black leading-none"
+            style={{ color: red }}
+          >
+            <TeamName team={match.red} fallback="팀 미정" />
+          </p>
+        </div>
+      </StageFrame>
+    );
+  }
+
+  if (variant.layout === "tall") {
+    // 시안 b — 세로 카드 열 장. 왼쪽 다섯 장이 블루, 오른쪽 다섯 장이 레드, 가운데 VS
+    return (
+      <StageFrame accent={accent}>
+        <div className="flex h-full w-full flex-col justify-center px-20 pb-32 pt-12">
+          {head}
+          <div className="mt-5 flex items-stretch gap-3">
+            <div className="min-w-0 flex-1">
+              <p
+                className="truncate text-[44px] font-black leading-none"
+                style={{ color: blue }}
+              >
+                <TeamName team={match.blue} fallback="팀 미정" />
+              </p>
+              <div className="mt-4 flex gap-2.5">
+                {blueRoster.map(({ role, member }) => (
+                  <IntroTallCard
+                    key={role}
+                    member={member}
+                    role={role}
+                    color={blue}
+                  />
+                ))}
+              </div>
+            </div>
+            <div className="flex w-[92px] shrink-0 items-center justify-center pt-14">
+              <span className="text-[56px] font-black leading-none text-white/30">
+                VS
+              </span>
+            </div>
+            <div className="min-w-0 flex-1">
+              <p
+                className="truncate text-right text-[44px] font-black leading-none"
+                style={{ color: red }}
+              >
+                <TeamName team={match.red} fallback="팀 미정" />
+              </p>
+              <div className="mt-4 flex gap-2.5">
+                {redRoster.map(({ role, member }) => (
+                  <IntroTallCard
+                    key={role}
+                    member={member}
+                    role={role}
+                    color={red}
+                  />
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+      </StageFrame>
+    );
+  }
 
   return (
     <StageFrame accent={accent}>
