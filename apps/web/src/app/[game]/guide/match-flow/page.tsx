@@ -14,7 +14,7 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const game = guideGame((await params).game);
   return {
-    title: "경기 진행 가이드 — Nexus",
+    title: "경기 진행 가이드",
     description: "역할 선택, 대진표 생성, 경기 시작과 결과 기록 순서를 안내합니다.",
     alternates: { canonical: guideUrl("/guide/match-flow", game) },
   };

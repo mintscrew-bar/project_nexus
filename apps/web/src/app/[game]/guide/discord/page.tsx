@@ -29,7 +29,7 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const game = guideGame((await params).game);
   return {
-    title: "Discord 연동 가이드 — Nexus",
+    title: "Discord 연동 가이드",
     description:
       "Nexus Discord 봇 추가, 서버 승인, 음성 채널 이동과 주요 명령어를 안내합니다.",
     alternates: { canonical: guideUrl("/guide/discord", game) },

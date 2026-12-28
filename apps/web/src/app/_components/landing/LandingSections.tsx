@@ -60,12 +60,12 @@ export function LandingSections() {
       <section className={cn(styles.wrap, styles.hero)}>
         <div className={styles.heroGrid}>
           <div className={styles.pitch}>
+            {/* 검색에서 「롤 내전」으로 찾아오므로 큰 제목에도 게임 이름을 넣는다. */}
             <h1>
               경매 한 판으로
               <br />
               끝나는
-              <br />
-              내전 팀 짜기
+              <br />롤 내전 팀 짜기
             </h1>
             <p>
               티어를 하나씩 물어보고 표로 밸런스를 맞추던 일 없이, 이젠 팀장이

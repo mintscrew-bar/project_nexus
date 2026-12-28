@@ -14,7 +14,7 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const game = guideGame((await params).game);
   return {
-    title: "기록과 커뮤니티 가이드 — Nexus",
+    title: "기록과 커뮤니티 가이드",
     description: "내전 전적, 랭킹, 클랜 기능을 다음 경기 준비에 활용하는 방법을 안내합니다.",
     alternates: { canonical: guideUrl("/guide/records", game) },
   };

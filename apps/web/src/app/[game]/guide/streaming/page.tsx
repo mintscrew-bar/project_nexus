@@ -37,7 +37,7 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const game = guideGame((await params).game);
   return {
-    title: "방송 가이드 (스트리머용) — Nexus",
+    title: "방송 가이드 (스트리머용)",
     description:
       "방송 채널 등록, OBS 브라우저 소스 연결, 장면 조작, 화면 꾸미기, 실시간 밴픽 화면까지 내전 방송에 필요한 설정을 순서대로 안내합니다.",
     alternates: { canonical: guideUrl("/guide/streaming", game) },

@@ -31,7 +31,7 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const game = guideGame((await params).game);
   return {
-    title: "빠른 시작 가이드 — Nexus",
+    title: "빠른 시작 가이드",
     description:
       "내전 방 생성부터 참가 확인, 준비 완료, 시작까지 필요한 순서를 안내합니다.",
     alternates: { canonical: guideUrl("/guide/start", game) },

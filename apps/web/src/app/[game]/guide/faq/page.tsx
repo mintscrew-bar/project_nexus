@@ -15,7 +15,7 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const game = guideGame((await params).game);
   return {
-    title: "자주 묻는 질문 — Nexus",
+    title: "자주 묻는 질문",
     description:
       "Nexus 내전 시작 조건, 팀 편성, 대진표, Discord 연동에 관한 답변입니다.",
     alternates: { canonical: guideUrl("/guide/faq", game) },

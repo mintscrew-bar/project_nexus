@@ -30,7 +30,7 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const game = guideGame((await params).game);
   return {
-    title: "팀 구성 모드 가이드 — Nexus",
+    title: "팀 구성 모드 가이드",
     description:
       "경매, 스네이크, 자동 밸런스, 자유 팀 선택의 차이와 진행 방법을 비교합니다.",
     alternates: { canonical: guideUrl("/guide/team-modes", game) },

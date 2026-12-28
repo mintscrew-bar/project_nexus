@@ -30,7 +30,8 @@ export async function generateMetadata({
   const game = guideGame((await params).game);
   const label = GAMES[game].shortLabel;
   return {
-    title: `${label} 내전 가이드와 운영 자료 — Nexus`,
+    // 사이트 이름은 루트 레이아웃의 제목 틀(`%s | Nexus`)이 붙인다 — 여기서 또 붙이면 두 번 나온다.
+    title: `${label} 내전 가이드와 운영 자료`,
     description:
       "Nexus의 방 생성, 팀 구성, 역할 선택, 대진표, Discord 연동 사용법과 실제 내전 운영 자료를 주제별로 확인하세요.",
     alternates: { canonical: guideUrl("/guide", game) },
