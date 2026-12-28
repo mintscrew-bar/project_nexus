@@ -228,7 +228,7 @@ const LINEUP_COSMETICS: Array<Record<string, string> | null> = [
   null,
   { AVATAR_FRAME: "AV_CROWN", NAME_STYLE: "NM_GOLD" },
   null,
-  null,
+  { PROFILE_BANNER: "BN_EMBER_KNIGHT", AVATAR_FRAME: "AV_HALO" },
 ];
 
 const withLineupData = (team: any, roles: string[], scoreOffset: number) => {

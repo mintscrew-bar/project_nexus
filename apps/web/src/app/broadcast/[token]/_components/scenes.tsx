@@ -32,6 +32,10 @@ import {
   findCosmetic,
   useCosmeticCatalog,
 } from "@/components/cosmetics/catalog";
+import { CosmeticEffect } from "@/components/cosmetics/effects";
+import { LiveBanner } from "@/components/cosmetics/live-banner";
+import { AvatarDecoration } from "@/components/cosmetics/avatar-effects";
+import { UserName } from "@/components/cosmetics/UserName";
 import {
   fitWaitingGrid,
   WAITING_CARD_CELL,
@@ -1470,10 +1474,11 @@ function useIntroVariant() {
           ? "tall"
           : v === "c"
             ? "lobby"
-            : v === "d" || v === "e"
+            : v === "d" || v === "e" || v === "f"
               ? "loading"
               : null,
-    loadingArt: v === "e" ? "champion" : "avatar",
+    // f: 같은 세로 카드에 사이트 프로필(둥근 사진 · 아바타 장식 · 닉네임 글꼴 · 프로필 배경)을 그대로
+    loadingArt: v === "e" ? "champion" : v === "f" ? "profile" : "avatar",
     leanScore: v === "5",
     // 6·7 — 큰 챔피언 그림 없이(픽으로 오해할 수 있다). 7 은 「선호」 라벨을 붙인 작은 아이콘
     plain: v === "6" || v === "7",
@@ -2155,9 +2160,17 @@ function IntroLoadingCard({
   member?: any;
   role: string;
   color: string;
-  art: "avatar" | "champion";
+  art: "avatar" | "champion" | "profile";
 }) {
   const size = INTRO_LOADING_CARD;
+  // 관리자가 추가한 꾸미기 상품의 그림 정의가 들어오면 다시 그린다
+  useCosmeticCatalog();
+  const { settings } = useBroadcastLook();
+  const cosmetics = member?.cosmetics ?? null;
+  // 프로필 구성에서 쓰는 꾸미기 — 프로필 배경 · 카드 장식 · 아바타 장식
+  const bannerFx = findCosmetic(cosmetics?.PROFILE_BANNER)?.liveBanner;
+  const cardFrame = findCosmetic(cosmetics?.CARD_FRAME);
+  const avatarFx = findCosmetic(cosmetics?.AVATAR_FRAME)?.avatarEffect;
   const roleIcon = getRoleIcon(role);
   const tier = member ? tierBadge(member.tier, member.rank) : null;
   const preferences = introPreferences(member, role, 3);
@@ -2177,17 +2190,63 @@ function IntroLoadingCard({
       }}
     >
       {/* 큰 그림 */}
-      <div className="relative shrink-0" style={{ height: size.art }}>
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          src={championArt ?? avatar}
-          alt=""
-          className={`h-full w-full object-cover ${championArt ? "object-top" : ""}`}
-        />
+      <div
+        className="relative isolate shrink-0 overflow-hidden"
+        style={{ height: size.art }}
+      >
+        {art === "profile" ? (
+          <>
+            {/* 바탕 — 프로필 배경 상품 > 카드 장식 상품 > 프로필 사진을 크게 흐린 것 순으로 */}
+            {bannerFx ? (
+              <LiveBanner code={bannerFx} />
+            ) : cardFrame?.cardVideo || cardFrame?.effect ? (
+              <div className="absolute inset-0">
+                {cardFrame.cardVideo && (
+                  <LiveBanner code={cardFrame.cardVideo} />
+                )}
+                {cardFrame.effect && (
+                  <CosmeticEffect code={cardFrame.effect} px={3} />
+                )}
+              </div>
+            ) : (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={avatar}
+                alt=""
+                className="absolute inset-0 h-full w-full scale-150 object-cover opacity-70 blur-2xl saturate-150"
+              />
+            )}
+            {/* 가운데 둥근 프로필 사진 — 사이트 프로필과 같은 모양(아바타 장식 포함) */}
+            <div className="absolute inset-0 flex items-center justify-center pt-5">
+              <AvatarDecoration code={avatarFx} size={132}>
+                <div
+                  className="relative h-[132px] w-[132px] overflow-hidden rounded-full bg-[#0c0e15]"
+                  style={{
+                    boxShadow: "0 0 0 4px #0c0e15, 0 10px 28px rgba(0,0,0,.55)",
+                  }}
+                >
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={avatar}
+                    alt=""
+                    className="h-full w-full object-cover"
+                  />
+                </div>
+              </AvatarDecoration>
+            </div>
+          </>
+        ) : (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={championArt ?? avatar}
+            alt=""
+            className={`h-full w-full object-cover ${championArt ? "object-top" : ""}`}
+          />
+        )}
         {/* 아래로 갈수록 카드 바탕색으로 — 이름 칸과 이어지게 */}
-        <div className="absolute inset-0 bg-[linear-gradient(180deg,rgba(12,14,21,0)_52%,rgba(12,14,21,.92)_100%)]" />
+        <div className="absolute inset-0 -z-0 bg-[linear-gradient(180deg,rgba(12,14,21,0)_52%,rgba(12,14,21,.92)_100%)]" />
         {/* 왼쪽 위: 라인 */}
-        <span className="absolute left-2.5 top-2.5 flex items-center gap-1.5 rounded-md bg-black/65 px-2 py-1">
+        <span className="absolute left-2.5 top-2.5 z-10 flex items-center gap-1.5 rounded-md bg-black/65 px-2 py-1">
           {roleIcon && (
             // eslint-disable-next-line @next/next/no-img-element
             <img
@@ -2209,7 +2268,17 @@ function IntroLoadingCard({
       {/* 이름 · 티어 */}
       <div className="px-3 pt-1 text-center">
         <p className="truncate text-[26px] font-black leading-tight text-white">
-          <PlayerName player={member} fallback="미정" />
+          {art === "profile" ? (
+            // 장착한 닉네임 글꼴로
+            <UserName
+              styleCode={cosmetics?.NAME_STYLE ?? null}
+              tint={cosmetics?.nameTint ?? null}
+            >
+              {playerDisplayName(member, settings.nameDisplay) || "미정"}
+            </UserName>
+          ) : (
+            <PlayerName player={member} fallback="미정" />
+          )}
         </p>
         {tier && (
           <div className="mt-1 flex items-center justify-center gap-1.5">
@@ -2604,7 +2673,7 @@ export function MatchIntroScene({ snapshot }: { snapshot: any }) {
     // 시안 d · e — 롤 로딩 화면처럼 위 다섯(블루) · 아래 다섯(레드). 가운데 띠에 팀 이름과 방 제목
     const size = INTRO_LOADING_CARD;
     const rowWidth = size.w * 5 + size.gap * 4;
-    const art = variant.loadingArt as "avatar" | "champion";
+    const art = variant.loadingArt as "avatar" | "champion" | "profile";
     return (
       <StageFrame accent={accent}>
         <div className="flex h-full w-full flex-col items-center justify-center px-20 pb-32 pt-[108px]">
