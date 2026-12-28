@@ -1458,6 +1458,8 @@ function useIntroVariant() {
     duel: v === "2" || v === "3",
     // 덜어 낸 구성 — 이름 · 티어 · 주 챔피언 그림만(5 는 라인 점수 하나 더)
     lean: ["4", "5", "6", "7"].includes(v),
+    // 8·9 — 선호 챔피언을 크게, 대신 세 개를 나란히 놓고 「선호 챔피언」이라고 적는다(픽 한 장으로 안 읽히게)
+    bigPref: v === "8" ? "icons" : v === "9" ? "slices" : null,
     leanScore: v === "5",
     // 6·7 — 큰 챔피언 그림 없이(픽으로 오해할 수 있다). 7 은 「선호」 라벨을 붙인 작은 아이콘
     plain: v === "6" || v === "7",
@@ -1505,7 +1507,8 @@ function IntroLanePlayer({
   scorePct: number;
 }) {
   const { settings, accent } = useBroadcastLook();
-  const { art, duel, lean, leanScore, plain, prefIcons } = useIntroVariant();
+  const { art, duel, lean, leanScore, plain, prefIcons, bigPref } =
+    useIntroVariant();
   const left = side === "left";
   if (!member) {
     return (
@@ -1526,6 +1529,101 @@ function IntroLanePlayer({
     .sort((a: any, b: any) => Number(a.order ?? 0) - Number(b.order ?? 0))
     .slice(0, 5);
   const artUrl = art ? introArtUrl(preferences[0]?.championId) : null;
+
+  if (bigPref) {
+    // 선호 챔피언을 크게 — 한 장이 아니라 세 개를 나란히, 「선호 챔피언」 글자와 함께.
+    // 밴픽 장면(선수당 큰 그림 한 장 = 실제 픽)과 모양이 달라 픽으로 읽히지 않는다.
+    const top3 = preferences.slice(0, 3);
+    return (
+      <div
+        className={`flex items-center gap-6 overflow-hidden rounded-xl bg-black/35 ${
+          left ? "pl-6" : "flex-row-reverse pr-6"
+        } ${bigPref === "icons" ? (left ? "pr-5" : "pl-5") : ""}`}
+      >
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src={member.avatar || "/images/placeholders/non-avatar-64.png"}
+          alt=""
+          className="h-20 w-20 shrink-0 rounded-full object-cover"
+          style={{ boxShadow: `0 0 0 2px ${color}99` }}
+        />
+        <div className="min-w-0 flex-1">
+          <p
+            className={`truncate text-[34px] font-black leading-tight text-white ${
+              left ? "" : "text-right"
+            }`}
+          >
+            <PlayerName player={member} fallback="미정" />
+          </p>
+          <div
+            className={`mt-1 flex items-center gap-2 ${
+              left ? "" : "flex-row-reverse"
+            }`}
+          >
+            {tier.icon && (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={tier.icon} alt="" className="h-8 w-8 object-contain" />
+            )}
+            <span
+              className="whitespace-nowrap text-xl font-black"
+              style={{ color: tier.color }}
+            >
+              {tier.text}
+            </span>
+          </div>
+        </div>
+        {top3.length > 0 && (
+          <div
+            className={`flex h-full shrink-0 items-center gap-3 ${
+              left ? "" : "flex-row-reverse"
+            }`}
+          >
+            <span
+              className={`whitespace-nowrap text-sm font-black leading-tight text-white/45 ${
+                left ? "text-right" : "text-left"
+              }`}
+            >
+              선호
+              <br />
+              챔피언
+            </span>
+            {bigPref === "icons" ? (
+              <span className={`flex gap-2 ${left ? "" : "flex-row-reverse"}`}>
+                {top3.map((preference: any, index: number) => (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    key={`${preference.championId}-${index}`}
+                    src={getChampionIconUrl(preference.championId)}
+                    alt=""
+                    className="h-[84px] w-[84px] rounded-lg object-cover"
+                  />
+                ))}
+              </span>
+            ) : (
+              // 줄 높이를 꽉 채우는 세로 조각 세 장
+              <span
+                className={`flex h-full gap-[3px] ${left ? "" : "flex-row-reverse"}`}
+              >
+                {top3.map((preference: any, index: number) => {
+                  const url = introArtUrl(preference.championId);
+                  return url ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      key={`${preference.championId}-${index}`}
+                      src={url}
+                      alt=""
+                      className="h-full w-[112px] object-cover"
+                      style={{ objectPosition: "center 18%" }}
+                    />
+                  ) : null;
+                })}
+              </span>
+            )}
+          </div>
+        )}
+      </div>
+    );
+  }
 
   if (lean && plain) {
     // 그림 없는 구성 — 바깥쪽에 아바타 · 이름, 가운데 쪽에 티어. 두 선수의 티어가 라인 칸을 사이에 두고 마주 본다.
