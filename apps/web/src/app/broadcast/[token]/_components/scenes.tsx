@@ -2366,6 +2366,7 @@ function IntroBoldCard({
   const tier = member ? tierBadge(member.tier, member.rank) : null;
   const preferences = introPreferences(member, role, 3);
   const avatar = member?.avatar || "/images/placeholders/non-avatar-256.png";
+  const displayName = playerDisplayName(member, settings.nameDisplay) || "미정";
   return (
     // 바깥 — 팀 색이 왼쪽 위에서 번져 나가는 2px 테두리(카드와 같은 모양으로 잘라 낸 바탕)
     <div
@@ -2424,20 +2425,15 @@ function IntroBoldCard({
             className="absolute -right-10 -top-8 h-[250px] w-[250px] rotate-12 opacity-[0.10] brightness-0 invert"
           />
         )}
-        {/* 왼쪽 위: 라인 이름 */}
-        <span className="absolute left-4 top-3.5 z-10 flex items-center gap-1.5 drop-shadow-[0_1px_3px_rgba(0,0,0,.9)]">
-          {roleIcon && (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              src={roleIcon}
-              alt=""
-              className="h-[22px] w-[22px] brightness-0 invert"
-            />
-          )}
-          <span className="whitespace-nowrap text-base font-black text-white/90">
-            {LANE_KO[role] ?? ""}
-          </span>
-        </span>
+        {/* 왼쪽 위: 라인 — 글자 없이 아이콘만 */}
+        {roleIcon && (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={roleIcon}
+            alt={LANE_KO[role] ?? ""}
+            className="absolute left-3.5 top-3.5 z-10 h-10 w-10 brightness-0 drop-shadow-[0_1px_4px_rgba(0,0,0,.9)] invert"
+          />
+        )}
         {/* 둥근 프로필 사진(아바타 장식 포함) */}
         <div className="absolute inset-x-0 top-[62px] flex justify-center">
           <AvatarDecoration code={avatarFx} size={146}>
@@ -2454,12 +2450,20 @@ function IntroBoldCard({
         </div>
         {/* 아래쪽 — 이름 · 티어 · 선호 챔피언 */}
         <div className="absolute inset-x-0 bottom-0 px-4 pb-4 text-center">
-          <p className="truncate text-[32px] font-black leading-tight text-white drop-shadow-[0_2px_6px_rgba(0,0,0,.9)]">
+          {/* 긴 닉네임은 글자를 줄여 한 줄에 담는다(그래도 넘치면 말줄임) */}
+          <p
+            className="truncate font-black leading-tight text-white drop-shadow-[0_2px_6px_rgba(0,0,0,.9)]"
+            style={{
+              fontSize:
+                displayName.length > 11 ? 22 : displayName.length > 8 ? 26 : 32,
+              lineHeight: "40px",
+            }}
+          >
             <UserName
               styleCode={cosmetics?.NAME_STYLE ?? null}
               tint={cosmetics?.nameTint ?? null}
             >
-              {playerDisplayName(member, settings.nameDisplay) || "미정"}
+              {displayName}
             </UserName>
           </p>
           {tier && (
@@ -3104,38 +3108,31 @@ export function MatchIntroScene({ snapshot: given }: { snapshot: any }) {
               />
             ))}
           </div>
-          {/* 가운데 띠 — 큰 팀 이름이 VS 를 사이에 두고 맞붙는다 */}
+          {/* 가운데 띠 — 팀 이름 · 막대 · VS · 막대 · 팀 이름. 막대는 팀 색에서 시작해 VS 쪽으로 옅어진다.
+              양쪽 칸 폭을 같게 잡아 팀 이름 길이가 달라도 VS 가 한가운데 온다 */}
           <div
-            className="relative grid h-[104px] grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-10"
+            className="grid h-[104px] grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-6"
             style={{ width: rowWidth }}
           >
-            {/* 띠를 가로지르는 가는 빛줄기 */}
-            <div
-              className="pointer-events-none absolute inset-x-0 top-1/2 h-px"
-              style={{
-                background: `linear-gradient(90deg, transparent, ${blue} 22%, rgba(255,255,255,.55) 50%, ${red} 78%, transparent)`,
-                opacity: 0.45,
-              }}
-            />
-            <p
-              className="relative truncate pr-3 text-[54px] font-black italic leading-[1.2]"
-              style={{
-                color: blue,
-                textShadow: `0 0 28px color-mix(in srgb, ${blue} 55%, transparent)`,
-              }}
-            >
-              <TeamName team={match.blue} fallback="팀 미정" />
-            </p>
-            <div className="relative text-center">
+            <div className="flex min-w-0 items-center gap-6">
               <p
-                className="bg-clip-text px-3 text-[68px] font-black italic leading-none text-transparent"
-                style={{
-                  backgroundImage: `linear-gradient(90deg, ${blue}, #fff 50%, ${red})`,
-                }}
+                className="min-w-0 max-w-[520px] truncate text-[46px] font-black leading-[1.25]"
+                style={{ color: blue }}
               >
+                <TeamName team={match.blue} fallback="팀 미정" />
+              </p>
+              <span
+                className="h-[3px] min-w-8 flex-1 rounded-full"
+                style={{
+                  background: `linear-gradient(90deg, ${blue}, color-mix(in srgb, ${blue} 12%, transparent))`,
+                }}
+              />
+            </div>
+            <div className="text-center">
+              <p className="pl-[0.12em] text-[52px] font-black leading-none tracking-[0.12em] text-white/85">
                 VS
               </p>
-              <p className="mt-0.5 max-w-[560px] truncate text-base font-black text-white/55">
+              <p className="mt-1.5 max-w-[520px] truncate text-base font-black text-white/50">
                 {[
                   roomName,
                   roundLine(match, roundLabel),
@@ -3145,15 +3142,20 @@ export function MatchIntroScene({ snapshot: given }: { snapshot: any }) {
                   .join(" · ")}
               </p>
             </div>
-            <p
-              className="relative truncate pr-3 text-right text-[54px] font-black italic leading-[1.2]"
-              style={{
-                color: red,
-                textShadow: `0 0 28px color-mix(in srgb, ${red} 55%, transparent)`,
-              }}
-            >
-              <TeamName team={match.red} fallback="팀 미정" />
-            </p>
+            <div className="flex min-w-0 items-center justify-end gap-6">
+              <span
+                className="h-[3px] min-w-8 flex-1 rounded-full"
+                style={{
+                  background: `linear-gradient(270deg, ${red}, color-mix(in srgb, ${red} 12%, transparent))`,
+                }}
+              />
+              <p
+                className="min-w-0 max-w-[520px] truncate text-right text-[46px] font-black leading-[1.25]"
+                style={{ color: red }}
+              >
+                <TeamName team={match.red} fallback="팀 미정" />
+              </p>
+            </div>
           </div>
           <div className="flex" style={{ gap: size.gap }}>
             {redRoster.map(({ role, member }, index) => (
