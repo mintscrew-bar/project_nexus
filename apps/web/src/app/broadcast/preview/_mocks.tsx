@@ -222,7 +222,10 @@ const withLineupData = (team: any, roles: string[], scoreOffset: number) => {
     ...member,
     assignedRole: roles[index],
     lineScore: 118.5 + scoreOffset + index * 3.2,
-    championPreferences: championIds.map((championId, order) => ({
+    championPreferences: [
+      ...championIds.slice((index + scoreOffset) % championIds.length),
+      ...championIds.slice(0, (index + scoreOffset) % championIds.length),
+    ].map((championId, order) => ({
       role: roles[index],
       championId,
       order,
