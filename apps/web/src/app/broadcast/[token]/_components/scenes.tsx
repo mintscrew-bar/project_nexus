@@ -1,6 +1,12 @@
 "use client";
 
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { commendationTagLabel } from "@/lib/commendation";
 import {
   LANE_KO,
@@ -1476,13 +1482,15 @@ function useIntroVariant() {
             ? "lobby"
             : v === "d" || v === "e" || v === "f"
               ? "loading"
-              : v === "g"
+              : v === "g" || v === "i"
                 ? "bold"
                 : v === "h"
                   ? "minimal"
                   : null,
     // f: 같은 세로 카드에 사이트 프로필(둥근 사진 · 아바타 장식 · 닉네임 글꼴 · 프로필 배경)을 그대로
     loadingArt: v === "e" ? "champion" : v === "f" ? "profile" : "avatar",
+    // i: g 의 카드 바탕을 팀 색으로 통일하고(어느 줄이 어느 팀인지 색으로 읽히게) 뒤에 비치던 라인 아이콘을 뺀다
+    boldTeamTint: v === "i",
     leanScore: v === "5",
     // 6·7 — 큰 챔피언 그림 없이(픽으로 오해할 수 있다). 7 은 「선호」 라벨을 붙인 작은 아이콘
     plain: v === "6" || v === "7",
@@ -2337,11 +2345,14 @@ function IntroBoldCard({
   role,
   color,
   index,
+  teamTint = false,
 }: {
   member?: any;
   role: string;
   color: string;
   index: number;
+  /** 카드 바탕을 팀 색으로(시안 i) — 꺼져 있으면 프로필 사진을 흐려 깐 색(시안 g) */
+  teamTint?: boolean;
 }) {
   const size = INTRO_BOLD_CARD;
   // 관리자가 추가한 꾸미기 상품의 그림 정의가 들어오면 다시 그린다
@@ -2363,7 +2374,10 @@ function IntroBoldCard({
         width: size.w,
         height: size.h,
         clipPath: INTRO_BOLD_CUT,
-        background: `linear-gradient(150deg, ${color} 0%, color-mix(in srgb, ${color} 35%, transparent) 42%, rgba(255,255,255,.10) 100%)`,
+        background: teamTint
+          ? // 둘레 전체가 팀 색
+            `color-mix(in srgb, ${color} 85%, #0b0d14)`
+          : `linear-gradient(150deg, ${color} 0%, color-mix(in srgb, ${color} 35%, transparent) 42%, rgba(255,255,255,.10) 100%)`,
         animation: `nexus-result-rise 620ms cubic-bezier(.2,.8,.2,1) ${180 + index * 90}ms both`,
       }}
     >
@@ -2381,6 +2395,14 @@ function IntroBoldCard({
               <CosmeticEffect code={cardFrame.effect} px={3} />
             )}
           </div>
+        ) : teamTint ? (
+          // 팀 색 바탕 — 위에서 진하고 아래로 갈수록 카드 바탕색으로
+          <div
+            className="absolute inset-0"
+            style={{
+              background: `linear-gradient(180deg, color-mix(in srgb, ${color} 62%, #0b0d14) 0%, color-mix(in srgb, ${color} 30%, #0b0d14) 46%, color-mix(in srgb, ${color} 12%, #0b0d14) 100%)`,
+            }}
+          />
         ) : (
           // eslint-disable-next-line @next/next/no-img-element
           <img
@@ -2389,10 +2411,12 @@ function IntroBoldCard({
             className="absolute inset-0 h-full w-full scale-150 object-cover opacity-80 blur-2xl saturate-150"
           />
         )}
-        {/* 아래로 갈수록 어둡게 — 이름과 선호 챔피언이 읽히게 */}
-        <div className="absolute inset-0 bg-[linear-gradient(180deg,rgba(11,13,20,.10)_0%,rgba(11,13,20,.30)_42%,rgba(11,13,20,.93)_74%,rgba(11,13,20,.98)_100%)]" />
+        {/* 아래로 갈수록 어둡게 — 이름과 선호 챔피언이 읽히게(팀 색 바탕은 이미 아래가 어두워 생략) */}
+        {!(teamTint && !bannerFx && !cardFrame) && (
+          <div className="absolute inset-0 bg-[linear-gradient(180deg,rgba(11,13,20,.10)_0%,rgba(11,13,20,.30)_42%,rgba(11,13,20,.93)_74%,rgba(11,13,20,.98)_100%)]" />
+        )}
         {/* 라인 아이콘을 카드 뒤에 크게 */}
-        {roleIcon && (
+        {roleIcon && !teamTint && (
           // eslint-disable-next-line @next/next/no-img-element
           <img
             src={roleIcon}
@@ -2762,7 +2786,32 @@ function IntroTallCard({
  * 선수는 라인별로 한 줄씩 마주 본다(탑 vs 탑 …). 예전엔 왼쪽 위 큰 영어 제목 + 팀별 판 두 장이라
  * 결과 화면과 따로 놀았고, 판 바깥쪽에 팀 색 띠가 붙어 있었다.
  */
-export function MatchIntroScene({ snapshot }: { snapshot: any }) {
+/**
+ * TEMPVAR — 시안을 실제 선수로 찍어 볼 때만 쓴다. 주소에 real 이 있으면 브라우저 저장소(nexus-intro-real)에
+ * 넣어 둔 경기 정보로 방 이름과 양 팀을 바꿔 그린다. 실제 선수 정보는 저장소에 두지 않으려고 이렇게 받는다.
+ */
+function useIntroRealOverride(snapshot: any) {
+  return useMemo(() => {
+    if (typeof window === "undefined") return snapshot;
+    if (!new URLSearchParams(window.location.search).has("real"))
+      return snapshot;
+    try {
+      const raw = window.localStorage.getItem("nexus-intro-real");
+      if (!raw) return snapshot;
+      const real = JSON.parse(raw);
+      return {
+        ...snapshot,
+        room: { ...snapshot?.room, name: real.roomName },
+        match: { ...snapshot?.match, ...real.match },
+      };
+    } catch {
+      return snapshot;
+    }
+  }, [snapshot]);
+}
+
+export function MatchIntroScene({ snapshot: given }: { snapshot: any }) {
+  const snapshot = useIntroRealOverride(given);
   const look = useBroadcastLook();
   const variant = useIntroVariant();
   const match = snapshot?.match;
@@ -3051,6 +3100,7 @@ export function MatchIntroScene({ snapshot }: { snapshot: any }) {
                 role={role}
                 color={blue}
                 index={index}
+                teamTint={variant.boldTeamTint}
               />
             ))}
           </div>
@@ -3113,6 +3163,7 @@ export function MatchIntroScene({ snapshot }: { snapshot: any }) {
                 role={role}
                 color={red}
                 index={index + 5}
+                teamTint={variant.boldTeamTint}
               />
             ))}
           </div>
