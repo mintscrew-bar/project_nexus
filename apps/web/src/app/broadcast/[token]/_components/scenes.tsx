@@ -1478,7 +1478,9 @@ function useIntroVariant() {
               ? "loading"
               : v === "g"
                 ? "bold"
-                : null,
+                : v === "h"
+                  ? "minimal"
+                  : null,
     // f: 같은 세로 카드에 사이트 프로필(둥근 사진 · 아바타 장식 · 닉네임 글꼴 · 프로필 배경)을 그대로
     loadingArt: v === "e" ? "champion" : v === "f" ? "profile" : "avatar",
     leanScore: v === "5",
@@ -2479,6 +2481,137 @@ function IntroBoldCard({
   );
 }
 
+/**
+ * 시안 h — 미니멀. 팀마다 팀 색을 옅게 깐 판 하나에 담아, 어느 줄이 어느 팀인지 판 색과 머리줄로 바로 읽히게 한다.
+ * 카드는 무늬 · 빛 · 잘린 모서리 없이 평평하게 — 라인 · 둥근 프로필 사진 · 이름 · 티어 · 선호 챔피언만.
+ */
+function IntroMinimalCard({
+  member,
+  role,
+  color,
+}: {
+  member?: any;
+  role: string;
+  color: string;
+}) {
+  // 관리자가 추가한 꾸미기 상품의 그림 정의가 들어오면 다시 그린다
+  useCosmeticCatalog();
+  const { settings } = useBroadcastLook();
+  const cosmetics = member?.cosmetics ?? null;
+  const avatarFx = findCosmetic(cosmetics?.AVATAR_FRAME)?.avatarEffect;
+  const roleIcon = getRoleIcon(role);
+  const tier = member ? tierBadge(member.tier, member.rank) : null;
+  const preferences = introPreferences(member, role, 3);
+  const avatar = member?.avatar || "/images/placeholders/non-avatar-256.png";
+  return (
+    <div className="relative flex h-[304px] min-w-0 flex-1 flex-col items-center rounded-2xl bg-[#0b0d13]/85 px-3 pb-4 pt-9 text-center">
+      {/* 라인 — 왼쪽 위 구석(가운데 위에 두면 왕관 · 후광 같은 아바타 장식이 덮는다) */}
+      <div className="absolute left-3.5 top-3 flex items-center gap-1.5">
+        {roleIcon && (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={roleIcon}
+            alt=""
+            className="h-5 w-5 opacity-60 brightness-0 invert"
+          />
+        )}
+        <span className="whitespace-nowrap text-[15px] font-black text-white/50">
+          {LANE_KO[role] ?? ""}
+        </span>
+      </div>
+      {/* 둥근 프로필 사진 — 둘레는 팀 색 */}
+      <div>
+        <AvatarDecoration code={avatarFx} size={100}>
+          <div
+            className="h-[100px] w-[100px] overflow-hidden rounded-full"
+            style={{ boxShadow: `0 0 0 3px ${color}` }}
+          >
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={avatar} alt="" className="h-full w-full object-cover" />
+          </div>
+        </AvatarDecoration>
+      </div>
+      <p className="mt-3 w-full truncate text-[28px] font-black leading-tight text-white">
+        <UserName
+          styleCode={cosmetics?.NAME_STYLE ?? null}
+          tint={cosmetics?.nameTint ?? null}
+        >
+          {playerDisplayName(member, settings.nameDisplay) || "미정"}
+        </UserName>
+      </p>
+      {tier && (
+        <span
+          className="whitespace-nowrap text-[17px] font-black"
+          style={{ color: tier.color }}
+        >
+          {tier.text}
+        </span>
+      )}
+      {preferences.length > 0 && (
+        <div className="mt-auto flex items-center justify-center gap-2">
+          <span className="whitespace-nowrap text-[13px] font-black text-white/40">
+            선호
+          </span>
+          {preferences.map((preference: any, order: number) => (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              key={`${preference.championId}-${order}`}
+              src={getChampionIconUrl(preference.championId)}
+              alt=""
+              className="h-[52px] w-[52px] rounded-lg object-cover"
+            />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** 시안 h — 한 팀의 판. 머리줄(진영 딱지 + 팀 이름) 아래 카드 다섯 장 */
+function IntroMinimalTeam({
+  team,
+  roster,
+  color,
+  side,
+}: {
+  team: any;
+  roster: { role: string; member?: any }[];
+  color: string;
+  side: "BLUE" | "RED";
+}) {
+  return (
+    <div
+      className="rounded-3xl px-4 pb-4 pt-3"
+      style={{
+        // 팀 색을 옅게 깐 판 — 색 막대 없이 바탕색으로 팀을 가른다
+        background: `color-mix(in srgb, ${color} 20%, rgba(10,12,18,.55))`,
+      }}
+    >
+      <div className="flex h-[52px] items-center gap-3 px-1">
+        <span
+          className="whitespace-nowrap rounded-md px-2.5 py-1 text-[15px] font-black tracking-[0.12em] text-white"
+          style={{ background: color }}
+        >
+          {side}
+        </span>
+        <p className="min-w-0 truncate text-[38px] font-black leading-[1.2] text-white">
+          <TeamName team={team} fallback="팀 미정" />
+        </p>
+      </div>
+      <div className="mt-2 flex gap-3">
+        {roster.map(({ role, member }) => (
+          <IntroMinimalCard
+            key={role}
+            member={member}
+            role={role}
+            color={color}
+          />
+        ))}
+      </div>
+    </div>
+  );
+}
+
 /** 시안 a — 가로 카드. 위쪽에 아바타 · 이름 · 티어, 아래쪽에 선호 챔피언 세 개를 크게 */
 function IntroRowCard({
   member,
@@ -2983,6 +3116,41 @@ export function MatchIntroScene({ snapshot }: { snapshot: any }) {
               />
             ))}
           </div>
+        </div>
+      </StageFrame>
+    );
+  }
+
+  if (variant.layout === "minimal") {
+    // 시안 h — 위 판은 블루, 아래 판은 레드. 두 판 사이에 방 제목 · 라운드
+    return (
+      <StageFrame accent={accent}>
+        <div className="mx-auto flex h-full w-[1500px] flex-col justify-center pb-32 pt-[108px]">
+          <IntroMinimalTeam
+            team={match.blue}
+            roster={blueRoster}
+            color={blue}
+            side="BLUE"
+          />
+          <div className="flex h-[52px] items-center justify-center gap-4">
+            <span className="h-px w-40 bg-white/10" />
+            <p className="max-w-[900px] truncate text-lg font-black text-white/55">
+              {[
+                roomName,
+                roundLine(match, roundLabel),
+                series ? `세트 스코어 ${series.blue} : ${series.red}` : null,
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+            </p>
+            <span className="h-px w-40 bg-white/10" />
+          </div>
+          <IntroMinimalTeam
+            team={match.red}
+            roster={redRoster}
+            color={red}
+            side="RED"
+          />
         </div>
       </StageFrame>
     );
