@@ -96,6 +96,13 @@ const THEME = {
   clanTag: "NX",
 };
 
+/** 예시 프로필 사진 — 색 바탕에 닉네임 첫 글자(실제로는 디스코드 프로필 사진이 들어간다) */
+const mockAvatar = (name: string, seed: number) => {
+  const hue = (seed * 67 + 20) % 360;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="hsl(${hue} 62% 46%)"/><stop offset="1" stop-color="hsl(${(hue + 50) % 360} 58% 22%)"/></linearGradient></defs><rect width="256" height="256" fill="url(#g)"/><text x="128" y="170" font-size="128" font-weight="900" font-family="sans-serif" text-anchor="middle" fill="rgba(255,255,255,.9)">${name.slice(0, 1)}</text></svg>`;
+  return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
+};
+
 const mkMembers = (names: [string, number][], offset = 0) =>
   names.map(([username, soldPrice], i) => ({
     userId: `u${offset + i}`,
@@ -216,12 +223,23 @@ const withPartialAssignedRoles = (team: any, roles: Array<string | null>) => ({
   })),
 });
 
+const LINEUP_COSMETICS: Array<Record<string, string> | null> = [
+  { CARD_FRAME: "FX_LUNAR_PHASES" },
+  null,
+  { AVATAR_FRAME: "AV_CROWN", NAME_STYLE: "NM_GOLD" },
+  null,
+  null,
+];
+
 const withLineupData = (team: any, roles: string[], scoreOffset: number) => {
   const championIds = ["103", "64", "84", "81", "89"];
   const members = (team.members ?? []).map((member: any, index: number) => ({
     ...member,
     assignedRole: roles[index],
     lineScore: 118.5 + scoreOffset + index * 3.2,
+    // 꾸미기는 드문드문 — 로비 카드로 그리는 구성에서 카드 장식이 어떻게 보이는지 확인용
+    cosmetics: LINEUP_COSMETICS[(index + scoreOffset) % 5] ?? null,
+    avatar: mockAvatar(member.username ?? "", index + scoreOffset),
     championPreferences: [
       ...championIds.slice((index + scoreOffset) % championIds.length),
       ...championIds.slice(0, (index + scoreOffset) % championIds.length),

@@ -1,7 +1,7 @@
 "use client";
 
 import type { NameTint } from "@nexus/types";
-import { useRef } from "react";
+import { useRef, type ReactNode } from "react";
 import Image from "next/image";
 import {
   Crown,
@@ -58,6 +58,8 @@ const PORTRAIT_AVATAR_PX = 72;
 /** 드래프트 선수 카드는 한 화면에 두 줄이 들어가게 사진과 높이를 줄인다 */
 const PICK_AVATAR_PX = 60;
 const PICK_CARD_HEIGHT = "h-[188px]";
+/** 아래쪽을 다른 내용으로 채운 카드(footer) — 준비 띠가 없는 만큼 조금 낮다 */
+const FOOTER_CARD_HEIGHT = "h-[252px]";
 
 /**
  * 스네이크 드래프트에서 이 카드를 "고를 수 있는 선수"로 쓸 때의 동작.
@@ -188,6 +190,7 @@ export function PortraitParticipantCard({
   nameTint,
   stats,
   pick,
+  footer,
 }: {
   p: any;
   size: PortraitCardSize;
@@ -220,6 +223,11 @@ export function PortraitParticipantCard({
   stats?: InhouseSummary | null;
   /** 드래프트에서 고를 수 있는 선수로 쓸 때 — 세로 카드(lg)에서만 */
   pick?: PortraitPickControl;
+  /**
+   * 카드 아래쪽(준비 띠·「대기 중」 자리)에 대신 그릴 내용 — 세로 카드(lg)에서만.
+   * 방송 「경기 소개」 장면이 선호 챔피언을 넣는다. 주면 준비 상태를 따지지 않고 늘 컬러로 그린다.
+   */
+  footer?: ReactNode;
 }) {
   // 관리자가 추가한 상품의 그림 정의가 들어오면 다시 그린다
   useCosmeticCatalog();
@@ -356,7 +364,8 @@ export function PortraitParticipantCard({
 
   /* ─── lg: 세로 그림 카드, 가운데 정렬 ─── */
   // 드래프트 선수 카드는 준비 상태가 없다 — 늘 컬러(준비한 카드와 같은 밝기)로 그린다
-  const lit = pick ? true : Boolean(p.isReady);
+  // 아래쪽을 다른 내용으로 채운 카드(footer)도 준비 상태가 없다
+  const lit = pick || footer ? true : Boolean(p.isReady);
   const avatarPx = pick ? PICK_AVATAR_PX : PORTRAIT_AVATAR_PX;
   const decorated = Boolean(frame?.effect || frame?.cardVideo);
   const tierKey: string | undefined = displayTier?.tier || riot?.tier;
@@ -374,7 +383,11 @@ export function PortraitParticipantCard({
       className={cn(
         "group relative isolate flex min-w-0 flex-col items-center overflow-hidden rounded-xl",
         lit ? "bg-bg-tertiary" : "bg-bg-tertiary/55",
-        pick ? PICK_CARD_HEIGHT : PORTRAIT_CARD_HEIGHT.lg,
+        pick
+          ? PICK_CARD_HEIGHT
+          : footer
+            ? FOOTER_CARD_HEIGHT
+            : PORTRAIT_CARD_HEIGHT.lg,
         // 가는 안쪽 선 — 내 카드는 강조색, 준비한 카드는 초록빛. 드래프트에서는 고른 카드만 굵은 강조색
         "ring-inset",
         pick
@@ -383,7 +396,7 @@ export function PortraitParticipantCard({
             : "ring-1 ring-white/[0.09]"
           : isSelf
             ? "ring-1 ring-accent-primary/70"
-            : p.isReady && !frame
+            : p.isReady && !frame && !footer
               ? "ring-1 ring-[rgb(94_240_150/0.34)]"
               : "ring-1 ring-white/[0.09]",
       )}
@@ -435,7 +448,8 @@ export function PortraitParticipantCard({
       )}
 
       {/* 원형 사진 — 준비 전에는 흑백으로 눌러 둔다 */}
-      <div className={pick ? "mt-4" : "mt-7"}>
+      {/* footer 카드는 위 여백을 조금만 줄인다 — 더 줄이면 아바타 장식(왕관)이 카드 위에서 잘린다 */}
+      <div className={pick ? "mt-4" : footer ? "mt-6" : "mt-7"}>
         <AvatarDecoration code={avatarFx} size={avatarPx}>
           <div
             className="relative overflow-hidden rounded-full bg-bg-elevated ring-1 ring-white/15"
@@ -562,7 +576,10 @@ export function PortraitParticipantCard({
       {/* 준비 상태 — 준비하면 초록 경고 테이프가 카드 아래쪽을 비스듬히 가로지른다. 띠 안에서
           「준비 완료 ///」가 이어져 옆으로 흐르고, 준비하는 순간 도장 찍히듯 튀어나온다(globals.css nx-ready-tape).
           같은 글자 묶음을 두 번 이어 붙여 끊김 없이 흐르게 한다 */}
-      {pick ? null : p.isReady ? (
+      {pick ? null : footer ? (
+        // 준비 띠 대신 받은 내용을 카드 맨 아래에 놓는다
+        <div className="mb-3 mt-auto w-full px-3">{footer}</div>
+      ) : p.isReady ? (
         <span role="status" aria-label="준비 완료" className="nx-ready-tape">
           <span className="nx-ready-tape__run" aria-hidden>
             {[0, 1].map((half) => (
