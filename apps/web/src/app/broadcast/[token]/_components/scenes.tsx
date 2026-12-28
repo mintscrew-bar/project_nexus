@@ -2,7 +2,12 @@
 
 import { useEffect, useRef, useState } from "react";
 import { commendationTagLabel } from "@/lib/commendation";
-import { ResultSequence } from "./ResultSequence";
+import {
+  LANE_KO,
+  ResultSequence,
+  roundLine,
+  seriesScore,
+} from "./ResultSequence";
 import { BackgroundMotion } from "./BackgroundMotion";
 import type { ReactNode } from "react";
 import { getChampionIconUrl } from "@/app/[game]/tournaments/[id]/lobby/_components/icons";
@@ -1439,7 +1444,180 @@ function IntroMember({
   );
 }
 
+/**
+ * 경기 소개의 한 라인 한쪽 선수 — 경기 결과 스코어보드(ResultSequence 의 LanePlayer)와 같은 틀.
+ * 왼쪽(블루)은 바깥→가운데 순서, 오른쪽(레드)은 거울처럼 뒤집는다.
+ *   아바타 · [이름 / 선호 챔피언 · 랭킹 · 칭찬] · 티어 · 라인 점수
+ * 결과 화면의 챔피언·아이템·KDA 자리에 경기 전 정보가 들어간다고 보면 된다.
+ */
+function IntroLanePlayer({
+  member,
+  role,
+  side,
+  color,
+  badge,
+}: {
+  member?: any;
+  role: string;
+  side: "left" | "right";
+  color: string;
+  /** 랭킹 순위·칭찬 (스냅샷 match.badges[userId]) */
+  badge?: {
+    rank: number | null;
+    score: number | null;
+    commendations: number;
+    topTag: string | null;
+  };
+}) {
+  const { settings, accent } = useBroadcastLook();
+  const left = side === "left";
+  // 자리가 빈 라인 — 결과 화면처럼 어두운 빈 칸만 둔다
+  if (!member) {
+    return (
+      <div
+        className={`flex items-center rounded-xl bg-black/20 px-5 text-xl font-black text-white/30 ${
+          left ? "" : "justify-end"
+        }`}
+      >
+        미정
+      </div>
+    );
+  }
+
+  const showBadge = settings.show.playerBadges && badge;
+  const tier = tierBadge(member.tier, member.rank);
+  // 이 라인에서 고른 선호 챔피언만, 고른 순서대로
+  const preferences = (member.championPreferences ?? [])
+    .filter((item: any) => normalizeRole(item.role) === role)
+    .sort((a: any, b: any) => Number(a.order ?? 0) - Number(b.order ?? 0))
+    .slice(0, 5);
+
+  return (
+    <div
+      className={`flex items-center gap-5 rounded-xl bg-black/35 px-5 ${
+        left ? "" : "flex-row-reverse"
+      }`}
+    >
+      {/* 방송 토큰 스냅샷의 외부 아바타 URL을 그대로 표시한다. */}
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src={member.avatar || "/images/placeholders/non-avatar-64.png"}
+        alt=""
+        className="h-16 w-16 shrink-0 rounded-full object-cover"
+        style={{ boxShadow: `0 0 0 2px ${color}99` }}
+      />
+      <div className="min-w-0 flex-1">
+        <p
+          className={`truncate text-[26px] font-black text-white ${
+            left ? "" : "text-right"
+          }`}
+        >
+          <PlayerName player={member} fallback="미정" />
+        </p>
+        {/* 둘째 줄 — 선호 챔피언, 그 옆에 랭킹·칭찬. 비어도 줄 높이는 지켜 다섯 줄이 가지런하다 */}
+        <div
+          className={`mt-1.5 flex h-7 items-center gap-2 ${
+            left ? "" : "flex-row-reverse"
+          }`}
+        >
+          {preferences.length > 0 && (
+            <span className={`flex gap-1 ${left ? "" : "flex-row-reverse"}`}>
+              {preferences.map((preference: any, index: number) => (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  key={`${preference.championId}-${index}`}
+                  src={getChampionIconUrl(preference.championId)}
+                  alt=""
+                  className="h-7 w-7 rounded object-cover"
+                />
+              ))}
+            </span>
+          )}
+          {showBadge && badge.rank != null && (
+            <span
+              className="shrink-0 whitespace-nowrap rounded px-2 py-0.5 text-sm font-black tabular-nums text-white"
+              style={{ background: `${accent}33` }}
+            >
+              랭킹 #{badge.rank}
+            </span>
+          )}
+          {showBadge && badge.commendations > 0 && (
+            <span className="shrink-0 whitespace-nowrap rounded bg-white/10 px-2 py-0.5 text-sm font-black text-white/80">
+              칭찬 {badge.commendations}
+              {badge.topTag ? ` · ${commendationTagLabel(badge.topTag)}` : ""}
+            </span>
+          )}
+        </div>
+      </div>
+      {/* 티어 — 엠블럼과 이름. 미연동·언랭은 무채색 글자만 */}
+      <div
+        className={`flex w-[168px] shrink-0 items-center gap-2 ${
+          left ? "justify-end" : "flex-row-reverse justify-end"
+        }`}
+      >
+        {tier.icon && (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={tier.icon} alt="" className="h-9 w-9 object-contain" />
+        )}
+        <span
+          className="whitespace-nowrap text-lg font-black"
+          style={{ color: tier.color }}
+        >
+          {tier.text}
+        </span>
+      </div>
+      {/* 라인 점수 — 결과 화면의 KDA 자리. 가운데(라인 칸) 바로 옆이라 두 선수 점수가 마주 본다 */}
+      <div className="w-[104px] shrink-0 text-center">
+        <p className="text-[28px] font-black leading-none tabular-nums text-white">
+          {member.lineScore != null ? Number(member.lineScore).toFixed(1) : "—"}
+        </p>
+        <p className="mt-1.5 whitespace-nowrap text-sm font-black text-white/45">
+          라인 점수
+        </p>
+      </div>
+    </div>
+  );
+}
+
+/** 경기 소개의 팀 머리 — 결과 화면 TeamHead 와 같은 자리·크기. 승패 배지 자리에 팀 점수가 온다 */
+function IntroTeamHead({
+  team,
+  color,
+  align,
+}: {
+  team: any;
+  color: string;
+  align: "left" | "right";
+}) {
+  return (
+    <div
+      className={`flex min-w-0 items-center gap-4 ${
+        align === "right" ? "flex-row-reverse text-right" : "text-left"
+      }`}
+    >
+      <p
+        className="min-w-0 truncate text-[52px] font-black leading-none"
+        style={{ color }}
+      >
+        <TeamName team={team} fallback="팀 미정" />
+      </p>
+      {team?.balanceTotal != null && (
+        <span className="shrink-0 whitespace-nowrap rounded-md bg-white/[0.08] px-3 py-1 text-xl font-black tabular-nums text-white/70">
+          팀 점수 {Number(team.balanceTotal).toFixed(1)}
+        </span>
+      )}
+    </div>
+  );
+}
+
+/**
+ * 경기 소개 — 경기 결과 스코어보드와 같은 틀로 맞췄다(운영자 요청 2026-12-28).
+ * 머리는 가운데 정렬(방 제목 · 라운드), 그 아래 두 팀 이름이 VS 를 사이에 두고 마주 보고,
+ * 선수는 라인별로 한 줄씩 마주 본다(탑 vs 탑 …). 예전엔 왼쪽 위 큰 영어 제목 + 팀별 판 두 장이라
+ * 결과 화면과 따로 놀았고, 판 바깥쪽에 팀 색 띠가 붙어 있었다.
+ */
 export function MatchIntroScene({ snapshot }: { snapshot: any }) {
+  const look = useBroadcastLook();
   const match = snapshot?.match;
   const accent = accentOf(snapshot);
   if (!match) return <MatchScene snapshot={snapshot} />;
@@ -1447,30 +1625,100 @@ export function MatchIntroScene({ snapshot }: { snapshot: any }) {
   const roundLabel =
     match.bracketRound ||
     (match.round != null ? `${match.round}라운드` : "경기");
+  const roomName: string | null = snapshot?.room?.name ?? null;
+  const blue = sideColor(look, "blue", match.blue?.color);
+  const red = sideColor(look, "red", match.red?.color);
+  const blueRoster = introRosterOf(match.blue);
+  const redRoster = introRosterOf(match.red);
+  // 다전제면 지금까지의 세트 스코어를 VS 아래에 보여 준다(단판은 null)
+  const series = seriesScore(match);
 
   return (
     <StageFrame accent={accent}>
-      <div className="flex h-full w-full flex-col px-20 py-14">
-        <div className="mb-7 flex items-end justify-between">
-          <div>
-            <HudLabel color={accent}>STARTING LINEUP</HudLabel>
-            <h1 className="mt-2 text-[58px] font-black uppercase leading-none text-white">
-              Match Intro
-            </h1>
-          </div>
-          <p className="text-right text-lg font-black uppercase tracking-[0.22em] text-white/42">
-            {roundLabel}
-            {match.matchNumber != null ? ` · MATCH ${match.matchNumber}` : ""}
+      {/* 여백은 결과 스코어보드(BoardStage)와 같다 — 두 장면을 오갈 때 틀이 흔들리지 않게 */}
+      <div className="flex h-full w-full flex-col px-20 pb-32 pt-[120px]">
+        {/* 머리 — 가운데 정렬 */}
+        <div
+          className="text-center"
+          style={{ animation: "nexus-result-rise 500ms ease-out both" }}
+        >
+          {roomName && (
+            <p className="truncate text-[28px] font-black text-white/80">
+              {roomName}
+            </p>
+          )}
+          <p className="mt-1 pl-[0.3em] text-xl font-black tracking-[0.3em] text-white/45">
+            {roundLine(match, roundLabel)}
           </p>
         </div>
-        <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_120px_minmax(0,1fr)] items-center gap-7">
-          <MatchIntroTeam team={match.blue} side="left" badges={match.badges} />
-          <div className="flex h-full items-center justify-center">
-            <span className="text-[58px] font-black italic text-white/22">
+        <div
+          className="mt-5 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-10"
+          style={{ animation: "nexus-result-rise 500ms ease-out 120ms both" }}
+        >
+          <IntroTeamHead team={match.blue} color={blue} align="right" />
+          <div className="text-center">
+            <p className="text-[96px] font-black leading-none text-white/30">
               VS
-            </span>
+            </p>
+            {series && (
+              <p className="mt-2 whitespace-nowrap text-lg font-black tabular-nums text-white/50">
+                {series.bestOf}판 {Math.ceil(series.bestOf / 2)}선승 · 세트
+                스코어 {series.blue} : {series.red}
+              </p>
+            )}
           </div>
-          <MatchIntroTeam team={match.red} side="right" badges={match.badges} />
+          <IntroTeamHead team={match.red} color={red} align="left" />
+        </div>
+
+        {/* 라인별 마주보기 — 가운데 칸에 라인 아이콘과 이름 */}
+        <div className="mt-7 grid min-h-0 flex-1 content-center gap-2">
+          {ROLE_ORDER.map((role, index) => {
+            const b = blueRoster[index]?.member;
+            const r = redRoster[index]?.member;
+            const roleIcon = getRoleIcon(role);
+            // 한 줄씩 차례로, 양쪽이 바깥에서 가운데로 들어온다
+            const enter = (side: "left" | "right") => ({
+              animation: `nexus-roster-in-${side} 520ms ease-out ${300 + index * 220}ms both`,
+            });
+            return (
+              <div
+                key={role}
+                className="grid h-[96px] grid-cols-[minmax(0,1fr)_76px_minmax(0,1fr)] items-stretch gap-4"
+              >
+                <div className="grid min-w-0" style={enter("left")}>
+                  <IntroLanePlayer
+                    member={b}
+                    role={role}
+                    side="left"
+                    color={blue}
+                    badge={b ? match.badges?.[b.userId] : undefined}
+                  />
+                </div>
+                <div className="flex flex-col items-center justify-center border-x border-white/10">
+                  {roleIcon && (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={roleIcon}
+                      alt=""
+                      className="h-7 w-7 brightness-0 invert opacity-80"
+                    />
+                  )}
+                  <span className="mt-1 text-sm font-black text-white/50">
+                    {LANE_KO[role] ?? ""}
+                  </span>
+                </div>
+                <div className="grid min-w-0" style={enter("right")}>
+                  <IntroLanePlayer
+                    member={r}
+                    role={role}
+                    side="right"
+                    color={red}
+                    badge={r ? match.badges?.[r.userId] : undefined}
+                  />
+                </div>
+              </div>
+            );
+          })}
         </div>
       </div>
     </StageFrame>

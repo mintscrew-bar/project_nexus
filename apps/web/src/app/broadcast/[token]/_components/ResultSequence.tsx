@@ -126,7 +126,7 @@ const SPLASH = (champion: string) =>
  * 다전제 세트 스코어(진영 기준, 서버 matchDetail 의 blueScore/redScore). 단판이면 null —
  * 단판은 세트가 늘 1:0 이라 보여 줄 의미가 없다.
  */
-const seriesScore = (match: any) => {
+export const seriesScore = (match: any) => {
   if (!match?.bestOf || match.bestOf <= 1) return null;
   const bestOf = match.bestOf as number;
   const blue = (match.blueScore ?? 0) as number;
@@ -143,7 +143,7 @@ const seriesScore = (match: any) => {
 };
 
 /** 라운드 줄 — "결승 · 1경기 · 3세트" */
-const roundLine = (match: any, roundLabel: string) => {
+export const roundLine = (match: any, roundLabel: string) => {
   const series = seriesScore(match);
   return [
     roundLabel,
@@ -715,7 +715,7 @@ function SpotStat({ label, value }: { label: string; value: ReactNode }) {
   );
 }
 
-const LANE_KO: Record<string, string> = {
+export const LANE_KO: Record<string, string> = {
   TOP: "탑",
   JUNGLE: "정글",
   MID: "미드",
