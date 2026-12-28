@@ -20,10 +20,11 @@ import { usePathname, useRouter } from "next/navigation";
 import Image from "next/image";
 import { useAuthStore } from "@/stores/auth-store";
 import { useRiotStore, type RiotAccount } from "@/stores/riot-store";
-import { DiscordBanner } from "@/components/home/DiscordBanner";
-import { AuctionBanner } from "@/components/home/AuctionBanner";
-import { StatsBanner } from "@/components/home/StatsBanner";
-import { CreatorBanner } from "@/components/home/CreatorBanner";
+import {
+  HOME_BANNER_COUNT,
+  HOME_BANNER_TONES,
+  homeBannerSlides,
+} from "@/components/home/banners/HomeBannerSlides";
 import { LiveStreamersSection } from "@/components/home/LiveStreamersSection";
 import {
   userApi,
@@ -604,14 +605,19 @@ function ShopCarousel() {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Banner Carousel — 보라 테마 통일
+// Banner Carousel — 장마다 바탕색이 다른 네 장(진짜 숫자 · 스트리머 지원 · 최근 업데이트 · 모집)
 // ─────────────────────────────────────────────────────────────────────────────
 
-// 배너 슬라이드 총 개수 — 각각 전용 컴포넌트로 렌더링
-const TOTAL_SLIDES = 4;
+// 배너 슬라이드 총 개수 — 장 내용은 banners/HomeBannerSlides 에 있다
+const TOTAL_SLIDES = HOME_BANNER_COUNT;
 
 function BannerCarousel({ className }: { className?: string }) {
   const [current, setCurrent] = useState(0);
+  // 홈은 경로로 게임을 알 수 없다 — 버튼은 마지막으로 본 게임 쪽으로 보낸다
+  const gamePrefix = useDashboardGamePrefix();
+  // 지금 장의 바탕이 밝으면 점 · 화살표를 어두운 색으로 바꾼다(노랑 · 크림 바탕에서 흰 점이 안 보인다).
+  // 밝은 장에서는 흰 바탕 칩을 깔아, 스트리머 장의 어두운 방송 화면 위에 걸쳐도 보이게 한다
+  const onLight = HOME_BANNER_TONES[current] === "light";
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   // ── 터치 스와이프 지원 ──
@@ -664,21 +670,10 @@ function BannerCarousel({ className }: { className?: string }) {
   };
 
   // 슬라이드 목록 — 모든 슬라이드를 렌더링하되 현재만 보이게 (페이드 전환)
-  // isActive prop으로 활성 슬라이드에서만 애니메이션 시작
-  const slides = [
-    <CreatorBanner
-      key="creator"
-      className="h-full aspect-auto"
-      isActive={current === 0}
-      priority
-    />,
-    <AuctionBanner key="auction" isActive={current === 1} />,
-    <StatsBanner key="stats" isActive={current === 2} />,
-    <DiscordBanner key="discord" />,
-  ];
+  const slides = homeBannerSlides(gamePrefix);
 
   return (
-    // 모든 배너는 3:2 고정 비율로 통일 — 새 배너 추가 시 1536x1024 기준
+    // 폰은 3:2 칸, PC 홈은 옆 칸 높이에 맞춘 넓은 칸 — 장은 그림 한 장이 아니라 틀 폭에 맞춰 다시 배치된다
     <div
       // 배너 글자·배치는 화면 폭이 아니라 이 틀의 폭을 따른다(컨테이너 쿼리) —
       // 홈에서 3분의 1 폭으로 줄였을 때 큰 화면용 글자가 넘치지 않게
@@ -709,20 +704,35 @@ function BannerCarousel({ className }: { className?: string }) {
       <button
         onClick={() => goTo((current - 1 + TOTAL_SLIDES) % TOTAL_SLIDES)}
         aria-label="이전 슬라이드"
-        className="hidden [@container(min-width:640px)]:block absolute left-3 top-1/2 -translate-y-1/2 p-1.5 rounded-full bg-white/5 text-white/45 hover:bg-white/10 hover:text-white transition-all z-20 backdrop-blur-sm"
+        className={cn(
+          "hidden [@container(min-width:640px)]:block absolute left-3 top-1/2 -translate-y-1/2 p-1.5 rounded-full transition-all z-20 backdrop-blur-sm",
+          onLight
+            ? "bg-white/60 text-black/70 hover:bg-white/90 hover:text-black"
+            : "bg-white/10 text-white/60 hover:bg-white/20 hover:text-white",
+        )}
       >
         <ChevronLeft className="h-3.5 w-3.5" />
       </button>
       <button
         onClick={() => goTo((current + 1) % TOTAL_SLIDES)}
         aria-label="다음 슬라이드"
-        className="hidden [@container(min-width:640px)]:block absolute right-3 top-1/2 -translate-y-1/2 p-1.5 rounded-full bg-white/5 text-white/45 hover:bg-white/10 hover:text-white transition-all z-20 backdrop-blur-sm"
+        className={cn(
+          "hidden [@container(min-width:640px)]:block absolute right-3 top-1/2 -translate-y-1/2 p-1.5 rounded-full transition-all z-20 backdrop-blur-sm",
+          onLight
+            ? "bg-white/60 text-black/70 hover:bg-white/90 hover:text-black"
+            : "bg-white/10 text-white/60 hover:bg-white/20 hover:text-white",
+        )}
       >
         <ChevronRight className="h-3.5 w-3.5" />
       </button>
 
       {/* 닷 네비게이션 — 터치 영역 확대 (시각 6px, 터치 44px) */}
-      <div className="absolute bottom-1 left-1/2 -translate-x-1/2 flex gap-1 z-20">
+      <div
+        className={cn(
+          "absolute bottom-1 left-1/2 -translate-x-1/2 flex gap-1 z-20 rounded-full px-1.5",
+          onLight && "bg-white/45",
+        )}
+      >
         {Array.from({ length: TOTAL_SLIDES }).map((_, i) => (
           <button
             key={i}
@@ -735,8 +745,8 @@ function BannerCarousel({ className }: { className?: string }) {
               className={cn(
                 "block rounded-full transition-all duration-500",
                 i === current
-                  ? "h-1.5 w-6 bg-violet-500"
-                  : "h-1.5 w-1.5 bg-white/50",
+                  ? cn("h-1.5 w-6", onLight ? "bg-black/75" : "bg-white")
+                  : cn("h-1.5 w-1.5", onLight ? "bg-black/25" : "bg-white/45"),
               )}
             />
           </button>
