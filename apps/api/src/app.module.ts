@@ -37,6 +37,7 @@ import { TasksModule } from "./modules/tasks/tasks.module";
 import { RankingModule } from "./modules/ranking/ranking.module";
 import { DesktopModule } from "./modules/desktop/desktop.module";
 import { StreamerModule } from "./modules/streamer/streamer.module";
+import { HomeModule } from "./modules/home/home.module";
 import { PrismaModule } from "./modules/prisma/prisma.module";
 import { RedisModule } from "./modules/redis/redis.module";
 import { ShutdownModule } from "./modules/common/shutdown.module";
@@ -118,6 +119,7 @@ const projectRoot = resolve(apiRoot, "../..");
     TasksModule,
     RankingModule,
     StreamerModule,
+    HomeModule,
     DesktopModule,
   ],
   controllers: [HealthController],
