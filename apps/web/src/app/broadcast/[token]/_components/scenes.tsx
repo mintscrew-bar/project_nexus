@@ -1476,7 +1476,9 @@ function useIntroVariant() {
             ? "lobby"
             : v === "d" || v === "e" || v === "f"
               ? "loading"
-              : null,
+              : v === "g"
+                ? "bold"
+                : null,
     // f: 같은 세로 카드에 사이트 프로필(둥근 사진 · 아바타 장식 · 닉네임 글꼴 · 프로필 배경)을 그대로
     loadingArt: v === "e" ? "champion" : v === "f" ? "profile" : "avatar",
     leanScore: v === "5",
@@ -2316,6 +2318,167 @@ function IntroLoadingCard({
   );
 }
 
+/** 시안 g 카드 크기(px) — 위쪽 가는 선을 빼고 무대를 위아래로 꽉 쓴다 */
+const INTRO_BOLD_CARD = { w: 304, h: 400, gap: 18 };
+/** 오른쪽 위 · 왼쪽 아래 모서리를 비스듬히 자른 모양 */
+const INTRO_BOLD_CUT =
+  "polygon(0 0, calc(100% - 30px) 0, 100% 30px, 100% 100%, 30px 100%, 0 calc(100% - 30px))";
+
+/**
+ * 시안 g — f(세로 카드 + 사이트 프로필)를 더 과감하게.
+ * - 프로필 바탕(프로필 배경 > 카드 장식 > 흐린 프로필 사진)을 카드 전체에 깔고
+ * - 라인 아이콘을 카드 뒤에 크게 비치게 하고
+ * - 모서리를 자른 카드 둘레에 팀 색이 한쪽에서 번지는 테두리를 두른다.
+ */
+function IntroBoldCard({
+  member,
+  role,
+  color,
+  index,
+}: {
+  member?: any;
+  role: string;
+  color: string;
+  index: number;
+}) {
+  const size = INTRO_BOLD_CARD;
+  // 관리자가 추가한 꾸미기 상품의 그림 정의가 들어오면 다시 그린다
+  useCosmeticCatalog();
+  const { settings } = useBroadcastLook();
+  const cosmetics = member?.cosmetics ?? null;
+  const bannerFx = findCosmetic(cosmetics?.PROFILE_BANNER)?.liveBanner;
+  const cardFrame = findCosmetic(cosmetics?.CARD_FRAME);
+  const avatarFx = findCosmetic(cosmetics?.AVATAR_FRAME)?.avatarEffect;
+  const roleIcon = getRoleIcon(role);
+  const tier = member ? tierBadge(member.tier, member.rank) : null;
+  const preferences = introPreferences(member, role, 3);
+  const avatar = member?.avatar || "/images/placeholders/non-avatar-256.png";
+  return (
+    // 바깥 — 팀 색이 왼쪽 위에서 번져 나가는 2px 테두리(카드와 같은 모양으로 잘라 낸 바탕)
+    <div
+      className="shrink-0 p-[2px]"
+      style={{
+        width: size.w,
+        height: size.h,
+        clipPath: INTRO_BOLD_CUT,
+        background: `linear-gradient(150deg, ${color} 0%, color-mix(in srgb, ${color} 35%, transparent) 42%, rgba(255,255,255,.10) 100%)`,
+        animation: `nexus-result-rise 620ms cubic-bezier(.2,.8,.2,1) ${180 + index * 90}ms both`,
+      }}
+    >
+      <div
+        className="relative isolate h-full w-full overflow-hidden bg-[#0b0d14]"
+        style={{ clipPath: INTRO_BOLD_CUT }}
+      >
+        {/* 바탕 — 카드 전체에 */}
+        {bannerFx ? (
+          <LiveBanner code={bannerFx} />
+        ) : cardFrame?.cardVideo || cardFrame?.effect ? (
+          <div className="absolute inset-0">
+            {cardFrame.cardVideo && <LiveBanner code={cardFrame.cardVideo} />}
+            {cardFrame.effect && (
+              <CosmeticEffect code={cardFrame.effect} px={3} />
+            )}
+          </div>
+        ) : (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={avatar}
+            alt=""
+            className="absolute inset-0 h-full w-full scale-150 object-cover opacity-80 blur-2xl saturate-150"
+          />
+        )}
+        {/* 아래로 갈수록 어둡게 — 이름과 선호 챔피언이 읽히게 */}
+        <div className="absolute inset-0 bg-[linear-gradient(180deg,rgba(11,13,20,.10)_0%,rgba(11,13,20,.30)_42%,rgba(11,13,20,.93)_74%,rgba(11,13,20,.98)_100%)]" />
+        {/* 라인 아이콘을 카드 뒤에 크게 */}
+        {roleIcon && (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={roleIcon}
+            alt=""
+            className="absolute -right-10 -top-8 h-[250px] w-[250px] rotate-12 opacity-[0.10] brightness-0 invert"
+          />
+        )}
+        {/* 왼쪽 위: 라인 이름 */}
+        <span className="absolute left-4 top-3.5 z-10 flex items-center gap-1.5 drop-shadow-[0_1px_3px_rgba(0,0,0,.9)]">
+          {roleIcon && (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={roleIcon}
+              alt=""
+              className="h-[22px] w-[22px] brightness-0 invert"
+            />
+          )}
+          <span className="whitespace-nowrap text-base font-black text-white/90">
+            {LANE_KO[role] ?? ""}
+          </span>
+        </span>
+        {/* 둥근 프로필 사진(아바타 장식 포함) */}
+        <div className="absolute inset-x-0 top-[62px] flex justify-center">
+          <AvatarDecoration code={avatarFx} size={146}>
+            <div
+              className="relative h-[146px] w-[146px] overflow-hidden rounded-full bg-[#0b0d14]"
+              style={{
+                boxShadow: `0 0 0 4px #0b0d14, 0 0 0 6px color-mix(in srgb, ${color} 70%, transparent), 0 14px 34px rgba(0,0,0,.6)`,
+              }}
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={avatar} alt="" className="h-full w-full object-cover" />
+            </div>
+          </AvatarDecoration>
+        </div>
+        {/* 아래쪽 — 이름 · 티어 · 선호 챔피언 */}
+        <div className="absolute inset-x-0 bottom-0 px-4 pb-4 text-center">
+          <p className="truncate text-[32px] font-black leading-tight text-white drop-shadow-[0_2px_6px_rgba(0,0,0,.9)]">
+            <UserName
+              styleCode={cosmetics?.NAME_STYLE ?? null}
+              tint={cosmetics?.nameTint ?? null}
+            >
+              {playerDisplayName(member, settings.nameDisplay) || "미정"}
+            </UserName>
+          </p>
+          {tier && (
+            <div className="mt-0.5 flex items-center justify-center gap-1.5">
+              {tier.icon && (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={tier.icon}
+                  alt=""
+                  className="h-8 w-8 object-contain"
+                />
+              )}
+              <span
+                className="whitespace-nowrap text-lg font-black"
+                style={{ color: tier.color }}
+              >
+                {tier.text}
+              </span>
+            </div>
+          )}
+          {preferences.length > 0 && (
+            <div className="mt-2.5 flex items-end justify-center gap-2.5">
+              <span className="whitespace-nowrap pb-1 text-left text-[13px] font-black leading-tight text-white/50">
+                선호
+                <br />
+                챔피언
+              </span>
+              {preferences.map((preference: any, order: number) => (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  key={`${preference.championId}-${order}`}
+                  src={getChampionIconUrl(preference.championId)}
+                  alt=""
+                  // 1순위만 조금 크게
+                  className={`rounded-lg object-cover ${order === 0 ? "h-[66px] w-[66px]" : "h-[54px] w-[54px]"}`}
+                />
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 /** 시안 a — 가로 카드. 위쪽에 아바타 · 이름 · 티어, 아래쪽에 선호 챔피언 세 개를 크게 */
 function IntroRowCard({
   member,
@@ -2725,6 +2888,98 @@ export function MatchIntroScene({ snapshot }: { snapshot: any }) {
                 role={role}
                 color={red}
                 art={art}
+              />
+            ))}
+          </div>
+        </div>
+      </StageFrame>
+    );
+  }
+
+  if (variant.layout === "bold") {
+    // 시안 g — 위쪽 가는 선을 빼고 무대를 꽉 채운다. 위는 블루, 아래는 레드 빛이 깔리고 가운데 띠에서 맞붙는다
+    const size = INTRO_BOLD_CARD;
+    const rowWidth = size.w * 5 + size.gap * 4;
+    return (
+      <StageFrame accent={accent} showTopRule={false}>
+        {/* 팀 색 빛 — 위 절반은 블루, 아래 절반은 레드 */}
+        <div
+          className="pointer-events-none absolute inset-0"
+          style={{
+            background: `radial-gradient(ellipse 62% 46% at 50% 24%, color-mix(in srgb, ${blue} 30%, transparent), transparent 72%), radial-gradient(ellipse 62% 46% at 50% 72%, color-mix(in srgb, ${red} 28%, transparent), transparent 72%)`,
+          }}
+        />
+        <div className="relative flex h-full w-full flex-col items-center justify-center pb-32 pt-10">
+          <div className="flex" style={{ gap: size.gap }}>
+            {blueRoster.map(({ role, member }, index) => (
+              <IntroBoldCard
+                key={role}
+                member={member}
+                role={role}
+                color={blue}
+                index={index}
+              />
+            ))}
+          </div>
+          {/* 가운데 띠 — 큰 팀 이름이 VS 를 사이에 두고 맞붙는다 */}
+          <div
+            className="relative grid h-[104px] grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-10"
+            style={{ width: rowWidth }}
+          >
+            {/* 띠를 가로지르는 가는 빛줄기 */}
+            <div
+              className="pointer-events-none absolute inset-x-0 top-1/2 h-px"
+              style={{
+                background: `linear-gradient(90deg, transparent, ${blue} 22%, rgba(255,255,255,.55) 50%, ${red} 78%, transparent)`,
+                opacity: 0.45,
+              }}
+            />
+            <p
+              className="relative truncate pr-3 text-[54px] font-black italic leading-[1.2]"
+              style={{
+                color: blue,
+                textShadow: `0 0 28px color-mix(in srgb, ${blue} 55%, transparent)`,
+              }}
+            >
+              <TeamName team={match.blue} fallback="팀 미정" />
+            </p>
+            <div className="relative text-center">
+              <p
+                className="bg-clip-text px-3 text-[68px] font-black italic leading-none text-transparent"
+                style={{
+                  backgroundImage: `linear-gradient(90deg, ${blue}, #fff 50%, ${red})`,
+                }}
+              >
+                VS
+              </p>
+              <p className="mt-0.5 max-w-[560px] truncate text-base font-black text-white/55">
+                {[
+                  roomName,
+                  roundLine(match, roundLabel),
+                  series ? `${series.blue} : ${series.red}` : null,
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </p>
+            </div>
+            <p
+              className="relative truncate pr-3 text-right text-[54px] font-black italic leading-[1.2]"
+              style={{
+                color: red,
+                textShadow: `0 0 28px color-mix(in srgb, ${red} 55%, transparent)`,
+              }}
+            >
+              <TeamName team={match.red} fallback="팀 미정" />
+            </p>
+          </div>
+          <div className="flex" style={{ gap: size.gap }}>
+            {redRoster.map(({ role, member }, index) => (
+              <IntroBoldCard
+                key={role}
+                member={member}
+                role={role}
+                color={red}
+                index={index + 5}
               />
             ))}
           </div>
