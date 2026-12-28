@@ -12,8 +12,37 @@ export type BroadcastParticipantCosmetics = {
   CARD_FRAME?: string;
   AVATAR_FRAME?: string;
   NAME_STYLE?: string;
+  /** 프로필 배경 — 경기 소개의 선수 카드가 카드 바탕으로 깐다 */
+  PROFILE_BANNER?: string;
   nameTint?: unknown;
 } | null;
+
+/**
+ * 경기 소개 장면의 양 팀 선수에게 장착한 꾸미기를 붙인다(선수 카드가 사이트 프로필처럼
+ * 프로필 배경 · 카드 장식 · 아바타 장식 · 닉네임 글꼴을 그린다).
+ *
+ * 받은 경기 정보는 건드리지 않고 새로 만들어 돌려준다. 꾸미기가 없는 선수는 null 이다.
+ *
+ * @param detail matchDetail 이 만든 경기 정보(blue · red 팀에 members 가 있다)
+ * @param loadouts ShopService.getLoadouts 결과 — userId 별 장착 정보
+ */
+export function withMemberCosmetics<T extends { blue?: any; red?: any } | null>(
+  detail: T,
+  loadouts: Record<string, BroadcastParticipantCosmetics>,
+): T {
+  if (!detail) return detail;
+  const dress = (team: any) =>
+    team
+      ? {
+          ...team,
+          members: (team.members ?? []).map((member: any) => ({
+            ...member,
+            cosmetics: loadouts[member.userId] ?? null,
+          })),
+        }
+      : team;
+  return { ...detail, blue: dress(detail.blue), red: dress(detail.red) };
+}
 
 /** 주 라인 티어 — 방장이 조정한 값이면 adjustedByHost 가 켜진다 */
 export type BroadcastMainRoleTier = {

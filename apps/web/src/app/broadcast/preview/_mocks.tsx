@@ -237,7 +237,7 @@ const withLineupData = (team: any, roles: string[], scoreOffset: number) => {
     ...member,
     assignedRole: roles[index],
     lineScore: 118.5 + scoreOffset + index * 3.2,
-    // 꾸미기는 드문드문 — 로비 카드로 그리는 구성에서 카드 장식이 어떻게 보이는지 확인용
+    // 꾸미기는 드문드문 — 경기 소개의 선수 카드가 프로필 배경 · 카드 장식 · 아바타 장식 · 닉네임 글꼴을 어떻게 그리는지 확인용
     cosmetics: LINEUP_COSMETICS[(index + scoreOffset) % 5] ?? null,
     avatar: mockAvatar(member.username ?? "", index + scoreOffset),
     championPreferences: [

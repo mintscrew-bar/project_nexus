@@ -1,4 +1,7 @@
-import { toBroadcastParticipant } from "./broadcast-participant.util";
+import {
+  toBroadcastParticipant,
+  withMemberCosmetics,
+} from "./broadcast-participant.util";
 
 /** 참가자 한 줄 — 대표 라이엇 계정 하나를 단 모양 */
 const row = (riot: any, extra: Record<string, unknown> = {}) => ({
@@ -112,5 +115,42 @@ describe("toBroadcastParticipant", () => {
 
   it("방장이 없는 방에서는 아무도 방장으로 표시하지 않는다", () => {
     expect(toBroadcastParticipant(row(null), null).isHost).toBe(false);
+  });
+});
+
+describe("withMemberCosmetics", () => {
+  const detail = {
+    id: "m1",
+    blue: { id: "tA", members: [{ userId: "u1" }, { userId: "u2" }] },
+    red: { id: "tB", members: [{ userId: "u3" }] },
+  };
+
+  it("양 팀 선수에게 장착한 꾸미기를 붙이고, 없는 선수는 null 로 둔다", () => {
+    // 붙인 cosmetics 는 받은 타입에 없는 칸이라 any 로 읽는다
+    const result: any = withMemberCosmetics(detail, {
+      u1: { PROFILE_BANNER: "BN_EMBER_KNIGHT", NAME_STYLE: "NM_GOLD" },
+      u3: { AVATAR_FRAME: "AV_CROWN" },
+    });
+    expect(result.blue.members[0].cosmetics).toEqual({
+      PROFILE_BANNER: "BN_EMBER_KNIGHT",
+      NAME_STYLE: "NM_GOLD",
+    });
+    expect(result.blue.members[1].cosmetics).toBeNull();
+    expect(result.red.members[0].cosmetics).toEqual({
+      AVATAR_FRAME: "AV_CROWN",
+    });
+  });
+
+  it("받은 경기 정보는 바꾸지 않는다", () => {
+    withMemberCosmetics(detail, { u1: { CARD_FRAME: "FX_SAKURA" } });
+    expect(detail.blue.members[0]).toEqual({ userId: "u1" });
+  });
+
+  it("경기가 없거나 팀이 비어 있어도 그대로 돌려준다", () => {
+    expect(withMemberCosmetics(null, {})).toBeNull();
+    expect(withMemberCosmetics({ blue: null, red: null }, {})).toEqual({
+      blue: null,
+      red: null,
+    });
   });
 });

@@ -18,6 +18,7 @@ import type { SeriesScore } from "../match/match-series.service";
 import { ShopService } from "../medal/shop.service";
 import {
   toBroadcastParticipant,
+  withMemberCosmetics,
   type BroadcastParticipantCosmetics,
 } from "./broadcast-participant.util";
 import { LiveDraftService } from "./live-draft.service";
@@ -1171,11 +1172,23 @@ export class BroadcastService {
             )
           : null;
 
-      const detail = this.matchDetail(
+      const baseDetail = this.matchDetail(
         match,
         teamById,
         match ? seriesByMatchId.get(match.id) : null,
       );
+      // 경기 소개의 선수 카드는 사이트 프로필처럼 꾸미기(프로필 배경·카드 장식·아바타 장식·닉네임 글꼴)를 그린다.
+      // 경기 소개 장면에서만 읽는다 — 경기 중·결과 화면은 꾸미기를 쓰지 않는다.
+      const detail =
+        baseDetail && effectiveScene === "match-intro"
+          ? withMemberCosmetics(
+              baseDetail,
+              await this.participantLoadouts([
+                ...(baseDetail.blue?.members ?? []),
+                ...(baseDetail.red?.members ?? []),
+              ]),
+            )
+          : baseDetail;
       // 선수 소개(경기 소개·라인업)에 붙는 랭킹 순위·칭찬, 결과 화면의 기록 요약
       const [badges, riotResult] = detail
         ? await Promise.all([
