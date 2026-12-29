@@ -360,6 +360,8 @@ export function LobbyParticipantsList({
                 key={`empty-${i}`}
                 size={cardSize}
                 index={waitingPlayers.length + i + 1}
+                // 대기실 카드는 전적 줄을 붙여 더 길다 — 빈 자리도 같은 높이로
+                withStats
               />
             ))}
         </div>

@@ -49,9 +49,17 @@ export const PORTRAIT_GRID_COLS: Record<PortraitCardSize, string> = {
 
 /** 크기별 카드 높이 — 빈 자리 카드도 같은 높이를 쓴다 */
 export const PORTRAIT_CARD_HEIGHT: Record<PortraitCardSize, string> = {
-  lg: "h-[256px]",
+  lg: "h-[210px]",
   xs: "h-12",
 };
+/**
+ * 전적 줄(판·승률·KDA)을 붙인 세로 카드의 높이 — 210px 에 전적 줄(42px)과 간격을 더한 값.
+ *
+ * 전적 줄을 안 쓰는 화면(방송 오버레이 대기실·꾸미기 미리보기)은 210px 그대로여야 한다.
+ * 오버레이는 칸 높이를 210px 카드에 맞춰 계산하므로, 카드만 256px 로 키우면
+ * 아래 줄 자리와 겹친다(2026-12-29 실제로 겹쳤다).
+ */
+const PORTRAIT_CARD_HEIGHT_WITH_STATS = "h-[256px]";
 
 /** 세로 카드의 원형 사진 지름(px) — 아바타 장식도 이 지름에 맞춰 그린다 */
 const PORTRAIT_AVATAR_PX = 72;
@@ -133,15 +141,20 @@ function shortTier(tier?: string | null, rank?: string | null) {
 export function EmptyPortraitSlot({
   size,
   index,
+  withStats = false,
 }: {
   size: PortraitCardSize;
   index: number;
+  /** 옆의 참가자 카드가 전적 줄을 붙인 카드면 빈 자리도 그 높이에 맞춘다 */
+  withStats?: boolean;
 }) {
   return (
     <div
       className={cn(
         "flex items-center justify-center rounded-xl border border-dashed border-bg-elevated/70 text-text-tertiary",
-        PORTRAIT_CARD_HEIGHT[size],
+        size === "lg" && withStats
+          ? PORTRAIT_CARD_HEIGHT_WITH_STATS
+          : PORTRAIT_CARD_HEIGHT[size],
         size === "lg" ? "flex-col gap-1 text-xs" : "gap-1.5 text-xs",
       )}
     >
@@ -374,7 +387,12 @@ export function PortraitParticipantCard({
       className={cn(
         "group relative isolate flex min-w-0 flex-col items-center overflow-hidden rounded-xl",
         lit ? "bg-bg-tertiary" : "bg-bg-tertiary/55",
-        pick ? PICK_CARD_HEIGHT : PORTRAIT_CARD_HEIGHT.lg,
+        // 전적 줄이 있는 카드만 키운다 — 없는 카드(오버레이·미리보기)는 210px 그대로
+        pick
+          ? PICK_CARD_HEIGHT
+          : stats !== undefined
+            ? PORTRAIT_CARD_HEIGHT_WITH_STATS
+            : PORTRAIT_CARD_HEIGHT.lg,
         // 가는 안쪽 선 — 내 카드는 강조색, 준비한 카드는 초록빛. 드래프트에서는 고른 카드만 굵은 강조색
         "ring-inset",
         pick
