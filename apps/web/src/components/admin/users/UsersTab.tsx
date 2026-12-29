@@ -491,8 +491,8 @@ export function UsersTab({
             type="text"
             value={searchInput}
             onChange={(e) => setSearchInput(e.target.value)}
-            placeholder="이름/이메일 검색..."
-            className="px-3 py-1.5 rounded-lg bg-bg-tertiary border border-bg-tertiary text-text-primary text-sm w-48 focus:outline-none focus:border-accent-primary"
+            placeholder="닉네임·롤 닉·이메일 일부"
+            className="px-3 py-1.5 rounded-lg bg-bg-tertiary border border-bg-tertiary text-text-primary text-sm w-56 focus:outline-none focus:border-accent-primary"
           />
           <Button type="submit" size="sm" variant="outline">
             <Search className="h-4 w-4" />

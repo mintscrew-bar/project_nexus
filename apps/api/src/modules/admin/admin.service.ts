@@ -373,6 +373,34 @@ export class AdminService {
     return isTestBotUserUtil(user);
   }
 
+  /**
+   * 메일 주소에 검색어가 들어간 유저 id — 관리자 유저 검색의 부분 일치용.
+   *
+   * 메일은 암호문(emailEncrypted)으로만 남아 있어 DB 에서 부분 일치를 걸 수 없다.
+   * 그래서 암호문을 메모리에서 풀어 대조한다. 푼 주소는 여기 밖으로 내보내지 않고 id 만 돌려준다.
+   * 유저 수가 천 명 안팎이라 한 번에 훑어도 가볍다 — 수만 명으로 늘면 다른 방법(색인용 조각 해시)이 필요하다.
+   * 한 글자 검색은 거의 전원이 걸려 의미가 없으므로 두 글자부터 본다.
+   */
+  private async findUserIdsByEmailPart(search: string): Promise<string[]> {
+    const needle = search.trim().toLowerCase();
+    if (needle.length < 2) return [];
+    const rows = await this.prisma.user.findMany({
+      where: { emailEncrypted: { not: null } },
+      select: { id: true, emailEncrypted: true },
+    });
+    const ids: string[] = [];
+    for (const row of rows) {
+      if (!row.emailEncrypted) continue;
+      try {
+        if (decryptSensitive(row.emailEncrypted).toLowerCase().includes(needle))
+          ids.push(row.id);
+      } catch {
+        // 풀리지 않는 암호문(키가 바뀐 옛 값 등)은 건너뛴다 — 검색 전체를 실패시키지 않는다
+      }
+    }
+    return ids;
+  }
+
   async getUsers(params: {
     page: number;
     limit: number;
@@ -389,7 +417,9 @@ export class AdminService {
       | "hidden-riot";
     presence?: "online" | "offline" | "away";
   }) {
-    const { page, search } = params;
+    const { page } = params;
+    // 앞뒤 공백만 있는 검색어는 검색하지 않은 것으로 본다
+    const search = params.search?.trim() || undefined;
     const limit = clampLimit(params.limit);
     const skip = (page - 1) * limit;
     const kind = params.kind ?? "users";
@@ -437,13 +467,36 @@ export class AdminService {
     }
 
     if (search) {
-      const emailLookupHash = sensitiveLookup(search);
-      filters.push({
-        OR: [
-          { username: { contains: search, mode: "insensitive" as const } },
-          { emailLookupHash },
-        ],
-      });
+      // 검색은 폭넓게(운영자 요청 2026-12-29) — 일부만 적어도 걸리는 건 전부 나열한다.
+      // 사이트 닉네임·롤 닉네임·방송 채널 이름은 DB 가 부분 일치로 찾고,
+      // 메일은 암호문이라 DB 가 못 찾으므로 아래에서 풀어서 대조한 id 를 넘긴다.
+      const contains = { contains: search, mode: "insensitive" as const };
+      // "닉네임#태그" 로 적으면 닉네임과 태그를 나눠 함께 맞춘다
+      const hashAt = search.indexOf("#");
+      const riotName = hashAt >= 0 ? search.slice(0, hashAt).trim() : "";
+      const riotTag = hashAt >= 0 ? search.slice(hashAt + 1).trim() : "";
+      const emailUserIds = await this.findUserIdsByEmailPart(search);
+      const or: Prisma.UserWhereInput[] = [
+        { username: contains },
+        { riotAccounts: { some: { gameName: contains } } },
+        { streamerProfiles: { some: { channelName: contains } } },
+        // 메일 전체를 정확히 적은 경우 — 조회용 해시로 바로 찾는다
+        { emailLookupHash: sensitiveLookup(search) },
+      ];
+      if (riotName) {
+        or.push({
+          riotAccounts: {
+            some: {
+              gameName: { contains: riotName, mode: "insensitive" },
+              ...(riotTag
+                ? { tagLine: { startsWith: riotTag, mode: "insensitive" } }
+                : {}),
+            },
+          },
+        });
+      }
+      if (emailUserIds.length > 0) or.push({ id: { in: emailUserIds } });
+      filters.push({ OR: or });
     }
 
     const where: Prisma.UserWhereInput =

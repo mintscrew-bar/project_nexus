@@ -290,3 +290,82 @@ describe("AdminService.getUsers — 롤 계정 숨김 필터", () => {
     });
   });
 });
+
+describe("AdminService.getUsers — 폭넓은 검색", () => {
+  const OLD_ENV = { ...process.env };
+  beforeAll(() => {
+    // 암호화·조회 해시 키(32바이트) — 테스트 전용 값
+    process.env.DATA_ENCRYPTION_KEY = Buffer.alloc(32, 1).toString("base64");
+    process.env.DATA_LOOKUP_HMAC_KEY = Buffer.alloc(32, 2).toString("base64");
+  });
+  afterAll(() => {
+    process.env = OLD_ENV;
+  });
+
+  /** 메일 대조용 조회(select 에 emailEncrypted 만)와 목록 조회를 갈라 돌려주는 가짜 DB */
+  async function run(search: string, emails: Record<string, string> = {}) {
+    const { encryptSensitive } =
+      await import("../../common/security/data-protection");
+    const emailRows = Object.entries(emails).map(([id, email]) => ({
+      id,
+      emailEncrypted:
+        email === "깨진값" ? "enc:v1.x.y.z" : encryptSensitive(email),
+    }));
+    const prisma: any = {
+      user: {
+        findMany: jest.fn(({ where }: any) =>
+          Promise.resolve(where?.emailEncrypted ? emailRows : []),
+        ),
+        count: jest.fn().mockResolvedValue(0),
+      },
+    };
+    const service = makeAdminService({ prisma });
+    await service.getUsers({ page: 1, limit: 20, search });
+    const listCall = prisma.user.findMany.mock.calls.find(
+      ([arg]: any) => !arg.where?.emailEncrypted,
+    );
+    const and = listCall[0].where.AND ?? [];
+    return and.find((f: any) => Array.isArray(f.OR))?.OR as any[] | undefined;
+  }
+
+  it("닉네임·롤 닉네임·방송 채널 이름을 부분 일치로 찾는다", async () => {
+    const or = await run("voice");
+    const contains = { contains: "voice", mode: "insensitive" };
+    expect(or).toContainEqual({ username: contains });
+    expect(or).toContainEqual({
+      riotAccounts: { some: { gameName: contains } },
+    });
+    expect(or).toContainEqual({
+      streamerProfiles: { some: { channelName: contains } },
+    });
+  });
+
+  it("메일은 일부만 적어도 걸린 사람 id 로 찾는다(대소문자 무시)", async () => {
+    const or = await run("VOICE08", {
+      u1: "voice08977@example.com",
+      u2: "other@example.com",
+    });
+    expect(or).toContainEqual({ id: { in: ["u1"] } });
+  });
+
+  it("풀리지 않는 암호문이 섞여 있어도 검색은 계속된다", async () => {
+    const or = await run("voice", { u1: "깨진값", u2: "voice@example.com" });
+    expect(or).toContainEqual({ id: { in: ["u2"] } });
+  });
+
+  it("닉네임#태그 로 적으면 닉네임과 태그를 함께 맞춘다", async () => {
+    const or = await run("Hide on bush#KR");
+    expect(or).toContainEqual({
+      riotAccounts: {
+        some: {
+          gameName: { contains: "Hide on bush", mode: "insensitive" },
+          tagLine: { startsWith: "KR", mode: "insensitive" },
+        },
+      },
+    });
+  });
+
+  it("공백뿐인 검색어는 검색 조건을 걸지 않는다", async () => {
+    expect(await run("   ")).toBeUndefined();
+  });
+});
