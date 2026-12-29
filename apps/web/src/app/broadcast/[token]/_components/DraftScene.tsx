@@ -42,9 +42,18 @@ const POSITION_KO: Record<string, string> = {
 const championKey = (id: number | null) =>
   id ? (CHAMPION_ID_TO_KEY[id] ?? null) : null;
 
+/**
+ * 스플래시 파일 이름이 챔피언 키와 다른 챔피언.
+ * 라이엇 CDN 은 피들스틱만 그림 파일을 `FiddleSticks` 로 둔다 — 키(`Fiddlesticks`) 그대로 부르면 403 이라
+ * 픽 칸이 비었다(2026-12-29 전 챔피언 173개를 불러 확인, 나머지는 키 그대로 열린다).
+ */
+const SPLASH_FILE_KEY: Record<string, string> = {
+  Fiddlesticks: "FiddleSticks",
+};
+
 /** 챔피언 가운데 맞춤 스플래시 — 버전 없는 주소라 패치가 지나도 그대로 쓴다 */
 const splashUrl = (key: string) =>
-  `https://ddragon.leagueoflegends.com/cdn/img/champion/centered/${key}_0.jpg`;
+  `https://ddragon.leagueoflegends.com/cdn/img/champion/centered/${SPLASH_FILE_KEY[key] ?? key}_0.jpg`;
 
 /** 받은 시각부터 스스로 줄어드는 남은 시간(초) */
 function useCountdown(timeLeftMs: number, receivedAt: number) {
@@ -214,20 +223,46 @@ function PlayerRow({
       }}
     >
       {shownKey && (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img
-          key={shownKey}
-          src={splashUrl(shownKey)}
-          alt=""
-          className="absolute inset-0 h-full w-full object-cover"
-          style={{
-            objectPosition: "center 22%",
-            opacity: hovering ? 0.35 : 1,
-            filter: hovering ? "grayscale(0.6)" : undefined,
-            // 레드는 그림을 좌우로 뒤집어 가운데를 보게
-            transform: red ? "scaleX(-1)" : undefined,
-          }}
-        />
+        <>
+          {/*
+            밑그림 — 우리 서버에 있는 챔피언 아이콘.
+            스플래시는 라이엇 CDN 에서 그때그때 받아 오는 큰 그림(장당 100KB 안팎)이라, 받는 동안이나
+            받기에 실패하면 칸이 검게 비어 픽이 안 뜬 것처럼 보였다. 아이콘은 이미 받아 둔 작은 그림이라
+            바로 뜨고, 스플래시가 다 받아지면 그 위를 덮는다.
+          */}
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            key={`icon-${shownKey}`}
+            src={getChampionIconUrl(shownKey)}
+            alt=""
+            className="absolute inset-0 h-full w-full object-cover"
+            style={{
+              // 작은 그림을 넓은 칸에 늘리므로 살짝 흐려 계단을 가린다(누구인지는 알아볼 만큼만)
+              opacity: hovering ? 0.35 : 1,
+              filter: hovering ? "grayscale(0.6) blur(2px)" : "blur(2px)",
+              transform: red ? "scaleX(-1.06) scaleY(1.06)" : "scale(1.06)",
+            }}
+          />
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            key={shownKey}
+            src={splashUrl(shownKey)}
+            alt=""
+            className="absolute inset-0 h-full w-full object-cover"
+            style={{
+              objectPosition: "center 22%",
+              // 고르는 중에는 밑그림이 이미 어두워져 있다 — 스플래시까지 반투명이면 둘이 겹쳐 비치므로
+              // 투명도 대신 밝기로 어둡게 해 밑그림을 완전히 덮는다
+              filter: hovering ? "grayscale(0.6) brightness(0.35)" : undefined,
+              // 레드는 그림을 좌우로 뒤집어 가운데를 보게
+              transform: red ? "scaleX(-1)" : undefined,
+            }}
+            // 받기에 실패하면 깨진 그림 자리를 남기지 않고 밑그림이 그대로 보이게 한다
+            onError={(e) => {
+              e.currentTarget.style.display = "none";
+            }}
+          />
+        </>
       )}
       {/* 이름이 읽히게 바깥쪽을 어둡게 — 글자가 없는 「숨김」에서는 그림을 가리지 않는다 */}
       {name !== null && (
