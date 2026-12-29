@@ -12,7 +12,7 @@ export type HomeBannerData = {
   /** 클랜 수와 그 가운데 모집 중인 곳 */
   clans: number;
   recruitingClans: number;
-  /** 인증 스트리머 — 관리자를 뺀 전체 인원과, 배너에 세울 앞쪽 몇 명 */
+  /** 인증 스트리머 — 운영용 계정(내전을 안 여는 관리자)을 뺀 전체 인원과, 배너에 세울 앞쪽 몇 명 */
   streamerCount: number;
   streamers: BannerStreamer[];
 };

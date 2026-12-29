@@ -52,16 +52,29 @@ describe("pickBannerStreamers", () => {
     ]);
   });
 
-  it("관리자 계정은 줄에서도 인원 수에서도 뺀다", () => {
+  it("내전을 열지 않은 관리자 계정은 줄에서도 인원 수에서도 뺀다", () => {
     const result = pickBannerStreamers(
       [
-        channel("admin", { role: "ADMIN" }),
+        channel("ops", { role: "ADMIN", followerCount: 9000 }),
         channel("a"),
         channel("mod", { role: "MODERATOR" }),
       ],
-      new Map([["admin", 99]]),
+      new Map(),
     );
     expect(result.streamers.map((s) => s.userId).sort()).toEqual(["a", "mod"]);
+    expect(result.total).toBe(2);
+  });
+
+  it("관리자 권한이 있어도 내전을 연 스트리머는 세운다", () => {
+    const result = pickBannerStreamers(
+      [
+        channel("ops", { role: "ADMIN" }),
+        channel("host", { role: "ADMIN" }),
+        channel("a"),
+      ],
+      new Map([["host", 28]]),
+    );
+    expect(result.streamers.map((s) => s.userId)).toEqual(["host", "a"]);
     expect(result.total).toBe(2);
   });
 

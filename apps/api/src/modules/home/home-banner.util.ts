@@ -2,7 +2,10 @@
  * 홈 배너의 「이미 함께하는 스트리머」 줄을 고르는 규칙.
  * (서비스에서 떼어 둔 이유: 프리즈마 없이 단위 테스트로 순서를 확인하려고)
  *
- * - 관리자 계정은 뺀다(운영자 결정 2026-12-28 — 관리자가 스트리머 줄에 서면 자기 홍보처럼 보인다).
+ * - 최근에 내전을 한 판도 열지 않은 관리자 계정은 뺀다(운영자 결정 2026-12-28).
+ *   관리자 권한이 있어도 실제로 내전 방송을 하는 스트리머는 세운다 — 처음에는 관리자 권한이면
+ *   모두 뺐는데, 관리자 권한을 가진 스트리머까지 줄에서 사라졌다. 빼려던 것은 방송 채널만
+ *   연결해 둔 운영용 계정이다.
  * - 순서는 「자주 쓰는 순」: 최근에 연 내전 경기 수가 많은 사람이 앞.
  *   같으면 팔로워가 많은 사람, 그래도 같으면 먼저 인증한 사람.
  */
@@ -32,9 +35,9 @@ export const BANNER_STREAMER_MAX = 6;
 /**
  * 채널 목록을 사람 단위로 묶어 배너에 세울 순서로 돌려준다.
  *
- * @param channels 인증된 활성 채널(관리자 포함 — 여기서 걸러 낸다)
+ * @param channels 인증된 활성 채널(운영용 관리자 계정 포함 — 여기서 걸러 낸다)
  * @param hostedByUser 사람별 최근에 연 내전 경기 수
- * @returns streamers — 앞에서부터 최대 BANNER_STREAMER_MAX 명, total — 관리자를 뺀 전체 인원
+ * @returns streamers — 앞에서부터 최대 BANNER_STREAMER_MAX 명, total — 운영용 계정을 뺀 전체 인원
  */
 export function pickBannerStreamers(
   channels: BannerStreamerChannel[],
@@ -43,7 +46,8 @@ export function pickBannerStreamers(
   // 사람 단위로 묶는다 — 채널이 여럿이면 팔로워가 많은 채널을 대표로
   const byUser = new Map<string, BannerStreamerChannel>();
   for (const channel of channels) {
-    if (channel.role === "ADMIN") continue;
+    // 운영용 계정 — 관리자 권한이면서 최근에 연 내전이 없다
+    if (channel.role === "ADMIN" && !hostedByUser.get(channel.userId)) continue;
     const kept = byUser.get(channel.userId);
     if (!kept || (channel.followerCount ?? 0) > (kept.followerCount ?? 0)) {
       byUser.set(channel.userId, channel);
