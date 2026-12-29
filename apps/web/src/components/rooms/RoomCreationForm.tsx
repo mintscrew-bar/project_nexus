@@ -17,6 +17,7 @@ import {
   Eye,
   EyeOff,
   DoorOpen,
+  Coins,
   Radio,
   Check,
 } from "lucide-react";
@@ -185,6 +186,8 @@ export function RoomCreationForm({
   const [allowSpectators, setAllowSpectators] = useState(true);
   // 기본은 꺼짐 — 방장이 나가면 지금처럼 다음 참가자에게 방장을 넘긴다.
   const [closeOnHostLeave, setCloseOnHostLeave] = useState(false);
+  // 진영 결정 방식 — 끄면 가위바위보, 켜면 방장·운영자가 동전을 던진다(롤 방에서만)
+  const [coinFlipSide, setCoinFlipSide] = useState(false);
   // 스트리머 모드 — 켜면 경기 승패를 방장(스트리머)만 보고한다
   const [streamerMode, setStreamerMode] = useState(false);
   const [hostAsSpectator, setHostAsSpectator] = useState(false);
@@ -287,6 +290,7 @@ export function RoomCreationForm({
       password: isPrivate ? password : undefined,
       allowSpectators: allowSpectators,
       closeOnHostLeave,
+      coinFlipSide: gameTitle === "LOL" && coinFlipSide,
       streamerMode: canUseStreamerMode && streamerMode,
       hostAsSpectator,
       discordGuildId: selectedDiscordGuildId || undefined,
@@ -869,6 +873,26 @@ export function RoomCreationForm({
                   checked={closeOnHostLeave}
                   onChange={setCloseOnHostLeave}
                 />
+                {/* 진영 결정 방식 — 진영이 있는 롤 방에서만 보인다 */}
+                {gameTitle === "LOL" && (
+                  <OptionToggle
+                    id="coin-flip-side-label"
+                    icon={
+                      <Coins
+                        className={cn(
+                          "h-5 w-5 shrink-0",
+                          coinFlipSide
+                            ? "text-accent-gold"
+                            : "text-text-secondary",
+                        )}
+                      />
+                    }
+                    title="동전으로 진영 결정"
+                    description="끄면 팀장 가위바위보, 켜면 방장이 동전을 던집니다"
+                    checked={coinFlipSide}
+                    onChange={setCoinFlipSide}
+                  />
+                )}
                 {/* 스트리머 모드 — 인증된 스트리머의 롤 방에서만 보인다 */}
                 {canUseStreamerMode && (
                   <OptionToggle
@@ -918,6 +942,7 @@ export function RoomCreationForm({
               </span>
               {allowSpectators ? ", 관전 허용" : ", 관전 비허용"}
               {closeOnHostLeave && ", 방장 퇴장 시 해산"}
+              {gameTitle === "LOL" && coinFlipSide && ", 동전으로 진영 결정"}
               {canUseStreamerMode && streamerMode && ", 스트리머 모드"}
               {hostAsSpectator ? ", 운영자 방장" : ", 선수 방장"}
               {", "}

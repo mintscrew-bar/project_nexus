@@ -1,3 +1,4 @@
+import { randomInt } from "crypto";
 import { RedisService } from "../redis/redis.service";
 import { guardAction } from "../../common/utils/chat-rate-limit";
 import { wsPayload, f } from "../../common/ws/ws-payload.pipe";
@@ -99,6 +100,37 @@ export function deserializeRps(raw: string): RpsState | null {
   }
 }
 
+// ── 동전 던지기 진영 결정 (2026-12-29) ──
+// 방 설정(coinFlipSide)이 켜진 방은 가위바위보 대신 방장·운영자가 동전을 던진다.
+// 동전 결과가 곧 진영이다 — 이긴 쪽이 고르는 단계가 없다.
+
+/** 동전이 도는 연출 시간. 이만큼 지난 뒤에 경기를 시작해 화면이 결과를 보여 줄 틈을 준다 */
+export const COIN_FLIP_ANIM_MS = 4000;
+/** 던진 결과를 들고 있는 시간 — 그 사이 들어온 사람에게도 같은 결과를 보여 주고, 다시 던지지 못하게 한다 */
+const COIN_FLIP_HOLD_MS = 10 * 60_000;
+
+export interface CoinFlipResult {
+  matchId: string;
+  teamAId: string;
+  teamBId: string;
+  blueSideTeamId: string;
+  redSideTeamId: string;
+  /** 연출 길이(ms) — 화면이 서버와 같은 박자로 돌게 */
+  durationMs: number;
+}
+
+/**
+ * 동전 결과 → 블루 진영 팀. `roll` 은 0 또는 1(앞·뒤).
+ * 따로 뺀 건 확률 로직을 소켓 없이 확인하려고.
+ */
+export function coinBlueTeam(
+  teamAId: string,
+  teamBId: string,
+  roll: number,
+): string {
+  return roll === 0 ? teamAId : teamBId;
+}
+
 // 양 팀장 준비 완료 대기 상태
 interface RpsReadyEntry {
   captainAId: string;
@@ -135,6 +167,11 @@ export class MatchGateway implements OnGatewayConnection, OnGatewayDisconnect {
   private readonly RPS_THROW_TIMEOUT = 30000; // 팀장 미제출 시 자동 랜덤
   private readonly RPS_SIDE_TIMEOUT = 30000; // 진영 미선택 시 자동 랜덤
   private readonly startingMatches = new Set<string>();
+  // 동전 던지기 결과(인메모리). 진영 자체는 DB 에 저장되고, 이건 연출·재입장·다시 던지기 방지용이다.
+  private readonly coinFlips = new Map<
+    string,
+    CoinFlipResult & { at: number }
+  >();
   // 양 팀장 준비 완료 대기 (RPS 시작 전). 저장하지 않는다 — 준비는 다시 누르면 되고 봇은 자동 준비된다.
   private readonly rpsReadyStates = new Map<string, RpsReadyEntry>();
   // 같은 매치를 동시에 복원하지 않게 진행 중인 복원을 공유한다
@@ -240,10 +277,30 @@ export class MatchGateway implements OnGatewayConnection, OnGatewayDisconnect {
         client.emit("rps:state", this.rpsStatePayload(rps));
       }
 
+      // 방금 던진 동전이 있으면 이 클라이언트에도 같은 결과를(이미 지난 시간만큼 연출을 건너뛰게)
+      const coin = this.coinFlips.get(data.matchId);
+      if (coin) {
+        const { at, ...result } = coin;
+        client.emit("coin:result", { ...result, elapsedMs: Date.now() - at });
+      }
+
       // 방송(read-only) 연결은 RPS 준비/시작 같은 부작용을 트리거하지 않는다.
       if (!client.isBroadcast && match.status === "PENDING" && !rps) {
         const ctx = await this.matchService.getRpsContext(data.matchId);
-        if (ctx.captainAId && ctx.captainBId && ctx.teamAId && ctx.teamBId) {
+        if (ctx.coinFlipSide) {
+          // 동전 방 — 팀장 준비 절차가 없다. 화면이 「동전 던지기」 버튼을 띄우게 방식만 알린다.
+          client.emit("coin:mode", {
+            matchId: data.matchId,
+            hostId: ctx.hostId,
+            // 다전제 2세트부터는 동전 없이 직전 세트와 진영을 바꿔 바로 시작한다
+            autoSideSwap: ctx.autoSideSwap,
+          });
+        } else if (
+          ctx.captainAId &&
+          ctx.captainBId &&
+          ctx.teamAId &&
+          ctx.teamBId
+        ) {
           const entry = this.ensureRpsReadyEntry(data.matchId, ctx);
           this.emitRpsReadyState(data.matchId, entry);
 
@@ -824,6 +881,12 @@ export class MatchGateway implements OnGatewayConnection, OnGatewayDisconnect {
       if (ctx.status !== "PENDING") {
         return { success: false, error: "이미 시작된 매치입니다." };
       }
+      if (ctx.coinFlipSide) {
+        return {
+          success: false,
+          error: "이 방은 방장이 동전을 던져 진영을 정합니다.",
+        };
+      }
       if (!ctx.captainAId || !ctx.captainBId || !ctx.teamAId || !ctx.teamBId) {
         return { success: false, error: "양 팀 팀장이 확정돼야 합니다." };
       }
@@ -890,6 +953,12 @@ export class MatchGateway implements OnGatewayConnection, OnGatewayDisconnect {
       if (ctx.status !== "PENDING") {
         return { success: false, error: "이미 시작된 매치입니다." };
       }
+      if (ctx.coinFlipSide) {
+        return {
+          success: false,
+          error: "이 방은 동전 던지기로 진영을 정합니다.",
+        };
+      }
       if (!ctx.teamAId || !ctx.teamBId || !ctx.captainAId || !ctx.captainBId) {
         return { success: false, error: "양 팀과 팀장이 확정돼야 합니다." };
       }
@@ -901,6 +970,158 @@ export class MatchGateway implements OnGatewayConnection, OnGatewayDisconnect {
       return {
         success: false,
         error: error?.message || "가위바위보 시작 실패",
+      };
+    }
+  }
+
+  // ========================================
+  // 동전 던지기 진영 결정
+  // ========================================
+
+  /** 방송 오버레이(bracket:방)에도 동전 결과를 보낸다 — 오버레이는 match:매치 를 구독하지 않는다 */
+  private async relayCoinToBroadcast(result: CoinFlipResult) {
+    const match = await this.matchService
+      .findById(result.matchId)
+      .catch(() => null);
+    if (!match?.roomId) return;
+    const room = this.server.to(`bracket:${match.roomId}`);
+    room.emit("broadcast-coin", result);
+    // 참가자 화면은 경기 창을 열어 동전을 보게 한다(가위바위보 소집과 같은 신호)
+    room.emit("rps:invite", { matchId: result.matchId });
+  }
+
+  /** 동전 연출이 끝난 뒤 경기를 시작한다. 실패하면 결과는 그대로 두고 다시 시작할 수 있게 알린다 */
+  private async startAfterCoin(
+    matchId: string,
+    hostId: string,
+    waitMs: number,
+  ) {
+    try {
+      if (waitMs > 0) {
+        await new Promise((resolve) => setTimeout(resolve, waitMs));
+      }
+      const result = await this.matchService.startMatch(hostId, matchId);
+      await this.emitMatchStarted(matchId, {
+        tournamentCode: result?.tournamentCode ?? undefined,
+      });
+    } catch (error: any) {
+      // 진영은 이미 저장됐다 — 버튼을 다시 누르면 같은 진영으로 시작만 다시 시도한다
+      this.server.to(`match:${matchId}`).emit("coin:error", {
+        matchId,
+        error:
+          error?.message ||
+          "경기를 시작하지 못했습니다. 버튼을 다시 눌러 주세요.",
+      });
+    } finally {
+      this.startingMatches.delete(matchId);
+    }
+  }
+
+  /**
+   * 방장·운영자가 동전을 던진다 → 블루·레드가 곧바로 정해지고, 연출 뒤 경기가 시작된다.
+   * 다전제 2세트부터는 동전 없이 직전 세트와 진영을 바꿔 바로 시작한다(가위바위보 방과 같은 규칙).
+   */
+  @SubscribeMessage("coin:flip")
+  async handleCoinFlip(
+    @ConnectedSocket() client: AuthenticatedSocket,
+    @MessageBody(wsPayload({ matchId: f.id() })) data: { matchId: string },
+  ) {
+    const limited = await guardAction(
+      this.redisService,
+      "rps",
+      client.userId ?? client.id,
+    );
+    if (limited) return { success: false, error: limited };
+
+    try {
+      if (!client.userId || client.isBroadcast) {
+        return { success: false, error: "로그인이 필요합니다." };
+      }
+      const ctx = await this.matchService.getRpsContext(data.matchId);
+      if (!ctx.coinFlipSide) {
+        return {
+          success: false,
+          error: "이 방은 가위바위보로 진영을 정합니다.",
+        };
+      }
+      if (ctx.status !== "PENDING") {
+        return { success: false, error: "이미 시작된 매치입니다." };
+      }
+      if (!ctx.teamAId || !ctx.teamBId) {
+        return { success: false, error: "양 팀이 확정돼야 합니다." };
+      }
+      if (!ctx.hostId) {
+        return { success: false, error: "방장을 찾을 수 없습니다." };
+      }
+      const allowed =
+        client.userId === ctx.hostId ||
+        (await this.matchService.isStaffUser(client.userId));
+      if (!allowed) {
+        return {
+          success: false,
+          error: "방장이나 운영자만 동전을 던질 수 있습니다.",
+        };
+      }
+      // 연출·시작 처리 중에 또 누른 경우
+      if (this.startingMatches.has(data.matchId)) {
+        return { success: false, error: "이미 동전을 던졌습니다." };
+      }
+
+      // 다전제 2세트 이후 — 동전 없이 진영 교대 후 바로 시작(doRpsStart 가 처리)
+      if (ctx.autoSideSwap) {
+        await this.doRpsStart(data.matchId, ctx);
+        return { success: true, swapped: true };
+      }
+
+      // 이미 던진 판(시작만 실패했던 경우) — 다시 던지지 않고 같은 진영으로 시작만 다시 한다
+      const held = this.coinFlips.get(data.matchId);
+      if (held && Date.now() - held.at < COIN_FLIP_HOLD_MS) {
+        this.startingMatches.add(data.matchId);
+        void this.startAfterCoin(data.matchId, ctx.hostId, 0);
+        return { success: true, retried: true };
+      }
+
+      this.startingMatches.add(data.matchId);
+      let result: CoinFlipResult;
+      try {
+        const blueSideTeamId = coinBlueTeam(
+          ctx.teamAId,
+          ctx.teamBId,
+          randomInt(2),
+        );
+        await this.matchService.setBlueSide(data.matchId, blueSideTeamId);
+        result = {
+          matchId: data.matchId,
+          teamAId: ctx.teamAId,
+          teamBId: ctx.teamBId,
+          blueSideTeamId,
+          redSideTeamId:
+            blueSideTeamId === ctx.teamAId ? ctx.teamBId : ctx.teamAId,
+          durationMs: COIN_FLIP_ANIM_MS,
+        };
+      } catch (error) {
+        this.startingMatches.delete(data.matchId);
+        throw error;
+      }
+
+      this.coinFlips.set(data.matchId, { ...result, at: Date.now() });
+      // 오래 들고 있지 않는다(끝없이 쌓이지 않게)
+      setTimeout(
+        () => this.coinFlips.delete(data.matchId),
+        COIN_FLIP_HOLD_MS,
+      ).unref?.();
+
+      this.server
+        .to(`match:${data.matchId}`)
+        .emit("coin:result", { ...result, elapsedMs: 0 });
+      void this.relayCoinToBroadcast(result);
+      // 응답은 바로 돌려주고(버튼이 4초 동안 멈춰 보이지 않게) 시작은 연출 뒤에 한다
+      void this.startAfterCoin(data.matchId, ctx.hostId, COIN_FLIP_ANIM_MS);
+      return { success: true };
+    } catch (error: any) {
+      return {
+        success: false,
+        error: error?.message || "동전 던지기에 실패했습니다.",
       };
     }
   }

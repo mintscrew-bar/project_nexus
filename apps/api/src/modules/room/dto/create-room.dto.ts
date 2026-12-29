@@ -79,6 +79,12 @@ export class CreateRoomDto {
   @IsBoolean()
   closeOnHostLeave?: boolean;
 
+  /** 진영을 동전 던지기로 정한다(끄면 가위바위보). */
+  @IsOptional()
+  @KeepRaw()
+  @IsBoolean()
+  coinFlipSide?: boolean;
+
   /**
    * 스트리머 모드 — 경기 승패를 방장(스트리머)만 보고한다.
    * 인증된 스트리머가 아니면 방 생성 단계에서 거절한다(room.service).

@@ -876,6 +876,9 @@ export const matchSocketHelpers = {
     emitMatchWithAck("rps:start", { matchId }),
   rpsCaptainReady: (matchId: string): Promise<any> =>
     emitMatchWithAck("rps:captain-ready", { matchId }),
+  /** 동전 던지기(방 설정에서 켠 방) — 방장·운영자만. 서버가 던지고 결과를 모두에게 보낸다 */
+  coinFlip: (matchId: string): Promise<any> =>
+    emitMatchWithAck("coin:flip", { matchId }),
   rpsSubmit: (
     matchId: string,
     hand: "rock" | "paper" | "scissors",

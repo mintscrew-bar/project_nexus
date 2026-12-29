@@ -1333,6 +1333,10 @@ export default function TournamentLobbyPage() {
     ...(room.streamerMode
       ? [{ label: "결과 입력", value: "방장만 (스트리머 모드)" }]
       : []),
+    // 동전 방은 팀장 가위바위보가 없다 — 진영이 어떻게 정해지는지 미리 알린다
+    ...(room.coinFlipSide
+      ? [{ label: "진영 결정", value: "동전 던지기 (방장)" }]
+      : []),
   ];
 
   /* ─── Chat Panel ─── */

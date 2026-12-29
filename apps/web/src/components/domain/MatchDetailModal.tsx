@@ -4,13 +4,14 @@ import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/Alert';
 import { Badge } from '@/components/ui/Badge';
-import { Loader2, Swords, Trophy, Copy, ShieldCheck, AlertCircle, Sword } from 'lucide-react';
+import { Loader2, Swords, Trophy, Copy, ShieldCheck, AlertCircle, Sword, Coins } from 'lucide-react';
 import { Match, SideTag, getTeamDisplayName, getTeamSide } from './BracketView';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useAuthStore } from '@/stores/auth-store';
 import { matchApi } from '@/lib/api-client';
 import { connectMatchSocket, matchSocketHelpers } from '@/lib/socket-client';
 import { MatchRpsFlow, type RpsStateData, type RpsRevealData, type RpsHand } from './MatchRpsFlow';
+import { MatchCoinFlip, useCoinLanded, type CoinFlipData } from './MatchCoinFlip';
 import { ChampionIcon, PositionIcon, POSITION_LABELS } from '@/app/[game]/tournaments/[id]/lobby/_components/icons';
 import { TierBadge } from '@/components/domain/TierBadge';
 import { PlayerHoverCard } from '@/components/domain/PlayerHoverCard';
@@ -115,6 +116,12 @@ function MatchDetailModalInner({
     captainBIsBot?: boolean;
   } | null>(null);
 
+  // 동전 던지기 방(방 설정) — 서버가 join-match 때 알려 준다. 팀장 준비 대신 「동전 던지기」 버튼을 띄운다.
+  const [coinMode, setCoinMode] = useState<{ autoSideSwap: boolean } | null>(null);
+  // 던진 결과 — 경기가 시작된 뒤에도 남겨 누가 어느 진영인지 보이게 한다
+  const [coin, setCoin] = useState<CoinFlipData | null>(null);
+  const coinLandedNow = useCoinLanded(coin);
+
   // 모달이 PENDING 매치에 열려 있는 동안 /match 룸에 합류해 가위바위보 이벤트 수신
   useEffect(() => {
     if (!isOpen || !match?.id) return;
@@ -146,11 +153,38 @@ function MatchDetailModalInner({
     const onReadyState = (data: any) => {
       if (data?.matchId === matchId) setRpsReadyState(data);
     };
+    const onCoinMode = (data: any) => {
+      if (data?.matchId === matchId) setCoinMode({ autoSideSwap: !!data.autoSideSwap });
+    };
+    const onCoinResult = (data: any) => {
+      if (data?.matchId !== matchId || !data.blueSideTeamId) return;
+      // 같은 결과가 다시 오면(재접속) 연출을 처음부터 돌리지 않는다
+      setCoin((prev) =>
+        prev?.blueSideTeamId === data.blueSideTeamId
+          ? prev
+          : {
+              teamAId: data.teamAId,
+              teamBId: data.teamBId,
+              blueSideTeamId: data.blueSideTeamId,
+              redSideTeamId: data.redSideTeamId,
+              durationMs: Number(data.durationMs) || 0,
+              elapsedMs: Number(data.elapsedMs) || 0,
+              receivedAt: Date.now(),
+            },
+      );
+    };
     socket.on('rps:state', onState);
     socket.on('rps:reveal', onReveal);
     socket.on('rps:error', onError);
     socket.on('rps:ready-state', onReadyState);
+    socket.on('coin:mode', onCoinMode);
+    socket.on('coin:result', onCoinResult);
+    // 동전 뒤 경기 시작 실패 — 가위바위보 오류와 같은 자리에 잠깐 띄운다
+    socket.on('coin:error', onError);
     return () => {
+      socket.off('coin:mode', onCoinMode);
+      socket.off('coin:result', onCoinResult);
+      socket.off('coin:error', onError);
       socket.off('rps:state', onState);
       socket.off('rps:reveal', onReveal);
       socket.off('rps:error', onError);
@@ -178,6 +212,8 @@ function MatchDetailModalInner({
       setRps((prev) => (prev?.phase === 'done' ? prev : null));
       setRpsReveal(null);
     }
+    // 다음 세트가 열리면(다시 PENDING) 지난 세트의 동전 결과를 치워 시작 버튼이 다시 보이게 한다
+    if (currentGameStatus === 'PENDING') setCoin(null);
   }
 
   // 라인별 로스터에 쓰는 매치 상세.
@@ -253,8 +289,16 @@ function MatchDetailModalInner({
   // 진영 확정(done) 결과는 세트가 시작된 뒤에도 계속 보여준다.
   const rpsActive = !!rps && (currentGameStatus === 'PENDING' || rps.phase === 'done');
   // 지금 세트의 블루 진영 팀. 방금 끝난 가위바위보 결과가 대진표 재조회보다 빠르다.
+  // 동전은 멈춘 뒤에만 제목 줄 진영 표시에 반영한다(도는 동안 먼저 보이면 김이 샌다).
   const blueSideTeamId =
-    (rps?.phase === 'done' ? rps.blueSideTeamId : null) ?? match.blueSideTeamId ?? null;
+    (rps?.phase === 'done' ? rps.blueSideTeamId : null) ??
+    (coin && coinLandedNow ? coin.blueSideTeamId : null) ??
+    (coin && !coinLandedNow ? null : match.blueSideTeamId) ??
+    null;
+  // 동전을 던질 수 있는 사람 — 방장과 운영자(서버가 다시 확인한다)
+  // 다전제 2세트부터는 동전 없이 직전 세트와 진영을 바꿔 시작한다(서버 규칙) — 버튼 글자만 바꾼다
+  const nextSet = (match.currentGameNumber ?? 1) > 1 || !!coinMode?.autoSideSwap;
+  const canFlipCoin = isHost || user?.role === 'ADMIN' || user?.role === 'MODERATOR';
   // 끝난 대진엔 진영을 안 보인다 — 마지막 세트 진영만 남아 있어 오해를 부른다.
   const showSides = match.status !== 'COMPLETED';
   const teamNameById = (id: string) =>
@@ -305,6 +349,20 @@ function MatchDetailModalInner({
               teamB={rpsTeamB}
               onSubmit={(hand: RpsHand) => { void matchSocketHelpers.rpsSubmit(match.id, hand); }}
               onChooseSide={(side) => { void matchSocketHelpers.rpsChooseSide(match.id, side); }}
+            />
+            {rpsError && (
+              <p className="mt-2 text-center text-sm text-accent-danger">{rpsError}</p>
+            )}
+          </div>
+        )}
+
+        {/* 동전 던지기 결과 — 경기가 시작된 뒤에도 남겨 누가 어느 진영인지 보이게 한다 */}
+        {coin && match.status !== 'COMPLETED' && (
+          <div className="rounded-xl border border-bg-tertiary bg-bg-secondary/40 p-3">
+            <MatchCoinFlip
+              coin={coin}
+              teamA={{ id: coin.teamAId, name: teamNameById(coin.teamAId) }}
+              teamB={{ id: coin.teamBId, name: teamNameById(coin.teamBId) }}
             />
             {rpsError && (
               <p className="mt-2 text-center text-sm text-accent-danger">{rpsError}</p>
@@ -473,7 +531,52 @@ function MatchDetailModalInner({
           )}
         </div>
 
-        {currentGameStatus === 'PENDING' && !rpsActive && match.team1 && match.team2 && (() => {
+        {/* 동전 던지기 방 — 팀장 준비 절차 없이 방장·운영자가 버튼 하나로 진영을 정한다 */}
+        {currentGameStatus === 'PENDING' && coinMode && !coin && match.team1 && match.team2 && (
+          <div className="rounded-xl border border-bg-tertiary bg-bg-secondary/40 p-3 space-y-3">
+            <h3 className="text-sm font-semibold text-text-primary flex items-center gap-2">
+              <Coins className="h-4 w-4 text-accent-gold" />
+              {nextSet ? "다음 세트 시작" : "진영 결정 — 동전 던지기"}
+            </h3>
+            <p className="text-xs text-text-secondary">
+              {nextSet
+                ? "직전 세트와 진영을 바꿔 바로 시작합니다."
+                : "동전을 던지면 블루·레드 진영이 곧바로 정해지고 경기가 시작됩니다."}
+            </p>
+            {canFlipCoin ? (
+              <Button
+                className="w-full"
+                onClick={async () => {
+                  setIsStarting(true);
+                  try {
+                    const res = await matchSocketHelpers.coinFlip(match.id);
+                    if (res && res.success === false) {
+                      setRpsError(res.error || '동전 던지기에 실패했습니다.');
+                      setTimeout(() => setRpsError(null), 4000);
+                    }
+                  } finally {
+                    setIsStarting(false);
+                  }
+                }}
+                disabled={isStarting}
+              >
+                {isStarting
+                  ? <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  : <Coins className="mr-2 h-4 w-4" />}
+                {nextSet ? "세트 시작" : "동전 던지기"}
+              </Button>
+            ) : (
+              <p className="text-xs text-text-tertiary text-center">
+                방장이 동전을 던지면 진영이 정해집니다
+              </p>
+            )}
+            {rpsError && (
+              <p className="text-center text-sm text-accent-danger">{rpsError}</p>
+            )}
+          </div>
+        )}
+
+        {currentGameStatus === 'PENDING' && !coinMode && !coin && !rpsActive && match.team1 && match.team2 && (() => {
           const captainAId = rpsReadyState?.captainAId ?? match.team1.captain?.id;
           const captainBId = rpsReadyState?.captainBId ?? match.team2.captain?.id;
           const isCaptain = !!(user?.id && (user.id === captainAId || user.id === captainBId));

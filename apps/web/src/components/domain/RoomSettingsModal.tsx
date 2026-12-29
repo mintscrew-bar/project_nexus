@@ -20,6 +20,7 @@ import {
   Scale,
   ArrowLeftRight,
   DoorOpen,
+  Coins,
   Radio,
 } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
@@ -58,6 +59,8 @@ interface RoomSettingsModalProps {
     teamMode: TeamMode;
     allowSpectators?: boolean;
     closeOnHostLeave?: boolean;
+    /** 진영을 동전 던지기로 정한다(끄면 가위바위보) */
+    coinFlipSide?: boolean;
     /** 스트리머 모드 — 경기 승패를 방장만 입력한다 */
     streamerMode?: boolean;
     startingPoints?: number;
@@ -148,6 +151,8 @@ function RoomSettingsModalInner({
   const [closeOnHostLeave, setCloseOnHostLeave] = useState(
     room.closeOnHostLeave ?? false,
   );
+  // 진영 결정 방식 — 끄면 가위바위보, 켜면 방장·운영자가 동전을 던진다
+  const [coinFlipSide, setCoinFlipSide] = useState(room.coinFlipSide ?? false);
   const [streamerMode, setStreamerMode] = useState(room.streamerMode ?? false);
 
   // 스트리머 모드 토글은 채널 인증을 마친 스트리머에게 보인다. 이미 켜진 방이면
@@ -222,6 +227,7 @@ function RoomSettingsModalInner({
     teamMode !== room.teamMode ||
     allowSpectators !== (room.allowSpectators ?? true) ||
     closeOnHostLeave !== (room.closeOnHostLeave ?? false) ||
+    coinFlipSide !== (room.coinFlipSide ?? false) ||
     streamerMode !== (room.streamerMode ?? false) ||
     startingPoints !== (room.startingPoints ?? 1000) ||
     minBidIncrement !== (room.minBidIncrement ?? 50) ||
@@ -270,6 +276,8 @@ function RoomSettingsModalInner({
         teamMode,
         allowSpectators,
         closeOnHostLeave,
+        // 진영이 없는 게임의 방에는 값을 보내지 않는다
+        ...(gameTitle === "LOL" ? { coinFlipSide } : {}),
         // 토글이 안 보이는 방(비스트리머)은 값을 보내지 않는다
         ...(showStreamerMode ? { streamerMode } : {}),
         startingPoints,
@@ -670,6 +678,33 @@ function RoomSettingsModalInner({
                 />
               </div>
             </div>
+
+            {/* 진영 결정 방식 — 진영이 있는 롤 방에서만 */}
+            {gameTitle === "LOL" && (
+              <div className="p-3 bg-bg-tertiary/50 rounded-lg border border-bg-elevated">
+                <div className="flex items-center justify-between h-full">
+                  <div className="flex items-center gap-2">
+                    <Coins
+                      className={`w-4 h-4 ${
+                        coinFlipSide ? "text-accent-gold" : "text-text-secondary"
+                      }`}
+                    />
+                    <div>
+                      <div className="text-text-primary font-medium text-sm">
+                        동전으로 진영 결정
+                      </div>
+                      <div className="text-text-secondary text-xs">
+                        끄면 팀장 가위바위보, 켜면 방장이 동전 던지기
+                      </div>
+                    </div>
+                  </div>
+                  <Switch
+                    checked={coinFlipSide}
+                    onCheckedChange={setCoinFlipSide}
+                  />
+                </div>
+              </div>
+            )}
 
             {/* 스트리머 모드 — 인증된 스트리머의 롤 방(또는 이미 켜진 방)에서만 */}
             {showStreamerMode && (

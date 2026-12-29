@@ -11,6 +11,7 @@ export * from './BracketStage';
 export * from './BracketHeader';
 export * from './MatchDetailModal';
 export * from './MatchRpsFlow';
+export * from './MatchCoinFlip';
 export * from './VictoryScreen';
 export * from './UserProfile';
 export * from './ClanChat';

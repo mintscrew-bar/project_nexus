@@ -56,6 +56,8 @@ interface RoomCreationData {
   password?: string;
   allowSpectators?: boolean;
   closeOnHostLeave?: boolean;
+  /** 진영을 동전 던지기로 정한다(끄면 가위바위보) */
+  coinFlipSide?: boolean;
   /** 스트리머 모드 — 경기 승패를 방장만 보고한다 */
   streamerMode?: boolean;
   hostAsSpectator?: boolean;

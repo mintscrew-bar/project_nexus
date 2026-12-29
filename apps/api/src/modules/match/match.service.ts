@@ -722,7 +722,7 @@ export class MatchService {
             captain: { select: { id: true, username: true } },
           },
         },
-        room: { select: { hostId: true } },
+        room: { select: { hostId: true, coinFlipSide: true } },
       },
     });
     if (!match) {
@@ -773,6 +773,8 @@ export class MatchService {
       captainAIsBot: /^testbot_\d+$/.test(match.teamA?.captain?.username ?? ""),
       captainBIsBot: /^testbot_\d+$/.test(match.teamB?.captain?.username ?? ""),
       hostId: match.room?.hostId ?? null,
+      // 방 설정 — 켜져 있으면 가위바위보 대신 방장·운영자가 동전을 던져 진영을 정한다
+      coinFlipSide: match.room?.coinFlipSide === true,
       status: match.status,
       blueSideTeamId,
       gameNumber: match.gameNumber,
@@ -782,7 +784,19 @@ export class MatchService {
   }
 
   /**
-   * 진영(블루 사이드) 팀 저장. 가위바위보 결과로 호출.
+   * 운영자(관리자·모더레이터)인지 — 동전 던지기는 방장 말고 운영자도 대신 던질 수 있다.
+   * 역할은 토큰이 아니라 DB 에서 읽는다(역할이 바뀐 직후에도 맞게).
+   */
+  async isStaffUser(userId: string): Promise<boolean> {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { role: true },
+    });
+    return user?.role === "ADMIN" || user?.role === "MODERATOR";
+  }
+
+  /**
+   * 진영(블루 사이드) 팀 저장. 가위바위보·동전 던지기 결과로 호출.
    */
   async setBlueSide(matchId: string, blueSideTeamId: string) {
     await this.prisma.match.update({

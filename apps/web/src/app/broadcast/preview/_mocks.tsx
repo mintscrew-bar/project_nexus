@@ -24,6 +24,7 @@ import { DraftScene } from "../[token]/_components/DraftScene";
 import type { LiveDraftView } from "@nexus/types";
 import type { BroadcastSnakeDraftData } from "../[token]/_live/useBroadcastSnakeDraft";
 import {
+  CoinBroadcastScene,
   RpsBroadcastScene,
   type BroadcastRpsLive,
 } from "../[token]/_components/RpsBroadcastScene";
@@ -1397,6 +1398,7 @@ export const SCENES: { key: string; label: string }[] = [
   { key: "rpsThrow", label: "가위바위보(제출)" },
   { key: "rpsReveal", label: "가위바위보(공개)" },
   { key: "rpsDone", label: "진영 확정" },
+  { key: "coinFlip", label: "동전 던지기" },
   { key: "break", label: "휴식" },
   { key: "breakCountdown", label: "휴식(카운트다운)" },
   { key: "playerSpotlight", label: "선수 카드" },
@@ -1605,6 +1607,20 @@ export function PreviewStage({
           red: TEAM_BLUE,
         },
       })}
+    />
+  ) : sceneKey === "coinFlip" ? (
+    // 동전 던지기 — 장면을 고른 순간부터 돌기 시작해 레드 팀(teamB)이 블루로 떨어진다
+    <CoinBroadcastScene
+      key={`coin-${mountedAt}`}
+      snapshot={withSettings(SNAP.waiting)}
+      coin={{
+        matchId: "m1",
+        teamAId: "teamA",
+        teamBId: "teamB",
+        blueSideTeamId: "teamB",
+        redSideTeamId: "teamA",
+        receivedAt: mountedAt,
+      }}
     />
   ) : sceneKey.startsWith("rps") ? (
     <RpsBroadcastScene

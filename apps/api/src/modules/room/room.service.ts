@@ -86,6 +86,8 @@ export interface CreateRoomDto {
   allowSpectators?: boolean;
   /** 대기실에서 방장이 나가면 방장을 넘기지 않고 방을 해산한다. */
   closeOnHostLeave?: boolean;
+  /** 진영을 동전 던지기로 정한다(끄면 가위바위보). 방장·운영자가 던진다. */
+  coinFlipSide?: boolean;
   /** 스트리머 모드 — 경기 승패를 방장(스트리머)만 보고한다. 인증된 스트리머만 켤 수 있다. */
   streamerMode?: boolean;
   /** 방장은 유지하되 선수 명단에서는 제외하고 운영자로 참가한다. */
@@ -1295,6 +1297,7 @@ export class RoomService {
           teamMode: dto.teamMode,
           allowSpectators: dto.allowSpectators ?? true,
           closeOnHostLeave: dto.closeOnHostLeave ?? false,
+          coinFlipSide: dto.coinFlipSide ?? false,
           streamerMode: dto.streamerMode ?? false,
           discordGuildId: resolvedDiscordGuildId,
           gameTitle,
@@ -2685,6 +2688,10 @@ export class RoomService {
 
     if (updates.closeOnHostLeave !== undefined) {
       data.closeOnHostLeave = updates.closeOnHostLeave;
+    }
+
+    if (updates.coinFlipSide !== undefined) {
+      data.coinFlipSide = updates.coinFlipSide;
     }
 
     // 끄는 건 방장이면 누구나, 새로 켜는 건 인증된 스트리머만.

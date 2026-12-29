@@ -13,7 +13,10 @@ import { LowerThird } from "./_components/LowerThird";
 import { SideSwapScene } from "./_components/SideSwapScene";
 import { PlayerSpotlightCard } from "./_components/LotProfilePanel";
 import {
+  COIN_LAND_MS,
+  CoinBroadcastScene,
   RpsBroadcastScene,
+  type BroadcastCoinLive,
   type BroadcastRpsLive,
 } from "./_components/RpsBroadcastScene";
 import {
@@ -327,6 +330,17 @@ export default function BroadcastPage() {
     return () => clearTimeout(timer);
   }, [rpsFinished]);
 
+  // 동전 던지기 진영 결정(방 설정) — 서버가 던진 결과를 "broadcast-coin" 으로 한 번 보낸다.
+  // 동전이 멈추고 확정 화면을 몇 초 보여 준 뒤 원래 장면으로 돌아간다.
+  const [coinLive, setCoinLive] = useState<BroadcastCoinLive | null>(null);
+  useEffect(() => {
+    if (!coinLive) return;
+    const left =
+      COIN_LAND_MS + RPS_DONE_HOLD_MS - (Date.now() - coinLive.receivedAt);
+    const timer = setTimeout(() => setCoinLive(null), Math.max(0, left));
+    return () => clearTimeout(timer);
+  }, [coinLive]);
+
   // 경기 상태가 5초 넘게 안 오면(게임 끝·앱 끊김) 경기 중 화면을 내린다
   useEffect(() => {
     if (!liveGame) return;
@@ -394,6 +408,17 @@ export default function BroadcastPage() {
       setLiveDraft((prev) => {
         const held = receiveDraft(prev?.held ?? null, view.phase, Date.now());
         return held ? { view, held } : null;
+      });
+    });
+    socket.on("broadcast-coin", (event: any) => {
+      if (!event?.matchId || !event.blueSideTeamId) return;
+      setCoinLive({
+        matchId: event.matchId,
+        teamAId: event.teamAId,
+        teamBId: event.teamBId,
+        blueSideTeamId: event.blueSideTeamId,
+        redSideTeamId: event.redSideTeamId,
+        receivedAt: Date.now(),
       });
     });
     socket.on("broadcast-rps", (event: any) => {
@@ -476,7 +501,8 @@ export default function BroadcastPage() {
     return <div className="fixed inset-0 bg-transparent" />;
   }
 
-  const rpsActive = !!rpsLive?.state;
+  // 진영 결정 장면(가위바위보 또는 동전) — 둘 다 다른 장면 위에 잠깐 올라온다
+  const rpsActive = !!rpsLive?.state || !!coinLive;
   // 롤 밴픽 — 자동 전환(설정)이면 지금 장면 위로, 조작 패널에서 「밴픽」을 골랐으면 늘
   const draftActive =
     !rpsActive &&
@@ -494,7 +520,13 @@ export default function BroadcastPage() {
     !!liveGame &&
     // 5초 끊김은 위 타이머가 liveGame 을 비워 처리한다(그리는 중에 시계를 읽지 않게)
     shouldShowLiveHud(controlScene, true);
-  const sceneNode = rpsActive ? (
+  const sceneNode = coinLive ? (
+    <CoinBroadcastScene
+      key={`coin-${coinLive.matchId}-${coinLive.receivedAt}`}
+      snapshot={snapshot}
+      coin={coinLive}
+    />
+  ) : rpsActive ? (
     <RpsBroadcastScene snapshot={snapshot} rps={rpsLive!} />
   ) : liveActive ? (
     <LiveGameHud game={liveGame!.view} receivedAt={liveGame!.receivedAt} />
@@ -613,7 +645,9 @@ export default function BroadcastPage() {
         }
         transition={
           rpsActive
-            ? rpsTransition
+            ? coinLive
+              ? { ...rpsTransition, eyebrow: "COIN TOSS" }
+              : rpsTransition
             : draftActive
               ? draftTransition
               : liveActive
