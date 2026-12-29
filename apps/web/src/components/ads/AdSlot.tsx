@@ -3,6 +3,7 @@
 import { useEffect, useRef } from "react";
 import { ADSENSE_CLIENT, ADSENSE_SLOTS, type AdSlotKey } from "@/lib/adsense";
 import { useDesktopBridge } from "@/hooks/useDesktopBridge";
+import { CoupangBanner } from "./CoupangBanner";
 
 const ADSENSE_SCRIPT_ID = "adsense-loader";
 
@@ -88,9 +89,9 @@ export function AdSlot({
         .then(() => {
           (window as unknown as { adsbygoogle: unknown[] }).adsbygoogle =
             (window as unknown as { adsbygoogle: unknown[] }).adsbygoogle || [];
-          (
-            window as unknown as { adsbygoogle: unknown[] }
-          ).adsbygoogle.push({});
+          (window as unknown as { adsbygoogle: unknown[] }).adsbygoogle.push(
+            {},
+          );
         })
         .catch(() => {
           // 일시적인 로드 실패 뒤 다시 관찰될 때 재시도할 수 있게 한다.
@@ -151,7 +152,8 @@ export function AdSlot({
  * 콘텐츠와 광고의 경계를 분명히 하되 별도 카드처럼 강조하지 않는 AdSlot.
  * - 상단에 작은 "광고" 라벨
  * - 고정/오버레이 없이 문서 흐름 안에서만 노출
- * - 슬롯 ID 미설정 시엔 null (공간을 차지하지 않음)
+ * - 슬롯 ID 미설정 시엔 애드센스 띠만 빠진다 (공간을 차지하지 않음)
+ * - 그 아래에 쿠팡 파트너스 배너를 한 줄 둔다
  */
 export function AdSlotCard({
   slotKey,
@@ -167,22 +169,21 @@ export function AdSlotCard({
   const slot = ADSENSE_SLOTS[slotKey];
   // 데스크톱 앱 안에서는 「광고」 라벨·테두리까지 통째로 숨긴다
   const { bridge: desktopBridge } = useDesktopBridge();
-  if (!slot || desktopBridge) return null;
+  if (desktopBridge) return null;
 
   return (
-    <div
-      className={`border-y border-bg-tertiary/70 py-3 ${className ?? ""}`}
-    >
-      <div className="mb-2 flex items-center justify-center">
-        <span className="text-[10px] text-text-tertiary">
-          광고
-        </span>
-      </div>
-      <AdSlot
-        slotKey={slotKey}
-        format={format}
-        style={{ minHeight }}
-      />
+    <div className={className}>
+      {/* 애드센스 — 슬롯 ID 가 없는 화면에서는 이 띠만 빠지고 아래 쿠팡 배너는 남는다 */}
+      {slot && (
+        <div className="border-y border-bg-tertiary/70 py-3">
+          <div className="mb-2 flex items-center justify-center">
+            <span className="text-[10px] text-text-tertiary">광고</span>
+          </div>
+          <AdSlot slotKey={slotKey} format={format} style={{ minHeight }} />
+        </div>
+      )}
+      {/* 쿠팡 파트너스 — 애드센스 자리 바로 아래 한 줄(운영자 결정 2026-12-29) */}
+      <CoupangBanner className={slot ? "mt-3" : undefined} />
     </div>
   );
 }

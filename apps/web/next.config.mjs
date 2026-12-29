@@ -33,7 +33,8 @@ const cspReportOnly = [
   "connect-src 'self' ws: wss: https://www.google-analytics.com https://*.google-analytics.com https://region1.google-analytics.com https://pagead2.googlesyndication.com https://*.googlesyndication.com https://*.google.com https://*.adtrafficquality.google https://static.cloudflareinsights.com",
   // AdSense iframe
   // 'self' — 방송 설정 화면이 미리보기(/broadcast/sample)를 iframe 으로 띄운다
-  "frame-src 'self' https://googleads.g.doubleclick.net https://tpc.googlesyndication.com https://*.googlesyndication.com https://*.google.com https://*.adtrafficquality.google",
+  // ads-partners.coupang.com — 쿠팡 파트너스 배너(CoupangBanner)
+  "frame-src 'self' https://ads-partners.coupang.com https://googleads.g.doubleclick.net https://tpc.googlesyndication.com https://*.googlesyndication.com https://*.google.com https://*.adtrafficquality.google",
   "object-src 'none'",
   "base-uri 'self'",
   "form-action 'self'",
