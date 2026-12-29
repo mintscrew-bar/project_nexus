@@ -86,7 +86,8 @@
       "browserslist@<=4.28.6": "4.28.8",
       "@tiptap/core@>=2.0.0-alpha.0 <3.30.4": "3.30.5",
       "fast-uri": "3.1.9",
-      "postcss-selector-parser@6": "6.1.5"
+      "postcss-selector-parser@6": "6.1.6",
+      "mysql2": "^3.25.0"
     },
     "onlyBuiltDependencies": [
       "@prisma/client",
