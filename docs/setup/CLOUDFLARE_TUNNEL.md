@@ -167,5 +167,5 @@ Cloudflare 대시보드 → 만든 Tunnel → **Public Hostnames** → **Add a p
 | 502 Bad Gateway | `nginx` upstream(`api` 또는 `web`)이 아직 준비되지 않음 | `docker compose ps`, `docker logs nexus-api`, `docker logs nexus-web` 확인 |
 | Tunnel 연결 끊김 | `cloudflared` 재기동 또는 이미지 변경 | `docker logs nexus-cloudflared` 와 Public Hostname origin(`nginx:80`) 확인 |
 | WebSocket 끊김 | Cloudflare WebSocket 비활성 | Network → WebSockets ON 확인 |
-| 터널 530 + `cloudflared` 로그에 이름 조회 실패(`lookup ... i/o timeout`) | 컨테이너 DNS 가 막혔다 | compose 의 `x-dns`(1.1.1.1·8.8.8.8)가 서비스에 걸려 있는지 확인. `scripts/ops/dns-alert.sh` 가 5분마다 본다 |
+| 터널 530 + `cloudflared` 로그에 이름 조회 실패(`lookup ... i/o timeout`) | 컨테이너 DNS 가 막혔다 | compose 의 `x-dns`(8.8.8.8·1.1.1.1)가 서비스에 걸려 있는지 확인. `scripts/ops/dns-alert.sh` 가 5분마다 본다 |
 | Cloudflare 1033 | 터널 커넥션이 0개 — `cloudflared` 가 안 떠 있다 | [RECOVERY_PLAYBOOK.md](./RECOVERY_PLAYBOOK.md) 1-1 |
