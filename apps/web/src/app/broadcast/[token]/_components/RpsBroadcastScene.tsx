@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { sideColor, teamDisplayName, useBroadcastLook } from "./look";
 import { StageBackground } from "./scenes";
+import { Coin3D } from "@/components/domain/Coin3D";
 
 /**
  * 1세트 진영 결정(팀장 가위바위보) 중계 장면.
@@ -45,7 +46,6 @@ const CSS = `
 @keyframes rps-pop { 0% { opacity: 0; transform: scale(0.4) rotate(-12deg); } 70% { opacity: 1; transform: scale(1.12); } 100% { transform: scale(1); } }
 @keyframes rps-rise { from { opacity: 0; transform: translateY(28px); } to { opacity: 1; transform: none; } }
 @keyframes rps-pulse { 0%, 100% { opacity: 0.45; } 50% { opacity: 1; } }
-@keyframes coin-spin { from { transform: translateY(0) rotateY(0deg); } 45% { transform: translateY(-90px) rotateY(calc(var(--coin-end) * 0.6)); } to { transform: translateY(0) rotateY(var(--coin-end)); } }
 `;
 
 /**
@@ -97,47 +97,28 @@ export function CoinBroadcastScene({
   // 앞면(팀 A)에서 시작해 여섯 바퀴 — 팀 B 가 블루면 반 바퀴 더 돌아 뒷면이 위로
   const endDeg = 6 * 360 + (blueIsA ? 0 : 180);
 
-  const face = (team: any, back: boolean) => (
-    <div
-      className="absolute inset-0 flex items-center justify-center rounded-full px-8 text-center"
-      style={{
-        backfaceVisibility: "hidden",
-        transform: back ? "rotateY(180deg)" : undefined,
-        background:
-          "radial-gradient(circle at 35% 30%, #fde68a 0%, #f59e0b 55%, #92400e 100%)",
-        boxShadow:
-          "inset 0 0 0 10px rgba(255,255,255,0.25), 0 20px 60px rgba(0,0,0,0.5)",
-      }}
-    >
-      <span className="line-clamp-2 break-keep text-[44px] font-black leading-tight text-[#3b1d00]">
-        {name(team)}
-      </span>
-    </div>
-  );
-
   return (
     <Frame
       accent={look.accent}
       title={title}
       label={landed ? "진영 확정" : "진영 결정 · 동전 던지기"}
     >
-      <div
-        className="mt-10 flex h-[300px] items-end justify-center"
-        style={{ perspective: 1400 }}
-      >
-        <div
-          className="relative h-[280px] w-[280px]"
-          style={
-            {
-              transformStyle: "preserve-3d",
-              "--coin-end": `${endDeg}deg`,
-              animation: `coin-spin ${COIN_SPIN_MS}ms cubic-bezier(.2,.7,.2,1) ${COIN_START_DELAY_MS}ms both`,
-            } as React.CSSProperties
-          }
-        >
-          {face(teamA, false)}
-          {face(teamB, true)}
-        </div>
+      {/* 3D 동전 — 칸(560x560)을 동전보다 크게 잡아 던져 올라갈 자리를 주고,
+          자리는 예전 동전 칸(300px)만 차지하도록 위쪽을 음수 마진으로 겹친다 */}
+      <div className="mt-10 flex h-[300px] items-end justify-center">
+        <Coin3D
+          teamA={name(teamA)}
+          teamB={name(teamB)}
+          endDeg={endDeg}
+          startAt={coin.receivedAt + COIN_START_DELAY_MS}
+          spinMs={COIN_SPIN_MS}
+          radius={140}
+          liftPx={120}
+          width={560}
+          height={560}
+          offsetY={-110}
+          style={{ marginBottom: -30, flex: "none" }}
+        />
       </div>
       {/* 결과 — 동전이 멈춘 뒤에만. 자리는 미리 잡아 두어 화면이 밀리지 않게 한다 */}
       <div className="mt-10 grid h-[190px] w-full max-w-[1500px] grid-cols-2 gap-10">

@@ -6,7 +6,7 @@
 // 소켓은 부모(MatchDetailModal)가 갖고, 여기는 서버가 준 결과를 받아 돌리기만 한다.
 
 import { useEffect, useState } from "react";
-import { motion } from "framer-motion";
+import { Coin3D } from "./Coin3D";
 
 export interface CoinFlipData {
   teamAId: string;
@@ -36,7 +36,7 @@ export function coinLanded(coin: CoinFlipData, now: number): boolean {
   return coin.elapsedMs + (now - coin.receivedAt) >= COIN_SPIN_MS;
 }
 
-/** 동전이 멈출 각도 — 팀 A 가 블루면 앞면(0도), 팀 B 가 블루면 뒷면(180도)이 위로 */
+/** 동전이 멈출 각도 — 팀 A 가 블루면 앞면(0도), 팀 B 가 블루면 반 바퀴 더 뒤집혀 뒷면이 위로 */
 export function coinEndAngle(coin: {
   teamAId: string;
   blueSideTeamId: string;
@@ -66,25 +66,11 @@ interface Props {
 
 export function MatchCoinFlip({ coin, teamA, teamB }: Props) {
   const landed = useCoinLanded(coin);
-  // 처음 그릴 때 이미 멈춘 뒤였으면(늦게 들어옴) 돌리지 않고 결과 면부터 보여 준다
-  const [skipSpin] = useState(() => coinLanded(coin, Date.now()));
+  // 던지기 시작한 시각 — 늦게 들어온 사람은 이미 지난 만큼 건너뛰고(멈춘 뒤면 결과 면부터) 본다
+  const startAt = coin.receivedAt - coin.elapsedMs;
   const end = coinEndAngle(coin);
   const blue = coin.blueSideTeamId === teamA.id ? teamA : teamB;
   const red = coin.blueSideTeamId === teamA.id ? teamB : teamA;
-
-  const face = (team: CoinTeam, back: boolean) => (
-    <div
-      className="absolute inset-0 flex items-center justify-center rounded-full border-4 border-accent-gold/70 bg-gradient-to-br from-accent-gold/40 to-accent-gold/10 px-2 text-center"
-      style={{
-        backfaceVisibility: "hidden",
-        transform: back ? "rotateY(180deg)" : undefined,
-      }}
-    >
-      <span className="line-clamp-2 break-keep text-sm font-black text-text-primary">
-        {team.name}
-      </span>
-    </div>
-  );
 
   return (
     <div className="space-y-3 text-center">
@@ -97,25 +83,22 @@ export function MatchCoinFlip({ coin, teamA, teamB }: Props) {
         </p>
       </div>
 
-      {/* 동전 — 앞면은 팀 A, 뒷면은 팀 B. 원근을 줘야 뒤집히는 게 보인다 */}
-      <div className="flex justify-center py-2" style={{ perspective: 800 }}>
-        <motion.div
-          className="relative h-28 w-28"
-          style={{ transformStyle: "preserve-3d" }}
-          initial={{ rotateY: skipSpin ? end : 0, y: 0 }}
-          animate={{
-            rotateY: end,
-            // 던져 올렸다 떨어지는 느낌
-            y: skipSpin ? 0 : [0, -36, 0],
-          }}
-          transition={{
-            duration: skipSpin ? 0 : COIN_SPIN_MS / 1000,
-            ease: [0.2, 0.7, 0.2, 1],
-          }}
-        >
-          {face(teamA, false)}
-          {face(teamB, true)}
-        </motion.div>
+      {/* 동전 — 앞면은 팀 A, 뒷면은 팀 B. 3D 로 던져 올렸다 떨어진다.
+          칸을 동전보다 크게 잡아 떠오를 자리를 주고, 위쪽 여백은 음수 마진으로 되돌린다. */}
+      <div className="flex justify-center">
+        <Coin3D
+          teamA={teamA.name}
+          teamB={teamB.name}
+          endDeg={end}
+          startAt={startAt}
+          spinMs={COIN_SPIN_MS}
+          radius={62}
+          liftPx={46}
+          width={200}
+          height={230}
+          offsetY={-23}
+          style={{ marginTop: -36, marginBottom: -18 }}
+        />
       </div>
 
       {/* 결과 — 동전이 멈춘 뒤에만 보인다(먼저 보이면 김이 샌다). 자리는 미리 잡아 둔다 */}
