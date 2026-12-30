@@ -21,6 +21,7 @@ import {
   ArrowLeftRight,
   DoorOpen,
   Coins,
+  Scissors,
   Radio,
 } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
@@ -679,29 +680,54 @@ function RoomSettingsModalInner({
               </div>
             </div>
 
-            {/* 진영 결정 방식 — 진영이 있는 롤 방에서만 */}
+            {/* 진영 결정 방식 — 진영이 있는 롤 방에서만.
+                스위치가 아니라 둘 중 하나를 고르는 칸이다(사용자 결정 2026-12-30). */}
             {gameTitle === "LOL" && (
-              <div className="p-3 bg-bg-tertiary/50 rounded-lg border border-bg-elevated">
-                <div className="flex items-center justify-between h-full">
-                  <div className="flex items-center gap-2">
-                    <Coins
-                      className={`w-4 h-4 ${
-                        coinFlipSide ? "text-accent-gold" : "text-text-secondary"
-                      }`}
-                    />
-                    <div>
-                      <div className="text-text-primary font-medium text-sm">
-                        동전으로 진영 결정
-                      </div>
-                      <div className="text-text-secondary text-xs">
-                        끄면 팀장 가위바위보, 켜면 방장이 동전 던지기
-                      </div>
-                    </div>
-                  </div>
-                  <Switch
-                    checked={coinFlipSide}
-                    onCheckedChange={setCoinFlipSide}
-                  />
+              <div className="col-span-full">
+                <div className="mb-1.5 text-sm font-medium text-text-primary">
+                  진영 결정 방식
+                </div>
+                <div
+                  className="grid grid-cols-2 gap-2"
+                  role="group"
+                  aria-label="진영 결정 방식"
+                >
+                  <button
+                    type="button"
+                    onClick={() => setCoinFlipSide(false)}
+                    aria-pressed={!coinFlipSide}
+                    className={`rounded-lg border-2 px-3 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary ${
+                      !coinFlipSide
+                        ? "border-accent-primary bg-accent-primary/10"
+                        : "border-bg-tertiary bg-bg-tertiary/50 hover:border-bg-elevated"
+                    }`}
+                  >
+                    <span className="flex items-center gap-1.5 whitespace-nowrap text-sm font-medium text-text-primary">
+                      <Scissors className="h-4 w-4 text-accent-primary" />
+                      가위바위보
+                    </span>
+                    <span className="mt-0.5 block text-xs text-text-secondary">
+                      팀장끼리 겨뤄 이긴 쪽이 선택
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setCoinFlipSide(true)}
+                    aria-pressed={coinFlipSide}
+                    className={`rounded-lg border-2 px-3 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary ${
+                      coinFlipSide
+                        ? "border-accent-primary bg-accent-primary/10"
+                        : "border-bg-tertiary bg-bg-tertiary/50 hover:border-bg-elevated"
+                    }`}
+                  >
+                    <span className="flex items-center gap-1.5 whitespace-nowrap text-sm font-medium text-text-primary">
+                      <Coins className="h-4 w-4 text-accent-gold" />
+                      동전 던지기
+                    </span>
+                    <span className="mt-0.5 block text-xs text-text-secondary">
+                      방장이 던져 바로 결정
+                    </span>
+                  </button>
                 </div>
               </div>
             )}

@@ -18,6 +18,7 @@ import {
   EyeOff,
   DoorOpen,
   Coins,
+  Scissors,
   Radio,
   Check,
 } from "lucide-react";
@@ -873,25 +874,46 @@ export function RoomCreationForm({
                   checked={closeOnHostLeave}
                   onChange={setCloseOnHostLeave}
                 />
-                {/* 진영 결정 방식 — 진영이 있는 롤 방에서만 보인다 */}
+                {/* 진영 결정 방식 — 진영이 있는 롤 방에서만 보인다.
+                    켜고 끄는 스위치가 아니라 둘 중 하나를 고르는 칸이다(사용자 결정 2026-12-30). */}
                 {gameTitle === "LOL" && (
-                  <OptionToggle
-                    id="coin-flip-side-label"
-                    icon={
-                      <Coins
-                        className={cn(
-                          "h-5 w-5 shrink-0",
-                          coinFlipSide
-                            ? "text-accent-gold"
-                            : "text-text-secondary",
-                        )}
-                      />
-                    }
-                    title="동전으로 진영 결정"
-                    description="끄면 팀장 가위바위보, 켜면 방장이 동전을 던집니다"
-                    checked={coinFlipSide}
-                    onChange={setCoinFlipSide}
-                  />
+                  <div className="sm:col-span-2">
+                    <span className={fieldLabel}>진영 결정 방식</span>
+                    <div
+                      className="grid grid-cols-2 gap-2"
+                      role="group"
+                      aria-label="진영 결정 방식"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => setCoinFlipSide(false)}
+                        aria-pressed={!coinFlipSide}
+                        className={cn(pickClass(!coinFlipSide), "px-3 py-2.5")}
+                      >
+                        <span className="flex items-center gap-1.5 whitespace-nowrap font-bold text-text-primary">
+                          <Scissors className="h-4 w-4 text-accent-primary" />
+                          가위바위보
+                        </span>
+                        <span className="mt-0.5 block text-xs leading-5 text-text-secondary">
+                          팀장끼리 겨뤄 이긴 쪽이 고릅니다
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setCoinFlipSide(true)}
+                        aria-pressed={coinFlipSide}
+                        className={cn(pickClass(coinFlipSide), "px-3 py-2.5")}
+                      >
+                        <span className="flex items-center gap-1.5 whitespace-nowrap font-bold text-text-primary">
+                          <Coins className="h-4 w-4 text-accent-gold" />
+                          동전 던지기
+                        </span>
+                        <span className="mt-0.5 block text-xs leading-5 text-text-secondary">
+                          방장이 던져 바로 정합니다
+                        </span>
+                      </button>
+                    </div>
+                  </div>
                 )}
                 {/* 스트리머 모드 — 인증된 스트리머의 롤 방에서만 보인다 */}
                 {canUseStreamerMode && (
