@@ -8,6 +8,7 @@ import { LiveStreamersSection } from "@/components/home/LiveStreamersSection";
 import { DEFAULT_GAME_PREFIX } from "@/lib/game-links";
 import { cn } from "@/lib/utils";
 import { HeroDeck } from "./HeroDeck";
+import { IntroVideo } from "./IntroVideo";
 import { RiseOnScroll } from "./RiseOnScroll";
 import styles from "./landing.module.css";
 
@@ -89,6 +90,22 @@ export function LandingSections() {
       </section>
 
       <div className={styles.night}>
+        {/* ── 30초 소개 영상: 팀 구성 → 방송 오버레이 → 전적 → 디스코드 봇 ── */}
+        <section className={cn(styles.wrap, styles.intro)}>
+          <div className={styles.realHead}>
+            <h2>
+              30초로 보는
+              <br />
+              넥서스
+            </h2>
+            <p>
+              팀 짜기부터 방송 화면, 전적 기록, 디스코드 음성 채널 이동까지 내전
+              한 판이 어떻게 흘러가는지 보여 드려요.
+            </p>
+          </div>
+          <IntroVideo />
+        </section>
+
         {/* 방송 중인 스트리머가 있을 때만 나타난다 (없으면 섹션째 렌더 안 함) */}
         <LiveStreamersSection className="mx-auto max-w-[1280px] px-6 pt-12" />
 
